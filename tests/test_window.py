@@ -267,6 +267,10 @@ class WindowTest(unittest.TestCase):
         game.click("start.story")
         game.run(0.5)
         self.assertTrue(d.teller.telling)
+        game.click("loop.sunset")
+        if game.package.window.question is not None:
+            game.click("ask.yes")
+        self.assertEqual(game.settings.clock_mode(), "loop")
         game.click("freeze")
         game.click("start.reset")
         game.run(12)                              # some skies need a neutral one in between

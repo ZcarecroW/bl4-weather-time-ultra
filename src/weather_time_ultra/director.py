@@ -538,7 +538,7 @@ class Director:
         """The same for the clock. A real clock and a loop leave a story no room, any other clock does."""
         t, mode, story = self.t, s.clock_mode(), self.teller.story
         clock = t("clock." + mode) + (f", {t('skip')}: {t('skip.' + s.skip_part())}" if s.skip_part() != "none" else "")
-        told = self.title(story.name) if story is not None and self.teller.moves_time else t("who.none")
+        told = self.title(story.name) if story is not None and self.teller.moves_time else t("who.off")
         rows = [("who.story", told), ("who.clock", clock)]
         return [("who.freeze", self.stands_at() if s.freeze.value else t("who.off")), *(reversed(rows) if mode in ("real", "loop") else rows)]
 

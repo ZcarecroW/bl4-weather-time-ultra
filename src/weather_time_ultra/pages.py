@@ -153,7 +153,8 @@ class Pages:
             (t("start.reset"), t("start.reset.sub"), d.reset, self._about("start.reset.about")),
             (t("start.surprise"), t("start.surprise.sub"), lambda: self.ask(rules.surprise()), self._about("start.surprise.about")),
             (t("start.story"), t("start.story.sub"), lambda: self.ask(rules.story()), self._about("start.story.about")),
-            (t("tab.weather"), t("tab.weather.sub"), self._open("tab", "weather"), self._about("tab.weather.about")),
+            (t("loop.sunset"), " - ".join(hour_text(hour) for hour in presets.LOOPS["sunset"][:2]), lambda: self.ask(rules.loop("sunset")),
+             self._about("clock.loop.about", t("loop.sunset"), question=lambda: rules.loop("sunset"))),
         ]
         for i, (title, sub, act, about) in enumerate(tiles):
             self._button(CX + i % 3 * 340, CY + 44 + i // 3 * 92, 330, 84, title, act, about, size=20, sub=sub)
@@ -253,7 +254,7 @@ class Pages:
     def _page_stories(self) -> None:
         d, t, rules = self.d, self.d.t, self.d.rules
         self._switch(CX, CY, 500, "stories.on", s.stories_on, rules.stories)
-        self._stepper(CX + 510, CY, 500, "stories.quiet", s.quiet, (0, 1, 3, 5, 8, 12, 17, 25, 35, 50, 70, 90))
+        self._stepper(CX + 510, CY, 500, "stories.quiet", s.quiet, (0, 1, 3, 5, 8, 12, 17, 25, 35, 50, 70, 90), lambda v: f"{v:g} min")
         self._button(CX, CY + 48, 500, 40, t("stories.now"), lambda: self.ask(rules.story()), self._about("start.story.about", t("stories.now")))
         self._button(CX + 510, CY + 48, 500, 40, t("stories.end"), d.end_story if d.teller.telling else None, self._about("stories.end.about"),
                      faint=not d.teller.telling)
@@ -393,7 +394,7 @@ class Pages:
         title = letters.wrap(t("ask.title", question.title), room, 24)
         lines = [letters.wrap(change.text, room - 24, 18) for change in question.changes]
         third = question.other is not None
-        h = 40 + letters.height(title, 24) + 44 + sum(letters.height(line, 18) + 10 for line in lines) + (170 if third else 118) + 46
+        h = letters.height(title, 24) + sum(letters.height(line, 18) + 10 for line in lines) + (274 if third else 222)
         y = Y + (HEIGHT - h) / 2
         self._box(X, Y, WIDTH, HEIGHT, (0.0, 0.0, 0.0, 0.72), 1)
         self._box(x, y, w, h, COLUMN, 1)

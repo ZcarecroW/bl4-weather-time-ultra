@@ -317,7 +317,7 @@ class World:
         """The clock goes to another time. A slow one gets new light every now and then, a jump until the light is right."""
         if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
             return
-        self._run_past = not jumped and self._lit is not None and self._now - self._lit_when < 1.0
+        self._run_past = self.guests > 0 and not jumped and self._lit is not None and self._now - self._lit_when < 1.0
         if jumped or self._run_past:
             self._rest_until = self._now + SETTLES
         self._lit, self._lit_when = at, self._now

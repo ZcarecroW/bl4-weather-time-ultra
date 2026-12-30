@@ -101,7 +101,7 @@ WORDS = {
     "seen.all": "Everybody in the session",
     "seen.file": "Everybody who has the weather file. The others see: {0}",
     "seen.dlc": "Everybody, on the maps of its DLC",
-    "here.logic": "World logic turns it into \"{0}\" at this place.",
+    "here.logic": "World logic turns it into \"{0}\".",
     "here.other": "This map does not have it. You would see: {0}",
     "here.nothing": "This map has no weather. Nothing would change.",
     "here.file": "The weather file is missing on this PC. You would see: {0}",

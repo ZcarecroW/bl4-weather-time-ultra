@@ -86,11 +86,12 @@ def wrap(text: str, room: float, size: int) -> str:
 
 
 def into(text: str, room: float, high: float, size: int, smallest: int = 10) -> tuple[str, int]:
-    """The text and the size of its letters for a button: in one line, or in two when that keeps the letters larger."""
+    """The text and the size of its letters for a button: in one line, or in two when that keeps the letters larger. Never with a single
+    letter in a line of its own."""
     one = fit(text, room, size, smallest)
     for smaller in range(size, one, -1):
         lines = wrap(text, room, smaller)
-        if height(lines, smaller) <= high and all(width(line) * smaller <= room for line in lines.split("\n")):
+        if height(lines, smaller) <= high and all(width(line) * smaller <= room and width(line) > 1.2 for line in lines.split("\n")):
             return lines, smaller
     return text, one
 

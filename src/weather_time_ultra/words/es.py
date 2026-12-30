@@ -101,7 +101,7 @@ WORDS = {
     "seen.all": "Todos en la sesión",
     "seen.file": "Todos los que tengan el archivo del clima. Los demás ven: {0}",
     "seen.dlc": "Todos, en los mapas de su DLC",
-    "here.logic": "Aquí la lógica del mundo lo convierte en «{0}».",
+    "here.logic": "La lógica del mundo lo convierte en «{0}».",
     "here.other": "Este mapa no lo tiene. Verías: {0}",
     "here.nothing": "Este mapa no tiene clima. No cambiaría nada.",
     "here.file": "Falta el archivo del clima en este PC. Verías: {0}",

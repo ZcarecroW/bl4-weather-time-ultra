@@ -37,7 +37,7 @@ def use(language: str) -> None:
     """The language whose texts are measured from now on."""
     if language != _language["now"]:
         _language["now"] = language
-        for known in (width, wrap):
+        for known in (width, _pieces, wrap, into):
             known.cache_clear()
 
 
@@ -58,8 +58,9 @@ def fit(text: str, room: float, size: int, smallest: int = 10) -> int:
     return size if needed * size <= room else max(smallest, int(room / needed))
 
 
-def _pieces(text: str) -> list[str]:
-    """Parts that must stay together, each with the space behind it."""
+@lru_cache(1024)
+def _pieces(text: str) -> tuple[tuple[str, float, float], ...]:
+    """Parts that must stay together, each with the space behind it, its width, and its width without that space."""
     pieces, now = [], ""
     for i, letter in enumerate(text):
         now += letter
@@ -67,29 +68,32 @@ def _pieces(text: str) -> list[str]:
         if letter in (" ", BREAK) or after and (wide(letter) or wide(after)) and after not in _NOT_FIRST and letter not in _NOT_LAST and after != " ":
             pieces.append(now)
             now = ""
-    return [*pieces, now] if now else pieces
+    return tuple((piece, width(piece), width(piece.rstrip())) for piece in ([*pieces, now] if now else pieces))
 
 
-@lru_cache(512)
+@lru_cache(1024)
 def wrap(text: str, room: float, size: int) -> str:
     """The text in lines that go into the room."""
-    lines = []
+    lines, most = [], room / size
     for paragraph in text.split("\n"):
-        line = ""
-        for piece in _pieces(paragraph):
-            if line and width((line + piece).rstrip()) * size > room:
+        line, long = "", 0.0
+        for piece, whole, bare in _pieces(paragraph):
+            if line and long + bare > most:
                 lines.append(line.rstrip())
-                line = ""
-            line += piece
+                line, long = "", 0.0
+            line, long = line + piece, long + whole
         lines.append(line.rstrip())
     return "\n".join(lines)
 
 
+@lru_cache(2048)
 def into(text: str, room: float, high: float, size: int, smallest: int = 10) -> tuple[str, int]:
     """The text and the size of its letters for a button: in one line, or in two when that keeps the letters larger. Never with a single
     letter in a line of its own."""
-    one = fit(text, room, size, smallest)
+    one, needed = fit(text, room, size, smallest), width(text)
     for smaller in range(size, one, -1):
+        if needed * smaller > room * int(high / (smaller * LINE)):
+            continue                              # not even without any loss at the ends of the lines
         lines = wrap(text, room, smaller)
         if height(lines, smaller) <= high and all(width(line) * smaller <= room and width(line) > 1.2 for line in lines.split("\n")):
             return lines, smaller

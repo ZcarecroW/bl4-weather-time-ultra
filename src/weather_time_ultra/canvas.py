@@ -271,6 +271,7 @@ class Stage(Overlay):
         self.fill(control("Button", self.root.WidgetTree))      # takes the clicks beside the window
         self.sheets: dict[str, Sheet] = {}
         self._waiting: list[str] = []
+        self.begun = 0.0                                 # when the window began to describe itself: that counts as well
 
     def present(self, frame: list[Part], tab: str, parts: list[Part], top: list[Part]) -> None:
         """``top``: a question. Empty: there is none."""
@@ -283,7 +284,7 @@ class Stage(Overlay):
             self.sheets[name].describe(content)
         self._waiting = [name for name, *_rest in contents]
         self._asks = bool(top)
-        self.work()
+        self._work()
 
     _asks = False
 
@@ -291,7 +292,11 @@ class Stage(Overlay):
     def busy(self) -> bool: return bool(self._waiting)
 
     def work(self) -> None:
-        until = time.perf_counter() + self.PER_FRAME
+        self.begun = time.perf_counter()
+        self._work()
+
+    def _work(self) -> None:
+        until = max(self.begun + self.PER_FRAME, time.perf_counter() + 0.001)
         while self._waiting and self.sheets[self._waiting[0]].work(until):
             if (name := self._waiting.pop(0)) == self.TOP:
                 self.sheets[name].turn(self._asks)

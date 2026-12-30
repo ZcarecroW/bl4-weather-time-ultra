@@ -17,6 +17,7 @@ Whatever could push something else aside goes through ``ask``: if it does, the w
 from __future__ import annotations
 
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
@@ -439,6 +440,7 @@ class Window(Pages):
     def _draw(self, pc: Any) -> None:
         if self.overlay is None:
             self.overlay, self._shown_hour = Stage(pc, 1000), 0.0            # a new slider stands at 0
+        self.overlay.begun = time.perf_counter()
         lit, self._drawn_state = self._hot.centre if self._hot is not None else None, self._state()
         self.buttons, self._pressed, self._hot, self._asked_up_to = [], None, None, 0
         self._parts = frame = []

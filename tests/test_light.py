@@ -122,6 +122,28 @@ class Light(unittest.TestCase):
         game.run(20.0)
         self.assertLess(abs(game.sky.light.seen[0] - game.sky.now), 0.03)
 
+    def test_the_graphics_card_gets_little_to_do(self) -> None:
+        """A round of light costs it something, so it is asked for as often as one can see it and not more. 60 frames a second would make
+        211 rounds a minute if it never ended; Unreal does that by default."""
+        for prepare, most in ((lambda game: game.director.set_loop(8.0, 17.0, 1.0), 12), (lambda game: game.director.set_clock("real"), 3),
+                              (lambda game: game.director.choose("rain"), 35)):
+            game = self.session()
+            game.settings.fade.value = 120        # the longest there is
+            game.do(lambda prepare=prepare, game=game: prepare(game), 5)
+            rounds = game.sky.light.rounds
+            game.run(60.0, 1 / 60)
+            self.assertLessEqual(game.sky.light.rounds - rounds, most)
+            self.assertLess(abs(game.sky.light.seen[0] - game.sky.now), 5 / 1440)
+
+    def test_a_slow_clock_that_stops(self) -> None:
+        for frozen in (False, True):
+            game = self.session(guests=1)
+            game.director.set_loop(8.0, 17.0, 2.0)
+            game.run(40.0)
+            game.director.freeze(True) if frozen else game.director.set_clock("game")
+            game.run(6.0)
+            self.assertLess(abs(game.sky.light.seen[0] - game.sky.now), 2 / 1440, frozen)
+
     def test_it_ends(self) -> None:
         """No light on demand when nothing changes: that is what the game saves its time with."""
         game = self.session()

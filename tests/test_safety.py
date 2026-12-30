@@ -4,8 +4,10 @@ import ast
 import io
 import json
 import random
+import re
 import sys
 import tempfile
+import unicodedata
 import unittest
 import zipfile
 from pathlib import Path
@@ -53,6 +55,36 @@ class SafetyTest(unittest.TestCase):
                     self.assertFalse(node.func.id in NEVER and not (node.func.id == "globals" and file.name == "__init__.py"), where)
                 elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ("os", "ctypes"):
                     self.assertIn(node.attr, OF_OS if node.value.id == "os" else OF_CTYPES, where)
+
+    def test_what_is_loaded_by_name_is_a_fixed_choice(self) -> None:
+        """Languages from a list of the mod, one font of the game. Nothing that stands in the settings file becomes a name to load."""
+        places = [(file.name, ast.unparse(node)) for file in SOURCES for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+                  if isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in ("import_module", "load_package")]
+        self.assertEqual(sorted(name for name, _call in places), ["__init__.py", "canvas.py"])
+        self.assertIn("load_package(FONT)", str(places))
+        game = se.Session(self.tmp)
+        for value in ("../os", "os", "en.WORDS", None, 7, "Deutsch\n", ["Deutsch"]):
+            game.settings.language.value = value
+            game.director.speak()
+            self.assertEqual(game.director.t.language, "en", value)
+        self.assertEqual(game.part("words").tongue("../../os"), "en")
+
+    def test_the_words_are_only_words(self) -> None:
+        """They come from translators: no blanks but {0} and {1}, no markup, no letters that hide or turn others around."""
+        game = se.Session(self.tmp)
+        words = game.part("words")
+        for language in words.LANGUAGES:
+            for key, text in words.words_of(language).items():
+                self.assertIsInstance(text, str)
+                self.assertLessEqual(set(re.findall(r"{[^}]*}?|}", text)), {"{0}", "{1}"}, (language, key))
+                self.assertFalse(set(text) & set("<>\\|\r\n\t"), (language, key))
+                strange = {letter for letter in text if unicodedata.category(letter) in ("Cc", "Cf", "Co", "Cs", "Cn")} - {"\u200b"}
+                self.assertEqual(strange, set(), (language, key))
+        for file in (se.MOD / "words").glob("*.py"):                        # and a file of words holds nothing but words
+            if file.name != "__init__.py":
+                body = ast.parse(file.read_text(encoding="utf-8")).body
+                self.assertEqual([type(node).__name__ for node in body], ["Expr", "Assign"], file.name)
+                self.assertTrue(all(isinstance(node, ast.Constant) for node in (*body[1].value.keys, *body[1].value.values)), file.name)
 
     def test_one_place_writes_memory(self) -> None:
         places = [(file.name, node.lineno) for file in SOURCES for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))

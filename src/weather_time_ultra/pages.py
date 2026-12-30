@@ -14,7 +14,7 @@ from . import settings as s
 from .canvas import BOLD, Part
 from .catalog import GROUPS, LOOKS, OPEN_CLIMATES, WORLD, Look, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, hour_text, is_night
-from .lottery import MOST, chance
+from .lottery import MOST
 from .stories import THEMES, Story
 from .story_book import BOOK
 from .words import LANGUAGES
@@ -297,13 +297,13 @@ class Pages:
             changed = {**tickets, name: min(MOST, max(0, tickets.get(name, 0) + by))}
             return lambda: self.ask(rules.tickets({key: count for key, count in changed.items() if count}))       # the order is the playlist
 
-        looks = [look for look in LOOKS.values() if look.group == self.tickets_of]
+        looks, total = [look for look in LOOKS.values() if look.group == self.tickets_of], sum(tickets.values()) or 1
         for i, look in enumerate(looks):
             x, y, count = CX + i % 4 * 254, CY + 156 + i // 4 * 38, tickets.get(look.name, 0)
             about = self._about("lottery.ticket.about", d.name(look.name), t(f"look.{look.name}.about"))
             self._button(x, y, 142, 34, d.name(look.name), None, about, size=14, stripe=self._stripe(look), faint=not count)
             self._button(x + 144, y, 28, 34, "-", change(look.name, -1) if count else None, about, faint=not count)
-            self._button(x + 174, y, 42, 34, f"{chance(tickets, look.name):.0%}", None, about, size=14, faint=not count)
+            self._button(x + 174, y, 42, 34, f"{count / total:.0%}", None, about, size=14, faint=not count)
             self._button(x + 218, y, 28, 34, "+", change(look.name, 1) if count < MOST else None, about, faint=count >= MOST)
         self._waits("lottery", CY + 164 + math.ceil(len(looks) / 4) * 38)
 

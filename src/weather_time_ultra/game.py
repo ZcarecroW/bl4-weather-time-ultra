@@ -32,6 +32,7 @@ PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock i
 HAIR, DRAW_EVERY = 1.2e-7, 2                      # see World._keep; at every second step of the clock
 SETTLES = 3.0                                     # seconds after the last change until the light is surely right: twice 17 frames at 12 fps
 LIGHT_EVERY, LIGHT_CALMLY = 0.1, 0.5              # seconds between two requests: after a change / while a weather is on its way
+LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
@@ -96,6 +97,7 @@ class World:
         self._lit_when = 0.0
         self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
         self._run_past = False                    # it was moved fast: one step too far and back, see _keep
+        self._strolls = False                     # it is being moved slowly: the light follows in steps
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -250,6 +252,9 @@ class World:
         jumped = order.do is Do.JUMP
         if jumped or order.do is Do.MOVE:
             self._light_for(order.at, jumped)
+        elif self._strolls:                       # the slow way is over: now the light has to be right
+            self._strolls = False
+            self._sky_changes(0.0)
         if jumped:
             library.SetTimeOfDay(pc, order.at)    # the game's own way: also moves its events and forecasts
         if order.do is Do.RUN or (jumped and order.then_run and not self.guests):
@@ -314,14 +319,18 @@ class World:
         self._change = max(self._change, seconds + SETTLES)
 
     def _light_for(self, at: float, jumped: bool) -> None:
-        """The clock goes to another time. A slow one gets new light every now and then, a jump until the light is right."""
+        """The clock goes to another time. A slow one gets one round of light every now and then, a jump until the light is right."""
         if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
             return
-        self._run_past = self.guests > 0 and not jumped and self._lit is not None and self._now - self._lit_when < 1.0
+        self._strolls = not jumped and self._lit is not None and self._now - self._lit_when >= 1.0
+        self._run_past = self.guests > 0 and not jumped and self._lit is not None and not self._strolls
         if jumped or self._run_past:
             self._rest_until = self._now + SETTLES
         self._lit, self._lit_when = at, self._now
-        self._sky_changes(0.0)
+        if self._strolls:
+            self._change = max(self._change, LIGHT_EVERY / 2)                 # one request
+        else:
+            self._sky_changes(0.0)
 
     def light(self, now: float) -> None:
         """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it."""
@@ -330,7 +339,8 @@ class World:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
         if now >= self._light_until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
             return
-        self._light_at = now + (LIGHT_EVERY if self._light_until - now <= SETTLES else LIGHT_CALMLY)
+        left = self._light_until - now
+        self._light_at = now + (LIGHT_EVERY if left <= SETTLES else max(LIGHT_CALMLY, left / LIGHT_STAGES))
         if (sky := actor.SkyLightComponent) is not None:
             sky.GbxTriggerSkyEnvMapUpdate()
 

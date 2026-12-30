@@ -238,6 +238,30 @@ class WindowTest(unittest.TestCase):
             missing = [b.label for b in window.buttons if b.centre not in seen]
             self.assertEqual(missing, [], tab)
 
+    def test_the_game_keeps_the_keyboard(self) -> None:
+        """A widget with the focus would swallow the arrow keys and the D-pad: also after clicks, and after another program."""
+        game = self.open(guests=1)
+        window = game.package.window
+
+        def moves(why: str) -> None:
+            window._chosen = None
+            game.tap("Down")
+            first = window._chosen
+            game.tap("Gamepad_DPad_Right")
+            self.assertIsNotNone(first, why)
+            self.assertNotEqual(first, window._chosen, why)
+
+        moves("just opened")
+        game.click("STORIES")
+        moves("after a click")
+        game.pc.bShowMouseCursor = False
+        game.run(0.5)
+        moves("after another program")
+        for widget in (w for shown in game.widgets if shown.in_view for w in (shown, *shown.WidgetTree.RootWidget.children)):
+            self.assertFalse(getattr(widget, "bIsFocusable", False))
+            if str(widget.Class.Name) in ("Button", "CheckBox", "Slider"):
+                self.assertIs(widget.IsFocusable, False, widget.Class.Name)
+
     def test_hold_with_the_controller(self) -> None:
         game = self.open(time=0.4)
         window = game.package.window

@@ -17,6 +17,15 @@ def new(path: str, outer: Any, name: str | None = None) -> Any:
     return unrealsdk.construct_object(cls, outer, name) if name else unrealsdk.construct_object(cls, outer)
 
 
+def control(kind: str, outer: Any) -> Any:
+    """An invisible Button, CheckBox or Slider above drawn parts. It never gets the keyboard: a widget that has it keeps the arrow keys
+    and the D-pad for itself, and the mod would not see them any more."""
+    widget = new(f"/Script/UMG.{kind}", outer)
+    widget.IsFocusable = False                           # only counts before the widget is placed
+    widget.SetRenderOpacity(0.0)
+    return widget
+
+
 def vec(x: float, y: float) -> Any: return unrealsdk.make_struct("Vector2D", X=float(x), Y=float(y))
 
 

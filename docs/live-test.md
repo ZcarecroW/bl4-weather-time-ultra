@@ -22,6 +22,6 @@ What only the running game can show, most important first. Solo first, then with
 | 13 | Friend with the weather file | sees golden rain | |
 | 14 | Go to different regions, both frozen | each one's sky fades normally | |
 | 15 | Switch the mod off | both clocks run again, weather goes back | |
-| 16 | Controller: choose a button in the mod menu, open the window, D-pad and A | every tile can be reached and pressed | |
+| 16 | Arrow keys right after opening, and again after a click with the mouse. Then the controller: choose a button in the mod menu, open the window, D-pad and A | every tile can be reached and pressed | |
 | 17 | Switch to another program and back while the window is open | mouse and buttons still work | |
 | 18 | A DLC map, world logic off, Rain | rain | note the map |

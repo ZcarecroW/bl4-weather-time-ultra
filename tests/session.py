@@ -343,8 +343,9 @@ class Session(standins.Game):
     def travel(self, authority: bool = True) -> None:
         super().travel(authority)
         self.stand(0.0)
-        self.pc.IsInputKeyDown = lambda key: key.KeyName in self.held
+        self.pc.IsInputKeyDown = lambda key: key.KeyName in self.held and not Focus.keeps(key.KeyName)
         self.held: set[str] = set()
+        Focus.widget = None
 
     def stand(self, x: float) -> None:
         self.pc.Pawn.K2_GetActorLocation = lambda: Obj(X=x, Y=0.0, Z=0.0)
@@ -394,6 +395,7 @@ class Session(standins.Game):
         found = [b for b in window.buttons if b.label == label or b.label.startswith(label + ":")]
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
         found[0].widget().checked = True          # pressed and let go between two looks; IsHovered says nothing
+        Focus.clicked(found[0].widget(), window.overlay.root)
         self.run(0.1)
 
     def tap(self, key: str, seconds: float = 0.1) -> None:
@@ -403,6 +405,39 @@ class Session(standins.Game):
         self.run(0.2)
 
 
+class Focus:
+    """Who gets the keyboard and the controller. Unreal keeps the arrow keys, the D-pad and Tab for moving between widgets as soon as
+    a widget has the focus, and Enter and A for pressing it: they never arrive at the game then (forums "UMG blocks Dpad", UE-28825)."""
+    widget: Any = None                            # None: the game
+    MOVES = {"Up", "Down", "Left", "Right", "Tab", "Gamepad_DPad_Up", "Gamepad_DPad_Down", "Gamepad_DPad_Left", "Gamepad_DPad_Right"}
+    PRESSES = {"Enter", "SpaceBar", "Gamepad_FaceButton_Bottom"}
+
+    @classmethod
+    def give(cls, widget: Any) -> None:
+        if widget is not None and getattr(widget, "bIsFocusable", False):
+            cls.widget = widget
+
+    @classmethod
+    def clicked(cls, widget: Any, root: Any) -> None:
+        """A click gives the focus to the first widget below the mouse that can have it."""
+        if getattr(widget, "IsFocusable", True):
+            cls.widget = widget
+        else:
+            cls.widget = root if getattr(root, "bIsFocusable", False) else None
+
+    @classmethod
+    def keeps(cls, key: str) -> bool:
+        if cls.widget is None:
+            return False
+        return key in cls.MOVES or key in cls.PRESSES and str(cls.widget.Class.Name) in ("CheckBox", "Button")
+
+
+def _back_to_the_game(*_args: Any) -> None:
+    Focus.widget = None
+
+
+standins.Library.SetInputMode_GameAndUIEx = lambda self, pc, widget, *_: Focus.give(widget)
+standins.Library.SetFocusToGameViewport = _back_to_the_game
 standins.Widget.SetBrushColor = lambda self, tint: setattr(self, "tint", tint)
 standins.Widget.SetColorAndOpacity = lambda self, tint: setattr(self, "tint", tint.SpecifiedColor)
 standins.Widget.SetFont = lambda self, font: setattr(self, "size_of_font", font.Size)

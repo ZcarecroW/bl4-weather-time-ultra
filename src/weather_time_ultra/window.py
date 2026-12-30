@@ -19,7 +19,7 @@ import unrealsdk
 from unrealsdk.unreal import BoundFunction, WeakPointer
 
 from . import settings as s
-from .canvas import Overlay, clear_notice, colour, library, new, release_input
+from .canvas import Overlay, clear_notice, colour, control, library, release_input
 from .catalog import GROUPS, LOOKS, OPEN_CLIMATES, SKIES, WORLD, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, is_night
 from .director import HOLD, Director
@@ -133,9 +133,11 @@ class Window:
         attempt("block the keys", self._block, pc, KEYS)
 
     def _take_mouse(self, pc: Any) -> None:
-        if self.overlay is not None and (root := self.overlay.root) is not None:
-            pc.bShowMouseCursor = True
-            library("WidgetBlueprintLibrary").SetInputMode_GameAndUIEx(pc, root, 0, False, False)
+        """The mouse for the window, the keyboard stays with the game: only then its keys can be read (canvas.control)."""
+        lib = library("WidgetBlueprintLibrary")
+        pc.bShowMouseCursor = True
+        lib.SetInputMode_GameAndUIEx(pc, None, 0, False, False)
+        lib.SetFocusToGameViewport()
 
     def close(self) -> None:
         """Every step on its own: whatever the game refuses, the player gets the rest of his input back."""
@@ -322,10 +324,9 @@ class Window:
             o.text(x + left, y + (h - size * 1.45) / 2, w - left - 4, size * 1.5, label, size, colour(*(INK if on else DIM if faint else WHITE)), 4)
         if action is None and not hold:
             return
-        button = new("/Script/UMG.Button" if hold else "/Script/UMG.CheckBox", o.root.WidgetTree)
+        button = control("Button" if hold else "CheckBox", o.root.WidgetTree)
         if not hold:
             button.WidgetStyle.CheckBoxType = 1   # drawn as a button: the whole area takes the click
-        button.SetRenderOpacity(0.0)
         o.place(button, x, y, w, h, 5)
         self.buttons.append(_Button(WeakPointer(button), WeakPointer(box), fill, AMBER_HOT if on else FIELD_HOT, action, hold, label,
                                     (x + w / 2, y + h / 2)))
@@ -357,11 +358,8 @@ class Window:
         if self.overlay is not None:
             self.overlay.remove()
         self.overlay = o = Overlay(pc, 1000)
-        o.root.bIsFocusable = True
         self.buttons, self._pressed, self._hot = [], None, None
-        shield = new("/Script/UMG.Button", o.root.WidgetTree)       # takes the clicks beside the window
-        shield.SetRenderOpacity(0.0)
-        o.fill(shield)
+        o.fill(control("Button", o.root.WidgetTree))                # takes the clicks beside the window
         o.box(X, Y, WIDTH, HEIGHT, colour(*PANEL, 0.95), 1)
         self._time_bar()
         t = self.d.t
@@ -386,12 +384,11 @@ class Window:
             o.box(BAR_X + half * BAR_W / 48, Y + 24, BAR_W / 48 - 1, 34, colour(*tint), 2)
         for hour in range(0, 25, 6):
             self._label(BAR_X - 8 + hour / 24 * BAR_W, Y + 60, 40, f"{hour}", 13)
-        slider = new("/Script/UMG.Slider", o.root.WidgetTree)       # invisible: the marker below shows the time
+        slider = control("Slider", o.root.WidgetTree)               # the marker below shows the time
         slider.SetMinValue(0.0)
         slider.SetMaxValue(24.0)
         slider.SetStepSize(0.0)
         slider.SetIndentHandle(False)
-        slider.SetRenderOpacity(0.0)
         self._live["slider"] = WeakPointer(o.place(slider, BAR_X, Y + 18, BAR_W, 46, 7))
         self._shown_hour = float(slider.GetValue())
         marker = o.box(BAR_X, Y + 18, 6, 46, colour(*AMBER), 6)

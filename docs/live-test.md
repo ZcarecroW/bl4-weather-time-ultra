@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L6; these and N1 to N7 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L9; these and N1 to N9 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
@@ -12,10 +12,15 @@ What only the running game can show, most important first. Solo first, then with
 | L4 | Clear at noon, then Thunder fury | the world gets darker together with the sky | |
 | L5 | Rewind for ten seconds through a whole day | light follows without flicker | note the time of day |
 | L6 | **Friend without the mod:** L1 and L2 | dark for him too, a second or two later | tell whether time was frozen |
+| L7 | **With that friend:** noon, then Time, the loop "Endless blue hour" | the light is right for both within three seconds, not after minutes | which loop, how long |
+| L8 | Freeze at night, then let the friend join | half a minute later his world is dark, too | what stays bright |
+| L9 | Loop "Endless sunset" until the sun goes back (after about 16 minutes), look at a long shadow | it moves a small step every two seconds; not disturbing | say if it is |
 | N1 | Open the window | writing in the font of the game, in the language of the game, nothing cut off | a picture of the page |
 | N2 | Change the language of the game in Steam or the menu, open the window again | the window speaks it too | which language |
 | N3 | Point at ten buttons on different pages | the column on the right explains each | |
 | N4 | Time, "Leave out: The night". Then "Night" | a question; "Do it and change that" makes it night, Escape changes nothing | |
+| N8 | With a question on the screen, click on a tile that shines through beside it | nothing happens, also not after you have answered | which tile |
+| N9 | "Leave out: The night", then hold Forward from noon until 22:00 and let go | the clock waits there and the window asks | |
 | N5 | Settings: language Japanese, then Thai, then back | all characters are there, no boxes | which ones are boxes |
 | N6 | A combination, then "The game decides" | after a minute every region has its own weather again | which region does not |
 | N7 | New weathers of the four groups, two or three each | they look like their name and description | name + what is wrong |

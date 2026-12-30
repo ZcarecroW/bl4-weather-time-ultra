@@ -6,8 +6,10 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 > **Status: alpha (0.13.0-alpha).** The version before was tried in the running game and worked; what is new in this one, above all the light of the world, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
 
-![The window](docs/window.png)
-*Drawn from the layout by the tests, not a screenshot from the game.*
+![The window: point at a button and the column on the right explains it](docs/window.png)
+
+![A question before something else gives way](docs/question.png)
+*Both drawn from the layout by the tests, not screenshots from the game.*
 
 ## What it does
 

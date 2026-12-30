@@ -42,7 +42,9 @@ As long as the day goes its way nobody can notice: two rounds differ by a few mi
 What this mod does:
 
 - After each jump, while the clock is moved, and while a weather is on its way it calls the game's own `SkyLightComponent.GbxTriggerSkyEnvMapUpdate()`, ten times a second until three seconds after the last change: enough for two rounds even at 12 frames per second. Then it is quiet again.
-- **Guests** have no mod that could ask. Their game asks by itself when the time it receives is earlier than at the last request. So after a jump the clock stands for three seconds and sinks by 0.000001 of a day with each step, 0.0004 degrees of sun: each step is a request. After the sun was pulled fast, the last request may be 14 minutes old; then the guests are sent once beyond the 15 minutes and back. [sim]
+- **Guests** have no mod that could ask. Their game asks by itself when the time it receives is earlier than at the last request. So after a jump the clock stands for three seconds and sinks by 0.000001 of a day with each step, 0.0004 degrees of sun: each step is a request. A clock that the mod moves (loop, own speed, real clock) rests for the same three seconds before it goes on. When a friend joins and the clock stands or moves slowly, it does so once more for him, because his sky began at another time. After the sun was pulled fast, the last request may be 14 minutes old; then the guests are sent once beyond the 15 minutes and back. [sim]
+- **The way back of a loop** is a row of times that are each earlier than the last, so by the rule above every step makes new light, on every PC. It goes in steps of one second of the game's day (0.05 degrees of sun): at normal speed about 60 rounds a minute, at the slow speeds of the ready-made loops 15 to 30, instead of 190. Forward it is 2 to 10. [sim]
+- A cutscene has a light of its own. After it the mod asks once more.
 - With a running clock a guest's light follows a change of **weather** as slowly as it does in the game without the mod.
 
 `tests/session.py` has this rule for every machine; the first tests in `tests/test_light.py` show that the mistake is there without the mod's help.

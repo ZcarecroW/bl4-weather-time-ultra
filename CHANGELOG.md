@@ -4,7 +4,7 @@
 
 The first version after the mod was tried in the running game. What is new here was tested in the simulation only.
 
-- **Fixed: the world stays bright when it suddenly becomes night.** The sky changed, the light in the world did not. The game renews that light only every 15 minutes of its day, and then with the sky of the round before; after a jump it came minutes late, with frozen time never. Now sky and world change together, also while you pull the sun along the bar and when a storm comes up. After a jump friends without the mod get the right light too. How it works stands in docs/how-it-works.md.
+- **Fixed: the world stays bright when it suddenly becomes night.** The sky changed, the light in the world did not. The game renews that light only every 15 minutes of its day, and then with the sky of the round before; after a jump it came minutes late, with frozen time never. Now sky and world change together, also while you pull the sun along the bar and when a storm comes up. After a jump friends without the mod get the right light too, whatever the clock does next, and so does a friend who joins a frozen night. How it works stands in docs/how-it-works.md.
 - **In all 14 languages of the game**, by itself in the one your game runs in, with the game's own names for regions and things.
 - **The window is new and explains itself.** A column on the right says what each button does, who sees it and what else would change. A start page has the most important things and shows who decides about sky and clock right now. It uses the font of the game.
 - **It asks before something else gives way.** Night while "Leave out the night" is on, a weather while the lottery runs, a story that moves the sun while time is frozen: the window shows what would change, and you decide. What only waits is shown with a button that ends the waiting. Can be switched off.
@@ -13,6 +13,18 @@ The first version after the mod was tried in the running game. What is new here 
 - "Keep my weather" counts for the weather that is there already.
 - Fixed: after a combination the weather stayed in some regions when the game should decide again.
 - Fixed: weathers of single regions could come back after a restart although the lottery had taken over long ago.
+- Everything was read once more by a second pair of eyes, which found 26 more mistakes, all repaired. Those you might have met:
+  - rewind and forward could stick when another key was tapped meanwhile, and time raced on until the window was closed;
+  - "Everything back to normal" and then a crash or Alt+F4: the old weather was back at the next start;
+  - a weather for one region did nothing, or hit the whole world, while a combination was on;
+  - "Leave out the night" threw a story that leads into the night back to the morning. Now it asks, and stories that begin by themselves leave the clock alone;
+  - pulling the sun, rewind and forward ask too when the clock would not stay where you let go;
+  - a cutscene swallowed "The day goes on" and any time you had asked for;
+  - with a combination on and the mod switched off, the weather of the combination stayed;
+  - "Continue after a restart" off also switched stories and "The day goes on" off;
+  - a settings file edited by hand, or one that cannot be written, no longer stops anything.
+- Less work: the way back of a loop makes new light once per second of the game's day instead of ten times a second, on every PC.
+- `pack/verify.py` also notices what lies beside the mod in the zip.
 - The SDK's mod menu only holds language, messages and a few switches now; everything else is in the window (F2), where it can be explained. Your settings are kept.
 
 ## 0.12.0-alpha (2026-12-30)

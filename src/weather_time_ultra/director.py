@@ -48,6 +48,7 @@ class Director:
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
         self._story_at = self._pause_at = 0.0
+        self._planned_for: tuple[bool, float] | None = None
         self._again_at = math.inf
         self._guests = 0
         self._lottery_was_on = False
@@ -363,7 +364,13 @@ class Director:
 
     # --- stories ----------------------------------------------------------------------------------------------------------------------
     def _plan_story(self) -> None:
+        self._planned_for = self._quiet
         self._story_at = self.played + 60.0 * s.number(s.quiet) * self.rng.uniform(0.6, 1.45)
+
+    @property
+    def _quiet(self) -> tuple[bool, float]:
+        """What the next story was planned with. Whoever switches stories on or changes the quiet time gets a new plan."""
+        return bool(s.stories_on.value), s.number(s.quiet)
 
     @property
     def climate(self) -> str:
@@ -385,9 +392,9 @@ class Director:
             if not self.teller.telling:
                 self._plan_story()
             return
+        if self._planned_for != self._quiet:
+            self._plan_story()
         if not s.stories_on.value or self.mode == HOLD or self.played < self._story_at:
-            if self._story_at - self.played > 90.0 * s.number(s.quiet) + 60.0:
-                self._plan_story()                # the slider was turned down
             return
         if self.climate == BARE and s.world_logic.value and not self.file:
             self._plan_story()                    # nothing to tell under a sky without weather

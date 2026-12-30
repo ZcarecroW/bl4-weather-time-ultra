@@ -148,6 +148,18 @@ class ThirdLookTest(unittest.TestCase):
             for sky in (game.sky, game.guests[0]):
                 self.assertLess(self.dark(sky), 1, run)
 
+    def test_own_speed_zero_is_a_clock_that_stands(self) -> None:
+        for speed in (1.0, 0.5, 20.0):
+            game = self.game(time=0.5, guests=1)
+            s = game.settings
+            s.day_speed.value = s.night_speed.value = speed
+            game.director.set_clock("speed")
+            game.run(130)
+            s.day_speed.value = s.night_speed.value = 0
+            game.run(8)
+            for sky in (game.sky, game.guests[0]):
+                self.assertLess(self.dark(sky), 1, speed)
+
     def test_the_games_own_weather_after_a_jump(self) -> None:
         """The jump makes the game draw a new weather, which takes longer to arrive than the light was looked after."""
         game = self.game()
@@ -164,6 +176,21 @@ class ThirdLookTest(unittest.TestCase):
         game.do(question.answer, 2)
         self.assertAlmostEqual(game.director.hour, 22.0, delta=0.3)
         self.assertEqual(game.settings.clock_mode(), "loop")
+
+    # --- stories
+    def test_the_quiet_time_counts_from_the_moment_it_is_set(self) -> None:
+        game = self.game()
+        s, d = game.settings, game.director
+        game.run(1800, 0.5)
+        game.do(lambda: d.wish(d.rules.stories(True)), 60)
+        self.assertFalse(d.teller.telling, "stories were off for half an hour: no reason to begin in the same second")
+        for before, after in ((1, 90), (90, 1)):
+            s.quiet.value = before
+            game.run(2)
+            s.quiet.value = after
+            game.run(2)
+            wait = (d._story_at - d.played) / 60
+            self.assertTrue(0.55 * after <= wait <= 1.45 * after, (before, after, wait))
 
     # --- the window
     def test_half_a_removal_does_not_wait_behind_a_closed_window(self) -> None:

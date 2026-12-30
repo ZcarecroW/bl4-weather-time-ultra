@@ -109,6 +109,7 @@ class World:
         self._came = self._settled = self._stopped = -NEW_HERE               # the last friend: when he came, when his sky was there; and
         #                                           when the clock was last taken from the game
         self._strolls = False                     # it is being moved slowly: the light follows in steps
+        self._goes = False                        # it was going until now: by itself, or moved by us
         self._crawls = False                      # so slowly that a friend's game does not ask for new light for a long time
         self._scene = False                       # a cutscene or the photo mode has the light
         self._left = 0.0                          # so long the sky was still changing when that began
@@ -273,8 +274,9 @@ class World:
         if self.guests and (self._now < self._rest_until and order.do is Do.RUN and self._paused_by_us
                             or self._now < self._hand_until and order.do is Do.MOVE and not order.by_hand
                             and self._lit is not None and abs(distance(self._lit, order.at)) < LIGHT_STEP):
-            order = Order(Do.HOLD, order.at if self._stand is None else self._stand)
+            order = Order(Do.HOLD, order.at if self._stand is None else self._stand, on_the_way=True)
         if order.do is Do.RUN and not self._paused_by_us:
+            self._goes = True
             return False
         library = _library("TimeOfDayBlueprintLibrary")
         self.moved = True
@@ -298,16 +300,17 @@ class World:
                 library.PauseTimeOfDay(pc)
                 self._paused_by_us, self._stopped = True, self._now
                 self.push()
-                # A clock that runs has light that is up to half an hour old, and goes on renewing it. One that stands or crawls keeps
-                # what it has. After a jump that only matters to a friend who has just come.
-                if order.do is Do.HOLD and not order.told or self._crawls or (jumped and self._settled > self._came > self._now - NEW_HERE):
-                    self._light_anew()
+                if self._crawls or (jumped and self._settled > self._came > self._now - NEW_HERE):
+                    self._light_anew()            # nobody else will bring it for a long time
             if order.do is Do.HOLD:
+                if self._goes and not (order.told or order.on_the_way):
+                    self._light_anew()            # a clock that goes has light that is up to half an hour old, one that stands would keep it
                 self._keep(actor, order.at)
             elif not jumped:
                 self._draw_at(actor, order.at)
         if order.do is not Do.HOLD:
             self._stand = None
+        self._goes = order.do in (Do.RUN, Do.MOVE) or order.on_the_way
         if jumped:
             actor.TimeOfDay = order.at
             self.push()

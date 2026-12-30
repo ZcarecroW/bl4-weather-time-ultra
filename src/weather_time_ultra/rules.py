@@ -85,11 +85,13 @@ class Rules:
         return [Change(self.d.t("change.story_clock", self.d.title(story.name)), self.d.teller.leave_the_clock)]
 
     def _hour(self, hour: float) -> list[Change]:
-        """A clock that would leave this hour again at once."""
+        """A clock that would leave this hour again at once. Frozen time goes before every clock and stays where it is put."""
+        if s.freeze.value:
+            return []
         mode, changes = s.clock_mode(), []
         if mode == "real" or mode == "loop" and not in_loop(hour, s.number(s.loop_from), s.number(s.loop_to)):
             changes += self._clock_game()
-        if s.skip_part() == ("night" if is_night(fraction_of(hour)) else "day") and not s.freeze.value:
+        if s.skip_part() == ("night" if is_night(fraction_of(hour)) else "day"):
             changes += self._skip_off()
         return changes
 

@@ -53,7 +53,7 @@ class Director:
         self.t = Words()
         self.game_language = "en"
         self.rules = Rules(self)
-        self._aside: list[str] = []               # what had to give way for a wish; said together with it
+        self._told: list[str] | None = None       # while a wish is carried out: what was said about it
         self._loaded = False
         self.natural: float | None = None         # where the game's clock would stand without the mod
         self._last_time: float | None = None      # where it stood last, to go on there
@@ -89,18 +89,23 @@ class Director:
         return self.name(shown.look) if shown.look else self.layer_name(shown.layer)
 
     def say(self, text: str, story: bool = False) -> None:
-        if s.messages.value == s.MESSAGES[1] or (s.messages.value == s.MESSAGES[0] and not story):
-            self.notice("\n".join((text, *self._aside)))
-        self._aside = []
+        if self._told is not None:
+            self._told.append(text)
+        elif s.messages.value == s.MESSAGES[1] or (s.messages.value == s.MESSAGES[0] and not story):
+            self.notice(text)
 
     def wish(self, question: Question | None) -> None:
-        """Without a window nobody can be asked: the wish counts, and the message says what gave way."""
+        """Without a window nobody can be asked: the wish counts, and one message says what came of it and what gave way."""
         if question is None:
             self.say(self.t("say.nothing"))
             return
-        self._aside = [change.text for change in question.changes]
-        question.answer()
-        self._aside = []
+        self._told = []
+        try:
+            question.answer()
+        finally:
+            told, self._told = self._told, None
+        if told or question.changes:
+            self.say("\n".join((told[-1] if told else question.title, *(change.text for change in question.changes))))
 
     @staticmethod
     def wish_quietly(question: Question) -> None:
@@ -131,10 +136,13 @@ class Director:
         saved = s.state.value if isinstance(s.state.value, dict) else {}
         if not s.resume.value:
             saved = {}
-            s.freeze.value, s.lottery_on.value, s.stories_on.value = False, False, False
+            s.freeze.value, s.lottery_on.value, s.regions.value = False, False, {}
             s.clock.value, s.skip.value = s.clock.default_value, s.skip.default_value
         look = saved.get("look")
+        if saved.get("held") is False:
+            s.regions.value = {}
         self.mode, self.look = (HOLD, look) if isinstance(look, str) and look in LOOKS else (HOLD if s.region_looks() and saved else FREE, "")
+        self._lottery_was_on = bool(s.lottery_on.value)                       # it was not switched on just now: a weather of the player stays
         left = saved.get("left")
         self.hold_until = self.played + _number(left, 1.0, 1e5, 60.0) if left is not None else math.inf
         stood = saved.get("time")
@@ -150,9 +158,10 @@ class Director:
         if not self._loaded:
             return
         old = s.state.value if isinstance(s.state.value, dict) else {}
-        data: dict[str, Any] = {"story": self.teller.save(self.played)}
-        if self.mode == HOLD and self.look:
-            data["look"] = self.look
+        data: dict[str, Any] = {"story": self.teller.save(self.played), "held": self.mode == HOLD}
+        if self.mode == HOLD:
+            if self.look:
+                data["look"] = self.look
             if self.hold_until < math.inf:
                 data["left"] = round(max(1.0, self.hold_until - self.played), 1)
         if self.clock.mode == "freeze" and self.clock.frozen_at is not None:
@@ -177,8 +186,9 @@ class Director:
         self.save(True)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if attempt("look at the world", self.world.refresh, otherwise=False):
-            attempt("give back the base sky", self.world.set_base, "", 5.0)
+            # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
+            attempt("give back the base sky", self.world.set_base, "", 5.0)
         self.ready = False
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
@@ -285,6 +295,8 @@ class Director:
         base = look.base if look is not None and self.world.sky == WORLD else ""
         fade = self.teller.fade if self.teller.telling else s.number(s.fade)
         if base != self.world.base and self.world.sky == WORLD:
+            if not self.keeper.clean(self.played, self.world.regions(), self.world):
+                return
             # another base sky, other lists of weather: give the old ones back first, or a combination stays in them for ever
             self.keeper.give_all_back(self.world.regions(), self.world)
             self.world.set_base(base, fade)

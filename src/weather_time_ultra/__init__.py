@@ -44,6 +44,7 @@ class _Turn:
     keys_at = 0.0
     key_was_down = True
     greeted = False
+    menu = ""                                     # the language the SDK's menu was translated to
     gone_at = 0.0                                 # the mod has been taken out; at this moment its last words go too
     spent, worst, since = 0.0, 0.0, 0.0           # what the mod costs, in seconds
 
@@ -222,7 +223,6 @@ def show_report(_args: Any) -> None:
 def greet() -> None:
     """Once per game start in the log, once ever on the screen."""
     _Turn.greeted = True
-    attempt("translate the menu", translate_the_menu)
     for line in report():
         logging.info(f"[wtu] {line}")
     key = next((bind.key for bind in OPENERS if bind.key), None)
@@ -274,6 +274,9 @@ def _turn(now: float) -> None:
     director.tick(now)
     if pc is None:
         return
+    if director.ready and _Turn.menu != director.t.language:
+        _Turn.menu = director.t.language
+        attempt("translate the menu", translate_the_menu)
     if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
         attempt("greet", greet)
     attempt("keys", _read_keys, pc, now)

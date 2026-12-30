@@ -60,6 +60,7 @@ class Keeper:
     slots: dict[tuple[str, str], _Slot] = field(default_factory=dict)
     refused: set[tuple[str, str]] = field(default_factory=set)               # (sky, layer) the game does not know
     notes: list[str] = field(default_factory=list)
+    clean_at: float = 0.0                         # until then the neutral sky stays, see clean()
 
     def forget(self) -> None:
         """New map: the game has forgotten everything."""
@@ -130,6 +131,17 @@ class Keeper:
             return
         sky.request(region, slot.asked, min(slot.fade, 5.0))
         slot.asked_at = now
+
+    def clean(self, now: float, regions: Iterable[Region], sky: Sky) -> bool:
+        """Before another base sky comes: weathers that colour the world are followed by the neutral one, and that has to be seen first,
+        also when the clock jumps meanwhile. True when nothing of them is left."""
+        here = list(regions)
+        if any(slot.asked in LEAVES_TRACES for region in here if (slot := self.slots.get(region.key)) is not None):
+            self.clean_at = now + RESET_WAIT
+        if now >= self.clean_at:
+            return True
+        self.step(now, [(region, Shown(RESET_LAYER)) for region in here], RESET_FADE, sky)
+        return False
 
     @property
     def busy(self) -> bool:

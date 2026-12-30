@@ -208,8 +208,11 @@ class Director:
         self.save(True)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if self._sky_there():
+            if self.keeper.out_of_reach(self.world.regions()):               # nobody will be there to give it back later
+                attempt("let the game draw", self.world.draw_everywhere)
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
+            self.keeper.forget()
             attempt("give back the base sky", self.world.set_base, "", 5.0)
         self.ready, self._off_at = False, self._last or self._off_at
 

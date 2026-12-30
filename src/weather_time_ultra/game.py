@@ -109,7 +109,7 @@ class World:
         self._came = self._settled = self._stopped = -NEW_HERE               # the last friend: when he came, when his sky was there; and
         #                                           when the clock was last taken from the game
         self._strolls = False                     # it is being moved slowly: the light follows in steps
-        self._goes = False                        # it was going until now: by itself, or moved by us
+        self._goes = True                         # it was going until now: by itself, or moved by us
         self._crawls = False                      # so slowly that a friend's game does not ask for new light for a long time
         self._scene = False                       # a cutscene or the photo mode has the light
         self._left = 0.0                          # so long the sky was still changing when that began
@@ -145,7 +145,7 @@ class World:
         if before is None or before._get_address() != actor._get_address():
             self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
             self._pushes, self._based = [], None
-            self._stand, self._lit = None, None
+            self._stand, self._lit, self._goes = None, None, True
         if not self.host:
             return False
         state = ENGINE.GameViewport.World.GameState
@@ -442,6 +442,12 @@ class World:
         self._light_at = now + wait
         if (sky := actor.SkyLightComponent) is not None:
             sky.GbxTriggerSkyEnvMapUpdate()
+
+    def draw_everywhere(self) -> None:
+        """The clock jumps to where it stands: the game draws a new weather for every region, also for one that is not loaded now."""
+        if (pc := self._pc()) is not None and (actor := self._actor()) is not None and not bool(actor.bUseCinematicTimeOfDay):
+            _library("TimeOfDayBlueprintLibrary").SetTimeOfDay(pc, float(actor.TimeOfDay))
+            self.push_now()
 
     def run_free(self) -> None:
         """The clock belongs to the game again."""

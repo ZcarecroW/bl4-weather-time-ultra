@@ -162,6 +162,11 @@ class Keeper:
         """Something is due before the next slow turn. A region that is not loaded any more has to wait until it comes back."""
         return any(slot.steps for key, slot in self.slots.items() if key in self.here)
 
+    def out_of_reach(self, regions: Iterable[Region]) -> bool:
+        """Whether a region that is not loaded now still has a weather of ours."""
+        here = {region.key for region in regions}
+        return any(slot.asked for key, slot in self.slots.items() if key not in here)
+
     def give_all_back(self, regions: Iterable[Region], sky: Sky) -> None:
         """The mod is switched off, or another base sky comes: no time for a slow way back, the game itself has to end the last weather. A
         region that is not loaded now cannot be told anything: its slot stays, and it is given back when it is there again."""

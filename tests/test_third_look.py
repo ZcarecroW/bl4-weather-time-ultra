@@ -113,6 +113,22 @@ class ThirdLookTest(unittest.TestCase):
             game.run(60)
             self.assertEqual(game.sky.held, set(), middle)
 
+    def test_switched_off_while_a_region_is_not_loaded(self) -> None:
+        """Nobody can tell it anything, and nobody will be there later. But a jump of the clock makes the game draw everywhere, also there."""
+        for remove in (False, True):
+            game = self.game()
+            game.do(lambda: game.director.choose("noir"), 30)
+            snow = next(zone for zone in game.zones if zone.StartLayer == se.SNOW)
+            game.zones.remove(snow)
+            standins.free(snow)
+            game.run(3)
+            before = game.sky.now
+            asked = self.asked(game)
+            game.package.take_out() if remove else game.mod.disable()
+            self.assertEqual(game.sky.held, set(), remove)
+            self.assertAlmostEqual(game.sky.now, before, delta=1e-6)
+            self.assertEqual([(layer, stay) for _when, layer, stay in asked], [("WTU_Neutral", 7.0)], "the others go back as always")
+
     def test_switched_off_while_the_host_has_no_body(self) -> None:
         game = self.game()
         game.do(lambda: game.director.choose("heavy_rain"), 5)
@@ -147,6 +163,21 @@ class ThirdLookTest(unittest.TestCase):
             game.do(lambda game=game: game.director.freeze(True), 8)
             for sky in (game.sky, game.guests[0]):
                 self.assertLess(self.dark(sky), 1, run)
+
+    def test_a_frozen_clock_on_a_map_that_begins_at_nearly_the_same_time(self) -> None:
+        for start in (0.4, 0.406, 0.394, 0.45):
+            game = self.game(guests=1)
+            game.do(lambda game=game: game.director.freeze(True), 5)
+            game.pc.Pawn = None
+            game.run(5)
+            friend = se.Sky(se.vanilla_layers(), False, start)
+            game.sky = se.Sky(se.vanilla_layers(), True, start)
+            game.sky.guests = [friend]
+            game.zones = [se.Zone("WorldTimeOfDayActor", game.sky, se.GRASS)]
+            game.travel()
+            game.run(10)
+            for sky in (game.sky, friend):
+                self.assertLess(self.dark(sky), 1, start)
 
     def test_own_speed_zero_is_a_clock_that_stands(self) -> None:
         for speed in (1.0, 0.5, 20.0):

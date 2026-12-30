@@ -86,9 +86,10 @@ class Sky:
 
     @property
     def light_is_right(self) -> bool:
-        """The world is lit by the sky one sees: the same weather, and the same time, as exactly as the game itself takes it."""
+        """The world is lit by the sky one sees: the same weather, and the same time, as exactly as the game itself takes it: a clock that
+        runs is up to two rounds of 15 minutes ahead of the light."""
         apart = abs((self.light.seen[0] - self.shown[0] + 0.5) % 1.0 - 0.5)
-        return apart < (1.0 if self.bTimeOfDayPaused else 16.0) / 1440.0 and self.light.seen[1] == self.shown[1]
+        return apart < (1.0 if self.bTimeOfDayPaused else 31.0) / 1440.0 and self.light.seen[1] == self.shown[1]
 
     def tick(self, seconds: float) -> None:
         self._tick(seconds)
@@ -213,7 +214,7 @@ def vanilla_layers(sky: str = "tod_world_p") -> set[str]:
     module = types.ModuleType("catalog_alone")
     sys.modules["catalog_alone"] = module
     exec(compile(text, "catalog.py", "exec"), scope)  # noqa: S102 - our own file, without the package
-    return set(scope["SKIES"][sky])
+    return set(scope["SKIES"].get(sky, ()))
 
 
 _new: set[str] = set()

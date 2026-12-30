@@ -27,7 +27,8 @@ Writing a push-model property from Python marks nothing, so `actor.bTimeOfDayPau
 - **Jump:** `SetTimeOfDay`. It also moves the game's day events and draws a new weather, so the wanted weather is asked for again in the same moment.
 - **Speed, rewind, loop, real clock:** the clock is paused and moved in small steps, ten times a second: write `TimeOfDay`, call `OnRep_TimeOfDay`, call `ForceNetUpdate`. The last two draw the sky here and on every guest without a new weather draw.
 - **Standing clock:** a weather fades by a timer, but the blend is only drawn when the clock moves or a new time arrives. [code] A clock that really stands would show a new weather late or not at all. So the sky is drawn anew five times a second with `OnRep_TimeOfDay`, which does not ask whether the time is new and passes on only values that changed [code: 1411b2ec4, 1411aad80]: weather and fog move, the sun does not. A guest's game only does this when the number it receives has changed, so with guests the time goes 0.00000012 of a day forth and back: two steps of a 32-bit number, 0.00004 degrees of sun. Unreal ignores less than 0.0001 degrees. This costs a few bytes per second and guest.
-- **Cutscenes** use the cinematic time themselves; the mod keeps its hands off meanwhile.
+- **Cutscenes** use the cinematic time themselves; the mod keeps its hands off meanwhile. Wishes wait until the scene is over, and the next wish builds on the one before.
+- **Photo mode** has a time slider of its own. It moves only the picture of the sky, not the number in the actor, and puts the time from its beginning back at the end [code: 143ff111c, 148b7476e, 143ffe226]. A mod that draws the time it holds would take the photographer's light away five times a second. So as long as the pawn of the photo mode (`KPhotoModePawn`) exists, the mod lets go of the clock, and stories, lottery and "keep my weather" wait too. Because the number stands, the game asks for no new light there; the mod does it when the slider moves. [sim; whether the mod gets its turns while the world is paused in the photo mode is not seen yet]
 
 ## The light of the world
 
@@ -41,13 +42,14 @@ As long as the day goes its way nobody can notice: two rounds differ by a few mi
 
 What this mod does:
 
-- After each jump, while the clock is moved, and while a weather is on its way it calls the game's own `SkyLightComponent.GbxTriggerSkyEnvMapUpdate()`, ten times a second until three seconds after the last change: enough for two rounds even at 12 frames per second. Then it is quiet again.
+- After each jump, while the clock is moved, and while a weather is on its way it calls the game's own `SkyLightComponent.GbxTriggerSkyEnvMapUpdate()`, ten times a second until three seconds after the last change: enough for two rounds even at 12 frames per second. Then it is quiet again. The three seconds are counted in frames that were really drawn: whoever makes it night and pauses the game at once, or sees it stutter, still gets the right light afterwards.
 - **Guests** have no mod that could ask. Their game asks by itself when the time it receives is earlier than at the last request. So after a jump the clock stands for three seconds and sinks by 0.000001 of a day with each step, 0.0004 degrees of sun: each step is a request. A clock that the mod moves (loop, own speed, real clock) rests for the same three seconds before it goes on. When a friend joins and the clock stands or moves slowly, it does so once more for him, because his sky began at another time. After the sun was pulled fast, the last request may be 14 minutes old; then the guests are sent once beyond the 15 minutes and back. [sim]
 - **The way back of a loop** is a row of times that are each earlier than the last, so by the rule above every step makes new light, on every PC. It goes in steps of one second of the game's day (0.05 degrees of sun): at normal speed about 60 rounds a minute, at the slow speeds of the ready-made loops 15 to 30, instead of 190. Forward it is 2 to 10. [sim]
-- A cutscene has a light of its own. After it the mod asks once more.
+- A cutscene has a light of its own, and so has the photo mode. After it the mod asks once more, and with guests the clock rests once more.
+- If the sun is moved by a hair while the guests' light is still on its way (less than the 1.5 minutes that matter otherwise), the rest begins anew.
 - With a running clock a guest's light follows a change of **weather** as slowly as it does in the game without the mod.
 
-`tests/session.py` has this rule for every machine; the first tests in `tests/test_light.py` show that the mistake is there without the mod's help.
+`tests/session.py` has this rule for every machine; the first tests in `tests/test_light.py` show that the mistake is there without the mod's help. A frame goes in Unreal's order there: the actors, the cameras with the mod's turn, then the network.
 
 ## The weather here
 
@@ -57,6 +59,7 @@ What this mod does:
 - A layer name that a machine does not know is ignored, the weather before stays. [code] So friends without the weather file first get the closest vanilla weather and 0.8 seconds later a name they ignore. When somebody joins, both are sent again. [sim]
 - Some new weathers change values that vanilla weathers do not set back (saturation, colour of the snow). A neutral layer goes in between.
 - `TransitionBaseLayer` replaces the base sky of a zone and is sent to guests as well. [code] That is how the combinations work.
+- On a map whose own weather is switched off (`bEnableWeather`) the mod switches it on before its first weather, or no guest would hear of it. The flag belongs to the map and is gone with it.
 
 ## The weather file
 

@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L9; these and N1 to N9 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L9; these, N1 to N9 and P1 to P3 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
@@ -15,6 +15,9 @@ What only the running game can show, most important first. Solo first, then with
 | L7 | **With that friend:** noon, then Time, the loop "Endless blue hour" | the light is right for both within three seconds, not after minutes | which loop, how long |
 | L8 | Freeze at night, then let the friend join | half a minute later his world is dark, too | what stays bright |
 | L9 | Loop "Endless sunset" until the sun goes back (after about 16 minutes), look at a long shadow | it moves a small step every two seconds; not disturbing | say if it is |
+| P1 | Freeze time at noon, open the photo mode and pull its time slider to night | sky and world get dark and stay so; after leaving, it is noon again | whether the slider jumps back, and whether the ground stays bright |
+| P2 | "Make it night", then Escape within a second, wait ten seconds, go on | the world is dark two seconds later | |
+| P3 | Lottery with 1 minute, then five minutes of photo mode | the weather stays until you leave the photo mode | |
 | N1 | Open the window | writing in the font of the game, in the language of the game, nothing cut off | a picture of the page |
 | N2 | Change the language of the game in Steam or the menu, open the window again | the window speaks it too | which language |
 | N3 | Point at ten buttons on different pages | the column on the right explains each | |

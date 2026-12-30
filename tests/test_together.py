@@ -125,6 +125,20 @@ class TogetherTest(unittest.TestCase):
                     for sky in (game.sky, game.guests[0]):
                         self.assertLess(self.dark(sky), 4, (frozen, wait, hours))
 
+    def test_time_stops_soon_after_a_friend_has_come(self) -> None:
+        """While the clock runs, his game puts the light right after 70 seconds. If the clock is stopped before that, nobody would."""
+        ways = {"freeze": lambda d: d.freeze(True), "slow": lambda d: (setattr(self.settings.day_speed, "value", 0.1), setattr(self.settings.night_speed, "value", 0.1), d.set_clock("speed")),
+                "loop": lambda d: d.set_loop(10.0, 16.0, 0.5), "a little later": lambda d: (d.freeze(True), d.set_hour(d.hour + 0.1))}
+        for name, way in ways.items():
+            for wait in (1, 8, 20, 60):
+                game = self.game(time=0.387)
+                self.settings = game.settings
+                friend = game.join()
+                game.run(wait)
+                game.do(lambda way=way: way(game.director), 20)
+                self.assertLess(self.dark(friend), 17, (name, wait))
+                self.assertLess(self.dark(game.sky), 17, (name, wait))
+
     # --- the photo mode
     def test_the_slider_of_the_photo_mode_works(self) -> None:
         """Whatever holds the clock lets it go as long as somebody takes a photo, and has it back afterwards."""

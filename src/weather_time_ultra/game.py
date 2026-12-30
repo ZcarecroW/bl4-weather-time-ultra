@@ -39,6 +39,7 @@ LIGHT_EVERY, LIGHT_CALMLY = 0.1, 0.5              # seconds between two requests
 LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
+NEW_HERE = 90.0                                   # so long a friend who has come may still see the light of another time
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 
@@ -101,6 +102,7 @@ class World:
         self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
         self._hand_until = 0.0                    # the same for a clock that the mod moves: only after a jump or a hand on the sun
         self._run_past = False                    # it was moved fast: one step too far and back, see _keep
+        self._came = self._stopped = -NEW_HERE    # when the last friend came; when the clock was last taken from the game
         self._strolls = False                     # it is being moved slowly: the light follows in steps
         self._scene = False                       # a cutscene or the photo mode has the light
         self.photo = False                        # the host takes a photo
@@ -276,8 +278,10 @@ class World:
         else:
             if not bool(actor.bTimeOfDayPaused):
                 library.PauseTimeOfDay(pc)
-                self._paused_by_us = True
+                self._paused_by_us, self._stopped = True, self._now
                 self.push()
+                if self._now - self._came < NEW_HERE:                        # a clock that runs would have brought him the light
+                    self._light_anew()
             if order.do is Do.HOLD:
                 self._keep(actor, order.at)
             elif not jumped:
@@ -329,8 +333,18 @@ class World:
         """The sky looks different from now on, or will within so many seconds."""
         self._change = max(self._change, seconds + SETTLES)
 
+    def friend_comes(self) -> None:
+        self._came = self._now
+
+    def _light_anew(self) -> None:
+        """Nobody knows when a friend's game asked last, and with which sky: once past its rule and back, then the clock rests."""
+        self._run_past, self._rest_until = self.guests > 0, self._now + SETTLES
+        self._hand_until = self._rest_until
+
     def settle(self) -> None:
         """A friend has arrived. His sky began at another time, and his world has the light of that: the clock rests until it is right."""
+        if self._stopped > self._came > self._now - NEW_HERE:                # it still ran when he came
+            self._light_anew()
         self._rest_until = self._now + SETTLES
         if self._strolls:                         # a faster clock brings him new light by itself
             self._hand_until = self._rest_until
@@ -359,8 +373,7 @@ class World:
         """The clock goes to another time. A slow one gets one round of light every now and then, a jump until the light is right."""
         if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
             if by_hand and self._now < self._rest_until:                     # a hair further, but the friends' light was still on its way
-                self._run_past, self._rest_until = self.guests > 0, self._now + SETTLES
-                self._hand_until = self._rest_until
+                self._light_anew()
             return
         self._strolls = not jumped and self._lit is not None and self._now - self._lit_when >= 1.0
         self._run_past = self.guests > 0 and not jumped and self._lit is not None and not self._strolls

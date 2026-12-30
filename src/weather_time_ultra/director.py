@@ -249,6 +249,7 @@ class Director:
         if self.world.guests != self._guests:
             if self.world.guests > self._guests:
                 self._again_at = self.played + JOINED_WAIT
+                self.world.friend_comes()
             self._guests = self.world.guests
         self.keeper.guests = self._guests > 0
         self.place = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))

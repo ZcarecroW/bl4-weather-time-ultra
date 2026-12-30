@@ -116,7 +116,7 @@ STATES: dict[str, Callable[[session.Session], None]] = {
     "a weather chosen": lambda game: game.do(lambda: game.director.choose("heavy_rain"), 40.0),
     "time frozen": lambda game: game.do(game.director.toggle_freeze, 40.0),
     "own speed": _own_speed,
-    **{f"window open: {tab}": _window(tab) for tab in ("weather", "stories", "lottery", "time", "settings")},
+    **{f"window open: {tab}": _window(tab) for tab in ("start", "weather", "stories", "lottery", "time", "settings")},
 }
 
 
@@ -136,7 +136,7 @@ def main() -> None:
         if "-v" in sys.argv:
             print("".join(f"{'':30}{n:8.1f}  {touch}\n" for touch, n in list(bill.names.items())[:14]), end="")
     print()
-    for tab in ("weather", "stories", "lottery", "time", "settings"):
+    for tab in ("start", "weather", "stories", "lottery", "time", "settings"):
         game = in_state("nothing chosen")
         game.package.window.tab = tab
         game.package.open_the_window()

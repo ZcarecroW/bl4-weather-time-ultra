@@ -23,7 +23,7 @@ class CostTest(unittest.TestCase):
                 self.assertNotIn("struct Key", bill.names, "the words for the keys are made once")
 
     def test_an_open_window_asks_only_a_share_of_its_buttons(self) -> None:
-        for tab in ("weather", "lottery", "settings"):
+        for tab in ("start", "weather", "lottery", "time", "settings"):
             with self.subTest(tab=tab):
                 bill = cost.Bill(cost.in_state(f"window open: {tab}"), 5.0)
                 self.assertLess(bill.average, 0.5, bill.names)
@@ -33,7 +33,7 @@ class CostTest(unittest.TestCase):
     def test_building_is_spread_over_frames(self) -> None:
         game = cost.in_state("nothing chosen")
         window = game.package.window
-        window.tab = "lottery"                    # the largest: more than 600 widgets
+        window.tab, window.tickets_of = "lottery", "combo"                      # the largest: more than 700 widgets
         game.package.open_the_window()
         self.assertTrue(window.overlay.busy)
         self.assertFalse(window.overlay.sheets["lottery"].shown, "not shown in halves")
@@ -44,12 +44,12 @@ class CostTest(unittest.TestCase):
 
     def test_a_click_builds_nothing_and_going_back_neither(self) -> None:
         game = cost.in_state("window open: weather")
-        game.click("STORIES")
-        game.run(0.5)
-        for label in ("WEATHER", "Heavy rain", "FREEZE", "STORIES", "Often", "WEATHER"):
+        for page in ("tab.stories", "tab.weather"):
+            game.click(page)
+            game.run(0.5)
+        for label in ("tab.stories", "tab.weather", "look.heavy_rain", "freeze", "tab.stories", "tab.weather"):
             built, before = cost.COUNTS["build"], sum(cost.COUNTS.values())
-            if label != "Often":
-                game.click(label)
+            game.click(label)
             self.assertEqual(cost.COUNTS["build"], built, label)
             self.assertLess(sum(cost.COUNTS.values()) - before, 900, label)
         before = sum(cost.COUNTS.values())
@@ -59,7 +59,7 @@ class CostTest(unittest.TestCase):
     def test_the_old_tab_stays_until_the_new_one_is_complete(self) -> None:
         game = cost.in_state("window open: weather")
         window = game.package.window
-        window.tab = "lottery"
+        window.tab, window.tickets_of = "lottery", "combo"
         window._draw(game.pc)
         steps = 0
         while window.overlay.busy:
@@ -83,9 +83,9 @@ class CostTest(unittest.TestCase):
     def test_a_click_while_the_tab_is_being_built_is_not_lost(self) -> None:
         game = cost.in_state("window open: weather")
         window = game.package.window
-        game.click("LOTTERY")
+        game.click("tab.lottery")
         self.assertTrue(window.overlay.busy or window.overlay.sheets["lottery"].shown)
-        settings = next(b for b in window.buttons if b.label == "SETTINGS")
+        settings = next(b for b in window.buttons if b.label == game.word("tab.settings"))
         settings.widget().checked = True
         game.run(1.0, cost.FRAME)
         self.assertEqual(window.tab, "settings")

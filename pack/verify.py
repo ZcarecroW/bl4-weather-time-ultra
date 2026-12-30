@@ -20,8 +20,12 @@ def package(data: bytes) -> zipfile.ZipFile:
     return zipfile.ZipFile(io.BytesIO(outer.read(inner[0]))) if inner else outer
 
 
+def sources() -> list[Path]:
+    return [file for file in SOURCE.rglob("*") if file.is_file() and "__pycache__" not in file.parts]
+
+
 def differences(data: bytes) -> list[str]:
-    ours = {f"{SOURCE.name}/{file.name}": file.read_bytes() for file in SOURCE.iterdir() if file.is_file()}
+    ours = {file.relative_to(SOURCE.parent).as_posix(): file.read_bytes() for file in sources()}
     with package(data) as packed:
         theirs = [item for item in packed.infolist() if not item.is_dir()]
         found = [f"not in the source: {item.filename}" for item in theirs if item.filename not in ours]
@@ -38,7 +42,7 @@ def main() -> int:
     data = Path(sys.argv[1]).read_bytes()
     print(f"SHA-256 {hashlib.sha256(data).hexdigest()}")
     found = differences(data)
-    print("\n".join(found) if found else f"The same {sum(1 for file in SOURCE.iterdir() if file.is_file())} files as in the source.")
+    print("\n".join(found) if found else f"The same {len(sources())} files as in the source.")
     return 1 if found else 0
 
 

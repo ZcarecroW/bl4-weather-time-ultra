@@ -368,7 +368,8 @@ class World:
 
 
 def language() -> str:
+    """The language the game runs in, in its own words: "en", "de", "es-419", "zh-Hans"."""
     try:
-        return str(_library("KismetInternationalizationLibrary").GetCurrentLanguage())[:2].casefold()
-    except Exception:  # noqa: BLE001 - only decides between two languages
+        return str(_library("KismetInternationalizationLibrary").GetCurrentLanguage())
+    except Exception:  # noqa: BLE001 - only decides about the words
         return "en"

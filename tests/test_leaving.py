@@ -53,10 +53,10 @@ class LeavingTest(unittest.TestCase):
     def ask_twice(self, game: se.Session) -> None:
         game.press("F2")
         game.run(0.2)
-        game.click("SETTINGS")
-        game.click("REMOVE THE MOD")
+        game.click("tab.settings")
+        game.click("remove")
         self.assertTrue(self.tmp.joinpath("sdk_mods/weather_time_ultra.sdkmod").exists(), "one click is a question")
-        game.click("REALLY? PRESS AGAIN: EVERYTHING GOES")
+        game.click("remove.sure")
 
     def assert_as_before(self, game: se.Session) -> None:
         for sky in (game.sky, *game.guests):
@@ -116,10 +116,10 @@ class LeavingTest(unittest.TestCase):
         game = self.play()
         game.press("F2")
         game.run(0.2)
-        game.click("SETTINGS")
-        game.click("REMOVE THE MOD")
-        game.click("World logic")
-        game.click("REMOVE THE MOD")
+        game.click("tab.settings")
+        game.click("remove")
+        game.click("resume")
+        game.click("remove")
         self.assertEqual(set(self.tree()) - set(self.before), OWN)
         self.assertTrue(game.mod.is_enabled)
 

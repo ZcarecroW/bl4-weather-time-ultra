@@ -19,7 +19,6 @@ from . import canvas, leaving, settings
 from .director import Director
 from .game import weather_files
 from .helpers import attempt, guarded, problems
-from .texts import NAMES
 from .window import Window
 
 __version__: str
@@ -54,6 +53,7 @@ def open_the_window() -> None:
     if director.ready:
         window.open(get_pc(), time.perf_counter(), tuple(bind.key for bind in OPENERS))
     else:
+        attempt("language", director.speak)
         notice(director.status())
 
 
@@ -66,6 +66,15 @@ OPENERS = [
 def _wish(action: Any) -> Any:
     """Everything the player asks for happens in the next turn, after the mod has looked at the world."""
     return lambda *_: director.wishes.append(action)
+
+
+def _rule(question: Any) -> Any:
+    """A wish that may push something else aside. A key is no place for a question: the message says what gave way."""
+    return _wish(lambda: director.wish(question(director.rules)))
+
+
+def _step(way: int) -> Any:
+    return lambda rules: rules.weather(look) if (look := director.next_look(way)) else None
 
 
 _keys: dict[str, Any] = {}
@@ -102,42 +111,39 @@ KEYS = [
     *OPENERS,
     keybind("Freeze time / let it run", None, _wish(lambda: director.toggle_freeze())),
     *SCRUB_KEYS,
-    keybind("Day / night", None, _wish(lambda: director.day_or_night())),
-    keybind("Next weather", None, _wish(lambda: director.step_through(1))),
-    keybind("Previous weather", None, _wish(lambda: director.step_through(-1))),
-    keybind("Surprise me", None, _wish(lambda: director.surprise())),
-    keybind("The game's own weather", None, _wish(lambda: director.free())),
-    keybind("Tell a story", None, _wish(lambda: director.tell(None))),
-    *(keybind(f"Favourite {place + 1}", None, _wish(lambda place=place: director.choose(settings.favourite(place)))) for place in range(4)),
-    *(keybind(f"Save as favourite {place + 1}", None, _wish(lambda place=place: remember(place))) for place in range(4)),
+    keybind("Day / night", None, _rule(lambda rules: rules.time(director.other_half()))),
+    keybind("Next weather", None, _rule(_step(1))),
+    keybind("Previous weather", None, _rule(_step(-1))),
+    keybind("Surprise me", None, _rule(lambda rules: rules.surprise())),
+    keybind("The game's own weather", None, _rule(lambda rules: rules.free())),
+    keybind("Tell a story", None, _rule(lambda rules: rules.story())),
+    *(keybind(f"Favourite {place + 1}", None, _rule(lambda rules, place=place: rules.weather(settings.favourite(place)))) for place in range(4)),
+    *(keybind(f"Save as favourite {place + 1}", None, _wish(lambda place=place: director.keep_favourite(place))) for place in range(4)),
 ]
-
-
-def remember(place: int) -> None:
-    look = director.look or director.ruling
-    if look not in NAMES:
-        return
-    chosen = [settings.favourite(i) for i in range(4)]
-    chosen[place] = look
-    settings.favourites.value = chosen
-    settings.favourites.save()
-    director.say(f"{place + 1}: {director.name(look)}")
+KEY_WORDS = ("open", "open_pad", "freeze", "rewind", "forward", "day_night", "next", "previous", "surprise", "free", "story",
+             *["favourite"] * 4, *["keep"] * 4)
 
 
 # --- the SDK's mod menu --------------------------------------------------------------------------------------------------------------
-def _chosen_weather() -> None:
-    name = next((look for look, titles in NAMES.items() if titles[0] == settings.weather.value), "clear")
-    director.choose(name)
-
-
 BUTTONS = {
-    "apply": ButtonOption("Use this weather", on_press=_wish(_chosen_weather)),
-    "free": ButtonOption("The game's own weather", on_press=_wish(lambda: director.free())),
-    "time": ButtonOption("Set this time", on_press=_wish(lambda: director.set_hour(settings.number(settings.hour)))),
-    "story": ButtonOption("Tell a story now", on_press=_wish(lambda: director.tell(None))),
+    "where": ButtonOption("Everything else", description="Everything is in the mod's own window: press its key while you play (F2)."),
+    "reset": ButtonOption("Everything back to normal", on_press=_wish(lambda: director.reset())),
     "remove": ButtonOption("Yes, delete everything of this mod", on_press=lambda *_: take_out()),
-    "story_end": ButtonOption("End the story", on_press=_wish(lambda: director.end_story())),
 }
+
+
+def translate_the_menu() -> None:
+    """The names in the SDK's menu in the player's language. The settings file knows the options by their other name, which stays."""
+    t = director.t
+    for option in (settings.language, settings.messages, settings.ask_first, settings.resume):
+        key = settings.SPOKEN[option.identifier]
+        option.display_name, option.description = t(key), t(key + ".about")
+    for button, key in (("where", "tab.settings"), ("reset", "menu.reset"), ("remove", "menu.remove")):
+        BUTTONS[button].display_name = t(key)
+    BUTTONS["where"].description, BUTTONS["reset"].description = t("menu.about"), t("start.reset.about")
+    BUTTONS["remove"].description = t("remove.about")
+    for i, (bind, key) in enumerate(zip(KEYS, KEY_WORDS, strict=True)):
+        bind.display_name = t("key." + key, (i - len(KEYS)) % 4 + 1) if key in ("favourite", "keep") else t("key." + key)
 
 
 # --- taking the mod out ----------------------------------------------------------------------------------------------------------------
@@ -153,11 +159,11 @@ def take_out() -> None:
     left = leaving.delete(files)
     for file in files:
         logging.info(f"[wtu] {'STILL THERE, please delete it after closing the game' if file in left else 'deleted'}: {file}")
-    text = director.t("gone_but", ", ".join(file.name for file in left)) if left else director.t("gone")
+    text = director.t("gone.but", ", ".join(file.name for file in left)) if left else director.t("gone")
     logging.info(f"[wtu] {text}")
     pc = get_pc(possibly_loading=True)
     if mod.is_enabled and pc is not None and pc.Pawn is not None:
-        attempt("the last words", canvas.notice, pc, text, 11.0, 1300.0 if left else 600.0)
+        attempt("the last words", canvas.notice, pc, text, 11.0)
     else:
         _say_goodbye()                            # switched off: no turn will come any more
 
@@ -193,6 +199,7 @@ def report() -> list[str]:
         f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
         f"weather: {director.status()}",
         f"weather file: {'found' if director.file else 'not found'}",
+        f"language: {director.t.language} (the game: {director.game_language}, setting: {settings.language.value})",
         f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "
         "the worst frame",
     ]
@@ -215,13 +222,14 @@ def show_report(_args: Any) -> None:
 def greet() -> None:
     """Once per game start in the log, once ever on the screen."""
     _Turn.greeted = True
+    attempt("translate the menu", translate_the_menu)
     for line in report():
         logging.info(f"[wtu] {line}")
     key = next((bind.key for bind in OPENERS if bind.key), None)
     if key and not settings.greeted.value:
         settings.greeted.value = True
         settings.greeted.save()
-        notice(director.t("m_hello", key))
+        notice(director.t("say.hello", key))
 
 
 # --- the turn ------------------------------------------------------------------------------------------------------------------------

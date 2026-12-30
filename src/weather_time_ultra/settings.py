@@ -1,4 +1,4 @@
-"""Settings and what survives a restart. The visible options appear in the SDK's mod menu; the mod's own window changes the same ones."""
+"""Settings and what survives a restart. Set in the mod's own window; the SDK keeps and writes them."""
 
 from __future__ import annotations
 
@@ -9,72 +9,86 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from mods_base import BoolOption, DropdownOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
+from mods_base import BoolOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
 
 from . import catalog, lottery
 from .stories import THEMES
-from .texts import NAMES
+from .words import LANGUAGES
 
-LANGUAGES = ["Auto", "English", "Deutsch"]
+AUTO = "Auto"
 MESSAGES = ["My own actions", "Also stories", "None"]
 CLOCKS = {"The game's clock": "game", "Own speed": "speed", "Real clock of this PC": "real", "Loop between two times": "loop"}
 SKIPS = {"Nothing": "none", "The night": "night", "The day": "day"}
-QUIET = {"always": 1, "balanced": 17, "rare": 50}
 
-language = SpinnerOption("Language", "Auto", LANGUAGES, True, description="Language of the window and the messages / Sprache des Fensters.")
+# In the SDK's mod menu only things that stand for themselves. Everything else excludes something else at times, and there nobody can be
+# asked about it: it is set in the mod's window, and hidden here. The names stay as they were, so nobody loses his settings.
+language = SpinnerOption("Language", AUTO, [AUTO, *LANGUAGES.values()], True, description="Auto = the language of the game.")
 messages = SpinnerOption("Messages", MESSAGES[0], MESSAGES, True, description="Short texts on the screen.")
-resume = BoolOption("Continue after a restart", True, description="Frozen time, weather, story and lottery go on where you left the game.")
-carry = BoolOption("The day goes on", True, description="The game keeps only morning, day, evening or night and begins it anew with every start "
-                   "and every map: whoever plays for less than an hour never sees a night. On: the clock goes on where it stood.")
-world_logic = BoolOption("World logic", True, description="Weather fits the region: a storm is rain in the Fadefields, snow in the Terminus "
-                         "Range and dust in the Carcadia Burn. Off: any weather anywhere, DLC maps too (those need the weather file).")
-fade = SliderOption("Change of weather (seconds)", 20, 2, 120, 1, description="How long a weather that you choose takes to arrive.")
-minutes = SliderOption("Keep a chosen weather (minutes)", 0, 0, 180, 5, description="0 = until you choose something else.")
-weather = DropdownOption("Weather", NAMES[next(iter(catalog.LOOKS))][0], [NAMES[name][0] for name in catalog.LOOKS],
-                         description="Choose here, then press the button below.")
+ask_first = BoolOption("Ask before other settings change", True)
+resume = BoolOption("Continue after a restart", True)
 
-freeze = BoolOption("Freeze time", False, description="Time stands still for everybody in the session.")
-hour = SliderOption("Time of day", 12.0, 0.0, 24.0, 0.25, False, description="Choose here, then press the button below.")
-clock = SpinnerOption("Clock", next(iter(CLOCKS)), list(CLOCKS), True, description="What time does while it is not frozen.")
-day_speed = SliderOption("Speed of the day", 1.0, 0.0, 60.0, 0.1, False, description="Clock 'Own speed': 1 = as in the game, 0 = stands.")
-night_speed = SliderOption("Speed of the night", 1.0, 0.0, 60.0, 0.1, False, description="Clock 'Own speed': 1 = as in the game, 0 = stands.")
-skip = SpinnerOption("Leave out", next(iter(SKIPS)), list(SKIPS), True, description="Jump over the night or the day.")
-loop_from = SliderOption("Loop from", 18.0, 0.0, 24.0, 0.25, False, description="Clock 'Loop': time runs from here ...")
-loop_to = SliderOption("Loop to", 21.0, 0.0, 24.0, 0.25, False, description="... to here and back again, without a jump.")
-loop_speed = SliderOption("Speed of the loop", 1.0, 0.1, 60.0, 0.1, False)
-scrub = SliderOption("Rewind and fast forward (hours per second)", 1.5, 0.25, 6.0, 0.25, False)
 
-stories_on = BoolOption("Weather stories", True, description="Every now and then the sky tells a story of its own.")
-quiet = SliderOption("Quiet time between stories (minutes)", QUIET["balanced"], 0, 90, 1, description="On average. 1 = nearly always a story, "
-                     "17 = balanced, 50 = rare.")
-themes = {theme: BoolOption(f"Stories: {title}", True) for theme, title in zip(THEMES, ("Nature", "Dread", "Cosmic", "Madness"), strict=True)}
-lottery_on = BoolOption("Weather lottery", False, description="Random weather with your own chances.")
-lottery_order = BoolOption("Lottery as a playlist", False, description="No draw: the weathers come one after another, in the order in which "
-                           "you gave them tickets. Two tickets = twice as long.")
-lottery_from = SliderOption("Lottery: at least (minutes)", 5, 1, 120, 1)
-lottery_to = SliderOption("Lottery: at most (minutes)", 15, 1, 120, 1)
+def _hidden(kind: Any, name: str, value: Any, *rest: Any) -> Any:
+    return kind(name, value, *rest, is_hidden=True)
+
+
+carry = _hidden(BoolOption, "The day goes on", True)
+world_logic = _hidden(BoolOption, "World logic", True)
+fade = _hidden(SliderOption, "Change of weather (seconds)", 20, 2, 120, 1)
+minutes = _hidden(SliderOption, "Keep a chosen weather (minutes)", 0, 0, 180, 5)
+freeze = _hidden(BoolOption, "Freeze time", False)
+clock = _hidden(SpinnerOption, "Clock", next(iter(CLOCKS)), list(CLOCKS), True)
+day_speed = _hidden(SliderOption, "Speed of the day", 1.0, 0.0, 60.0, 0.1, False)
+night_speed = _hidden(SliderOption, "Speed of the night", 1.0, 0.0, 60.0, 0.1, False)
+skip = _hidden(SpinnerOption, "Leave out", next(iter(SKIPS)), list(SKIPS), True)
+loop_from = _hidden(SliderOption, "Loop from", 18.0, 0.0, 24.0, 0.25, False)
+loop_to = _hidden(SliderOption, "Loop to", 21.0, 0.0, 24.0, 0.25, False)
+loop_speed = _hidden(SliderOption, "Speed of the loop", 1.0, 0.1, 60.0, 0.1, False)
+scrub = _hidden(SliderOption, "Rewind and fast forward (hours per second)", 1.5, 0.25, 6.0, 0.25, False)
+stories_on = _hidden(BoolOption, "Weather stories", True)
+quiet = _hidden(SliderOption, "Quiet time between stories (minutes)", 17, 0, 90, 1)
+themes = {theme: _hidden(BoolOption, f"Stories: {title}", True) for theme, title in zip(THEMES, ("Nature", "Dread", "Cosmic", "Madness"), strict=True)}
+lottery_on = _hidden(BoolOption, "Weather lottery", False)
+lottery_order = _hidden(BoolOption, "Lottery as a playlist", False)
+lottery_from = _hidden(SliderOption, "Lottery: at least (minutes)", 5, 1, 120, 1)
+lottery_to = _hidden(SliderOption, "Lottery: at most (minutes)", 15, 1, 120, 1)
 
 state = HiddenOption("state", {})
 tickets = HiddenOption("lottery_tickets", dict(lottery.DEFAULT))
 favourites = HiddenOption("favourites", ["clear", "heavy_rain", "aurora", "golden_hour"])
 regions = HiddenOption("regions", {})             # climate -> look, for the open world
-
 greeted = HiddenOption("greeted", False)
 
 HIDDEN = (state, tickets, favourites, regions, greeted)
+# option -> key of its words; its name in the menu, in the player's language, comes from there
+SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other settings change": "ask", "Continue after a restart": "resume"}
 
 
 def groups(buttons: dict[str, Any]) -> list[Any]:
     return [
-        GroupedOption("Weather", [weather, buttons["apply"], buttons["free"], fade, minutes, world_logic]),
-        GroupedOption("Time", [freeze, hour, buttons["time"], carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub]),
-        GroupedOption("Stories", [stories_on, quiet, *themes.values(), buttons["story"], buttons["story_end"]]),
-        GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to]),
-        GroupedOption("General", [language, messages, resume]),
-        NestedOption("Remove the mod", [buttons["remove"]], description="Takes everything of this mod out of the game: weather and clock go "
-                     "back, the settings and the mod itself are deleted. There is nothing of it in your save."),
+        GroupedOption("Weather", [fade, minutes, world_logic], is_hidden=True),
+        GroupedOption("Time", [freeze, carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub], is_hidden=True),
+        GroupedOption("Stories", [stories_on, quiet, *themes.values()], is_hidden=True),
+        GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to], is_hidden=True),
+        GroupedOption("General", [buttons["where"], language, messages, ask_first, resume, buttons["reset"]]),
+        NestedOption("Remove the mod", [buttons["remove"]]),
         *HIDDEN,
     ]
+
+
+def put(option: Any, value: Any) -> None:
+    """A setting changed by the player: written at once."""
+    if option.value != value:
+        option.value = value
+        state.save()
+
+
+def clock_mode() -> str:
+    return CLOCKS.get(clock.value, "game")
+
+
+def skip_part() -> str:
+    return SKIPS.get(skip.value, "none")
 
 
 def readable(file: Path) -> bool:

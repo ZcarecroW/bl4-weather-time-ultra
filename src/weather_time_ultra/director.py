@@ -20,9 +20,10 @@ from .game import World, file_installed, language
 from .helpers import attempt
 from .keeper import Keeper, Region
 from .lottery import Lottery
-from .stories import Teller, _number
+from .rules import Question, Rules
+from .stories import Story, Teller, _number
 from .story_book import BOOK, PALETTES, RELATIVES
-from .texts import MOOD_NAMES, NAMES, T
+from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
 SAVE_EVERY = 30.0
@@ -48,7 +49,10 @@ class Director:
         self._again_at = math.inf
         self._guests = 0
         self._lottery_was_on = False
-        self._auto = "en"
+        self.t = Words()
+        self.game_language = "en"
+        self.rules = Rules(self)
+        self._aside: list[str] = []               # what had to give way for a wish; said together with it
         self._loaded = False
         self.natural: float | None = None         # where the game's clock would stand without the mod
         self._last_time: float | None = None      # where it stood last, to go on there
@@ -57,19 +61,58 @@ class Director:
         self.wishes: list[Callable[[], None]] = []
 
     # --- words -----------------------------------------------------------------------------------------------------------------------
-    @property
-    def german(self) -> bool:
-        return (s.language.value == "Deutsch") or (s.language.value == "Auto" and self._auto == "de")
-
-    def t(self, key: str, *values: Any) -> str:
-        return T[key][self.german].format(*values)
+    def speak(self) -> bool:
+        """The language the player has set, or that of the game. True when it has changed."""
+        self.game_language = tongue(language())
+        return self.t.speak(next((code for code, name in LANGUAGES.items() if name == s.language.value), self.game_language))
 
     def name(self, look: str) -> str:
-        return (NAMES.get(look) or MOOD_NAMES.get(look) or (look, look))[self.german]
+        """The player's word for a look or a mood."""
+        return self.t(("mood." if look in MOODS else "look.") + look)
+
+    def title(self, story: str) -> str:
+        return self.t("story." + story)
+
+    def region_name(self, climate: str) -> str:
+        return self.t("region." + climate)
+
+    def chosen_names(self) -> str:
+        """The weather or weathers the player has chosen."""
+        return ", ".join(dict.fromkeys(self.name(look) for look in (self.look, *s.region_looks().values()) if look)) or self.t("game_weather")
+
+    def shown_name(self, shown: Shown | None) -> str:
+        if shown is None:
+            return self.t("game_weather")
+        return self.name(shown.look) if shown.look else self.layer_name(shown.layer)
 
     def say(self, text: str, story: bool = False) -> None:
         if s.messages.value == s.MESSAGES[1] or (s.messages.value == s.MESSAGES[0] and not story):
-            self.notice(text)
+            self.notice("\n".join((text, *self._aside)))
+        self._aside = []
+
+    def wish(self, question: Question | None) -> None:
+        """Without a window nobody can be asked: the wish counts, and the message says what gave way."""
+        if question is None:
+            self.say(self.t("say.nothing"))
+            return
+        self._aside = [change.text for change in question.changes]
+        question.answer()
+        self._aside = []
+
+    @staticmethod
+    def wish_quietly(question: Question) -> None:
+        """Only what has to give way, for a wish that is carried out bit by bit."""
+        for change in question.changes:
+            change.do()
+
+    def keep_favourite(self, place: int) -> None:
+        """The weather that rules now gets a place among the favourites."""
+        look = self.look or self.ruling
+        if look in LOOKS:
+            s.put(s.favourites, [look if i == place else s.favourite(i) for i in range(4)])
+            self.say(self.t("say.kept", place + 1, self.name(look)))
+        else:
+            self.say(self.t("game_weather"))
 
     # --- start and end ----------------------------------------------------------------------------------------------------------------
     def start(self) -> None:
@@ -79,7 +122,8 @@ class Director:
     def _load(self) -> None:
         """First turn in a world: what was going on when the game was left."""
         self._loaded = True
-        self._auto, self.file = language(), file_installed()
+        self.speak()
+        self.file = file_installed()
         self.keeper.refused.clear()
         saved = s.state.value if isinstance(s.state.value, dict) else {}
         if not s.resume.value:
@@ -187,12 +231,12 @@ class Director:
         clock.day_speed, clock.night_speed = s.number(s.day_speed), s.number(s.night_speed)
         clock.loop_from, clock.loop_to, clock.loop_speed = s.number(s.loop_from), s.number(s.loop_to), s.number(s.loop_speed)
         clock.scrub_hours = s.number(s.scrub)
-        clock.skip = s.SKIPS.get(s.skip.value, "none")
+        clock.skip = s.skip_part()
         if s.freeze.value:
             if clock.mode != "freeze":
                 clock.freeze(now)
         else:
-            clock.mode = s.CLOCKS.get(s.clock.value, "game")
+            clock.mode = s.clock_mode()
         clock.story = self.teller.time if self.teller.telling else None
 
     def _time(self, dt: float) -> None:
@@ -231,7 +275,7 @@ class Director:
 
     def _weather(self) -> None:
         if self.played >= self.hold_until and self.mode == HOLD:
-            self.mode, self.look, self.hold_until = FREE, "", math.inf
+            self.let_go()
         self._stories()
         self._lottery()
         look = LOOKS.get(self.ruling)
@@ -248,7 +292,7 @@ class Director:
     def _lottery(self) -> None:
         on = bool(s.lottery_on.value)
         if on and not self._lottery_was_on and self.mode == HOLD:
-            self.mode, self.look = FREE, ""       # whoever switches the lottery on wants to see it
+            self.let_go()                         # whoever switches the lottery on wants to see it
         if on and self.mode == FREE and not self.teller.telling:
             self.lottery.step(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played, bool(s.lottery_order.value))
         if not on:
@@ -283,19 +327,27 @@ class Director:
             return
         self.tell(None, asked=False)
 
+    def any_story(self) -> Story | None:
+        """One that fits the place and the time."""
+        return self.teller.pick(s.told_themes() or set(s.themes), self.hour, self.climate)
+
     def tell(self, name: str | None, asked: bool = True) -> None:
-        story = BOOK.get(name) if name else self.teller.pick(s.told_themes() or set(s.themes), self.hour, self.climate)
+        story = BOOK.get(name) if name else self.any_story()
         if story is None:
             self._plan_story()
             return
         self.teller.begin(story, self.played)
-        self.say(story.whisper[self.german] if not asked else f"{story.title[self.german]}: {story.whisper[self.german]}", story=not asked)
+        whisper = self.t(f"story.{story.name}.say")
+        self.say(f"{self.title(story.name)}: {whisper}" if asked else whisper, story=not asked)
+
+    def drop_story(self) -> None:
+        self.teller.stop()
+        self._plan_story()
 
     def end_story(self) -> None:
         if self.teller.telling:
-            self.teller.stop()
-            self._plan_story()
-            self.say(self.t("m_story_off"))
+            self.drop_story()
+            self.say(self.t("say.story_off"))
 
     # --- what the player asks for -----------------------------------------------------------------------------------------------------
     def choose(self, look: str, climate: str = "") -> None:
@@ -327,13 +379,13 @@ class Director:
         sky = WORLD if climate else self.place[0]
         shown = resolve(look, sky, climate or self.climate, bool(s.world_logic.value), self.file)
         if shown is None:
-            self.say(self.t("m_nothing"))
+            self.say(self.t("say.nothing"))
         elif LOOKS[look].needs_file and not self.file:
-            self.say(self.t("m_no_file", self.name(look), self.layer_name(shown.layer)))
+            self.say(self.t("say.no_file", self.name(look), self.layer_name(shown.layer)))
         elif shown.look != look:
-            self.say(self.t("m_instead", self.name(look), self.name(shown.look) if shown.look else self.layer_name(shown.layer)))
+            self.say(self.t("say.instead", self.name(look), self.shown_name(shown)))
         else:
-            self.say(self.t("m_weather", self.name(look)))
+            self.say(self.t("say.weather", self.name(look)))
 
     def layer_name(self, layer: str) -> str:
         """The player's word for a layer of the game."""
@@ -342,89 +394,152 @@ class Director:
                 return self.name(look.name)
         return layer or self.t("game_weather")
 
-    def free(self) -> None:
-        """The game decides again."""
-        self.teller.stop()
-        self._plan_story()
+    def let_go(self) -> None:
+        """The weather the player has chosen goes, everything else stays."""
         self.mode, self.look, self.hold_until = FREE, "", math.inf
-        s.lottery_on.value = False
         if s.region_looks():
             s.regions.value = {}
         s.state.save()
-        self.say(self.t("m_free"))
 
-    def surprise(self) -> None:
-        climate, sky = self.climate, self.place[0]
-        fitting = [name for name, look in LOOKS.items() if name != self.look and not (look.needs_file and not self.file)
-                   and (shown := resolve(name, sky, climate, bool(s.world_logic.value), self.file)) is not None and shown.look == name]
-        if fitting:
-            self.choose(self.rng.choice(fitting))
-        else:
-            self.say(self.t("m_nothing"))
+    def free(self) -> None:
+        """The game decides again."""
+        self.drop_story()
+        s.lottery_on.value = False
+        self.let_go()
+        self.say(self.t("say.free"))
 
-    def step_through(self, way: int) -> None:
-        names = list(LOOKS)
+    def reset(self) -> None:
+        """Weather and time as if the mod was not there. What the player collected, favourites and tickets, stays."""
+        self.drop_story()
+        s.lottery_on.value, s.stories_on.value, s.freeze.value = False, False, False
+        s.clock.value, s.skip.value = s.clock.default_value, s.skip.default_value
+        self.let_go()
+        self.say(self.t("say.reset"))
+
+    def keep_for(self, minutes: float) -> None:
+        """How long a chosen weather stays; counts for the one that is there now, too."""
+        s.put(s.minutes, minutes)
+        if self.mode == HOLD:
+            self.hold_until = self.played + 60.0 * minutes if minutes else math.inf
+
+    def _fitting(self) -> list[str]:
+        """Every weather that can be had here as it is."""
+        climate, sky, logic = self.climate, self.place[0], bool(s.world_logic.value)
+        return [name for name, look in LOOKS.items() if not (look.needs_file and not self.file)
+                and (shown := resolve(name, sky, climate, logic, self.file)) is not None and shown.look == name]
+
+    def any_fitting(self) -> str:
+        fitting = [name for name in self._fitting() if name != self.look]
+        return self.rng.choice(fitting) if fitting else ""
+
+    def next_look(self, way: int) -> str:
+        names = self._fitting()
+        if not names:
+            return ""
         place = names.index(self.look) if self.look in names else -1 if way > 0 else 0
-        self.choose(names[(place + way) % len(names)])
+        return names[(place + way) % len(names)]
 
     def draw(self) -> None:
-        self.teller.stop()
-        self.mode, self.look = FREE, ""
+        self.drop_story()
+        self.let_go()
         s.lottery_on.value = self._lottery_was_on = True
         if name := self.lottery.draw(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played,
                                      bool(s.lottery_order.value)):
-            self.say(self.t("m_lottery", self.name(name)))
+            self.say(self.t("say.lottery", self.name(name)))
 
-    def toggle_freeze(self) -> None:
+    # --- the clock
+    def stands_at(self) -> str:
+        now = self.clock.frozen_at if self.clock.frozen_at is not None else self.world.time
+        return clock_text(now if now is not None else 0.0)
+
+    def freeze(self, on: bool) -> None:
         now = self.world.time
-        if now is None:
+        if now is None or on == bool(s.freeze.value):
             return
-        s.freeze.value = not s.freeze.value
-        if s.freeze.value:
+        s.freeze.value = on
+        if on:
             self.clock.freeze(now)
-            self.say(self.t("m_frozen", clock_text(now)))
+            self.say(self.t("say.frozen", clock_text(now)))
         else:
-            self.say(self.t("m_running"))
+            self.say(self.t("say.running"))
         self.save()
 
+    def toggle_freeze(self) -> None:
+        self.freeze(not s.freeze.value)
+
+    def set_clock(self, mode: str) -> None:
+        s.put(s.clock, next(text for text, word in s.CLOCKS.items() if word == mode))
+        if self.clock.mode != "freeze":
+            self.clock.mode = mode                # at once: the next wish may ask for an hour
+
+    def set_loop(self, start: float, end: float, speed: float) -> None:
+        s.loop_from.value, s.loop_to.value, s.loop_speed.value = start, end, speed
+        self.set_clock("loop")
+        s.state.save()
+
+    def set_skip(self, part: str) -> None:
+        s.put(s.skip, next(text for text, word in s.SKIPS.items() if word == part))
+        self.clock.skip = part
+
     def set_hour(self, hour: float) -> None:
-        if self.clock.mode == "real":
-            s.clock.value = s.clock.default_value # a chosen time and the real clock exclude each other
-            self.clock.mode = "game"
         self.clock.go(fraction_of(hour))
-        self.say(self.t("m_time", clock_text(fraction_of(hour))))
+        self.say(self.t("say.time", clock_text(fraction_of(hour))))
 
     def drag(self, hour: float | None) -> None:
         """The player pulls the sun along the time bar; None: he let go."""
-        if hour is None:
-            self.clock.drag = None
-            return
-        if self.clock.mode in ("real", "loop"):
-            s.clock.value, self.clock.mode = s.clock.default_value, "game"
-        self.clock.drag = fraction_of(min(hour, 23.99))
+        self.clock.drag = fraction_of(min(hour, 23.99)) if hour is not None else None
 
-    def day_or_night(self) -> None:
-        self.set_hour(22.0 if 6.0 <= self.hour < 20.0 else 8.0)
+    def other_half(self) -> float:
+        """Day, when it is night, and the other way round."""
+        return 22.0 if 6.0 <= self.hour < 20.0 else 8.0
 
     # --- for the window -----------------------------------------------------------------------------------------------------------------
     def status(self) -> str:
+        t = self.t
         if not self.ready:
-            return self.t("not_here") if self.world.host else self.t("not_host")
-        if self.teller.telling and self.teller.story is not None:
-            text = self.t("now_story", self.teller.story.title[self.german]) + f" - {self.name(self.teller.look)}"
+            return t("not_here") if self.world.host else t("not_host")
+        if self.teller.story is not None:
+            text = f"{t('now.story', self.title(self.teller.story.name))} - {self.name(self.teller.look)}"
         elif self.mode == HOLD:
-            parts = [self.name(self.look)] if self.look else []
-            parts += [f"{self.name(look)}" for look in s.region_looks().values()]
-            text = ", ".join(parts)
-            if self.hold_until < math.inf:
-                text += ", " + self.t("left", math.ceil((self.hold_until - self.played) / 60.0))
+            text = self.chosen_names() + (", " + t("left", self.minutes_left()) if self.hold_until < math.inf else "")
         elif s.lottery_on.value and self.lottery.current:
-            text = self.t("now_lottery", self.name(self.lottery.current)) + ", " + self.t(
-                "left", max(0, math.ceil((self.lottery.until - self.played) / 60.0)))
+            text = f"{t('now.lottery', self.name(self.lottery.current))}, {t('left', self.lottery_left())}"
         else:
-            text = self.t("game_weather")
-        guests = f"   |   {self.t('guests', self._guests)}" if self._guests else ""
-        return f"{self.t('now')}: {text}{guests}"
+            text = t("game_weather")
+        guests = f"   |   {t('guests', self._guests)}" if self._guests else ""
+        return f"{t('now')}: {text}{guests}"
 
+    def minutes_left(self) -> int:
+        return math.ceil((self.hold_until - self.played) / 60.0)
 
-assert set(MOODS) == set(MOOD_NAMES)
+    def lottery_left(self) -> int:
+        return max(0, math.ceil((self.lottery.until - self.played) / 60.0))
+
+    def who_weather(self) -> list[tuple[str, str]]:
+        """Who can decide about the weather, the strongest first, and what he is doing. The first that is not idle decides."""
+        t, story, held = self.t, self.teller.story, self.mode == HOLD
+        stories = self.title(story.name) if story is not None else t("who.off") if not s.stories_on.value else t("who.waits") if held else t("who.pause")
+        choice = t("who.none")
+        if held:
+            choice = self.chosen_names() + (", " + t("left", self.minutes_left()) if self.hold_until < math.inf else "")
+        drawn = t("who.off")
+        if s.lottery_on.value:
+            drawn = t("who.waits") if story is not None or held or not self.lottery.current else \
+                f"{self.name(self.lottery.current)}, {t('left', self.lottery_left())}"
+        return [("who.story", stories), ("who.choice", choice), ("who.lottery", drawn), ("who.game", t("who.always"))]
+
+    def deciding(self) -> int:
+        """The place in ``who_weather`` of the one who decides now."""
+        return 0 if self.teller.telling else 1 if self.mode == HOLD else 2 if s.lottery_on.value and self.lottery.current else 3
+
+    def who_time(self) -> list[tuple[str, str]]:
+        """The same for the clock. A real clock and a loop leave a story no room, any other clock does."""
+        t, mode, story = self.t, s.clock_mode(), self.teller.story
+        clock = t("clock." + mode) + (f", {t('skip')}: {t('skip.' + s.skip_part())}" if s.skip_part() != "none" else "")
+        told = self.title(story.name) if story is not None and self.teller.moves_time else t("who.none")
+        rows = [("who.story", told), ("who.clock", clock)]
+        return [("who.freeze", self.stands_at() if s.freeze.value else t("who.off")), *(reversed(rows) if mode in ("real", "loop") else rows)]
+
+    def deciding_time(self) -> int:
+        story = self.teller.story
+        return 0 if s.freeze.value else 1 if s.clock_mode() in ("real", "loop") or story is not None and self.teller.time is not None else 2

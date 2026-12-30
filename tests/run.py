@@ -41,7 +41,7 @@ def main() -> int:
         found = dict(zip((file.stem for file in files), pool.map(listed, files), strict=True))
         jobs = []
         for module, tests in found.items():
-            parts = max(1, min(WORKERS, len(tests) // 8))
+            parts = max(1, min(WORKERS, len(tests) // 3))
             jobs += [(module, tests[i::parts]) for i in range(parts)]
         results = list(pool.map(shard, jobs))
     expected, done = sum(map(len, found.values())), sum(count for count, _error in results)

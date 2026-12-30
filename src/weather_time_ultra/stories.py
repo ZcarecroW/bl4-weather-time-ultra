@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 import random
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -42,8 +43,6 @@ class Story:
     name: str
     theme: str
     weight: float
-    title: tuple[str, str]                        # English, German
-    whisper: tuple[str, str]
     beats: dict[str, Beat]
     hours: tuple[float, float] | None = None      # it only begins in this part of the day
     climates: frozenset[str] = frozenset()        # empty = everywhere
@@ -51,6 +50,17 @@ class Story:
     @property
     def first(self) -> str:
         return next(iter(self.beats))
+
+    @property
+    def moves_time(self) -> bool:
+        """Whether it does something with the clock. While the player holds the time these parts are left out."""
+        return any(beat.time for beat in self.beats.values())
+
+
+def story_of(theme: str) -> Callable[..., Story]:
+    def build(name: str, weight: float, beats: dict[str, Beat], hours: tuple[float, float] | None = None, climates: str = "") -> Story:
+        return Story(name, theme, weight, beats, hours, frozenset(climates.split()))
+    return build
 
 
 def parse(ways: str) -> list[tuple[str, float, int]]:
@@ -107,6 +117,7 @@ class Teller:
     _after: str = ""                              # interlude: the beat that follows it
     _told: list[str] = field(default_factory=list)
     _encore: bool = False
+    hands_off: bool = False                       # the player has set the clock himself: this story no longer moves it
 
     @property
     def telling(self) -> bool:
@@ -141,8 +152,16 @@ class Teller:
         self.pace = min(1.8, max(0.55, math.exp(self.rng.gauss(0.0, 0.28))))
         self.bold = min(2.0, max(-2.0, self.rng.gauss(0.0, 1.0)))
         self.recent = [*self.recent, story.name][-12:]
-        self._since, self._told, self._encore = now, [], False
+        self._since, self._told, self._encore, self.hands_off = now, [], False, False
         self._enter(story.first, now)
+
+    def leave_the_clock(self) -> None:
+        """The story goes on, but without its parts that move the sun."""
+        self.hands_off, self.time = True, None
+
+    @property
+    def moves_time(self) -> bool:
+        return self.story is not None and self.story.moves_time and not self.hands_off
 
     def stop(self) -> None:
         self.story, self.beat, self.look, self.time, self._breath_at, self._after = None, "", "", None, math.inf, ""
@@ -157,7 +176,7 @@ class Teller:
             look = self._relative(look)
         self.look = self._calm_look = look
         self.fade = self.rng.uniform(*beat.fade)
-        self.time = time_of(beat.time)
+        self.time = None if self.hands_off else time_of(beat.time)
         low, high = beat.minutes
         self._until = now + 60.0 * self.rng.triangular(low, high) * self.pace
         self._breath_at = now + (self.rng.uniform(40.0, 120.0) if beat.breathes else self.rng.uniform(75.0, 240.0))
@@ -221,7 +240,7 @@ class Teller:
         data: dict[str, Any] = {"recent": list(self.recent)}
         if self.story is not None:
             data |= {"story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
-                     "pace": round(self.pace, 3), "bold": round(self.bold, 3)}
+                     "pace": round(self.pace, 3), "bold": round(self.bold, 3), "hands_off": self.hands_off}
         return data
 
     def load(self, data: Any, now: float) -> None:
@@ -236,6 +255,7 @@ class Teller:
         if story is None or data.get("beat") not in story.beats:
             return
         self.story, self._since, self._told, self._encore = story, now, [], True
+        self.hands_off = data.get("hands_off") is True
         self.pace, self.bold = _number(data.get("pace"), 0.55, 1.8, 1.0), _number(data.get("bold"), -2.0, 2.0, 0.0)
         self._enter(data["beat"], now)
         look = data.get("look")

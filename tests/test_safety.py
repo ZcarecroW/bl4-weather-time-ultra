@@ -14,9 +14,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session as se  # noqa: E402
 import standins  # noqa: E402
 
-SOURCES = sorted(se.MOD.glob("*.py"))
+SOURCES = sorted(se.MOD.rglob("*.py"))
 # everything the mod may use. Whoever needs more has to add it here, and say in docs/how-it-works.md why
-MODULES = {"__future__", "collections", "collections.abc", "ctypes", "dataclasses", "enum", "functools", "json", "math", "mods_base", "os",
+MODULES = {"__future__", "collections", "collections.abc", "ctypes", "dataclasses", "enum", "functools", "importlib", "json", "math", "mods_base", "os",
            "pathlib", "random", "time", "traceback", "typing", "unrealsdk", "unrealsdk.hooks", "unrealsdk.unreal"}
 OF_OS = {"replace"}
 OF_CTYPES = {"c_uint8"}
@@ -62,7 +62,7 @@ class SafetyTest(unittest.TestCase):
     def test_a_changed_download_is_noticed(self) -> None:
         sys.path.insert(0, str(se.ROOT / "pack"))
         import verify
-        files = {f"weather_time_ultra/{file.name}": file.read_bytes() for file in se.MOD.iterdir() if file.is_file()}
+        files = {file.relative_to(se.MOD.parent).as_posix(): file.read_bytes() for file in se.MOD.rglob("*") if file.is_file() and file.suffix != ".pyc"}
 
         def packed(content: dict[str, bytes]) -> bytes:
             out = io.BytesIO()
@@ -99,10 +99,10 @@ class SafetyTest(unittest.TestCase):
                     elif kind in ("SpinnerOption", "DropdownOption"):
                         option.value = rng.choice(option.choices)
                 game.run(6)
-                for wish in (game.director.surprise, game.director.toggle_freeze, lambda: game.director.tell(None), game.director.draw,
-                             game.director.day_or_night):
+                d = game.director
+                for wish in (lambda: d.wish(d.rules.surprise()), d.toggle_freeze, lambda: d.tell(None), d.draw, lambda: d.wish(d.rules.time(d.other_half()))):
                     game.do(wish, 2)
-                game.package.window.tab = rng.choice(("weather", "stories", "lottery", "time", "settings"))
+                game.package.window.tab = rng.choice(game.part("pages").TABS)
                 game.press("F2")
                 game.run(1)
                 self.assertTrue(game.package.window.is_open)

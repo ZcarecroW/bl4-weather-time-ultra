@@ -1,0 +1,219 @@
+"""What excludes what. Every wish of the player goes through here first: ``Rules.weather(...)`` and the others change nothing, they say
+what else would have to give way. The window shows that and asks; only then ``Question.answer`` does it.
+
+A setting that merely has to wait and goes on by itself later is no reason to ask. ``waits`` names those, each with a way out.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+from . import presets
+from . import settings as s
+from .catalog import LOOKS, WORLD, resolve
+from .daytime import fraction_of, hour_text, in_loop, is_night
+from .stories import THEMES
+from .story_book import BOOK
+
+if TYPE_CHECKING:
+    from .director import Director
+
+HOLD = "hold"
+Act = Callable[[], None]
+
+
+def _nothing() -> None:
+    """The wish itself does it, for example when a new weather takes the place of the old one."""
+
+
+@dataclass(frozen=True)
+class Change:
+    text: str
+    do: Act = _nothing
+
+
+@dataclass
+class Question:
+    title: str
+    act: Act                                      # what was asked for
+    changes: list[Change] = field(default_factory=list)
+    other: tuple[str, Act] | None = None          # a third way: the words of its button, and what it does
+
+    def answer(self) -> None:
+        for change in self.changes:
+            change.do()
+        self.act()
+
+
+class Rules:
+    def __init__(self, director: Director) -> None:
+        self.d = director
+
+    # --- the single things that can give way -----------------------------------------------------------------------------------------
+    def _story_ends(self) -> list[Change]:
+        story = self.d.teller.story
+        return [Change(self.d.t("change.story_ends", self.d.title(story.name)), self.d.drop_story)] if story is not None else []
+
+    def _weather_goes(self, key: str = "change.weather_goes") -> list[Change]:
+        return [Change(self.d.t(key, self.d.chosen_names()), self.d.let_go)] if self.d.mode == HOLD else []
+
+    def _regions_go(self) -> list[Change]:
+        own = s.region_looks()
+        return [Change(self.d.t("change.regions_go", ", ".join(self.d.region_name(climate) for climate in own)))] if own else []
+
+    def _lottery_goes(self, key: str = "change.lottery_goes") -> list[Change]:
+        return [Change(self.d.t(key), lambda: s.put(s.lottery_on, False))] if s.lottery_on.value else []
+
+    def _unfreeze(self) -> list[Change]:
+        return [Change(self.d.t("change.unfreeze", self.d.stands_at()), lambda: self.d.freeze(False))] if s.freeze.value else []
+
+    def _clock_game(self) -> list[Change]:
+        return [Change(self.d.t("change.clock_game", self.d.t("clock." + s.clock_mode())), lambda: self.d.set_clock("game"))]
+
+    def _skip_off(self) -> list[Change]:
+        skip = s.skip_part()
+        return [Change(self.d.t("change.skip_off", self.d.t("skip." + skip)), lambda: self.d.set_skip("none"))] if skip != "none" else []
+
+    def _story_lets_the_clock(self) -> list[Change]:
+        """A story would pull the clock away again."""
+        story = self.d.teller.story
+        if story is None or not self.d.teller.moves_time:
+            return []
+        return [Change(self.d.t("change.story_clock", self.d.title(story.name)), self.d.teller.leave_the_clock)]
+
+    def _hour(self, hour: float) -> list[Change]:
+        """A clock that would leave this hour again at once."""
+        mode, changes = s.clock_mode(), []
+        if mode == "real" or mode == "loop" and not in_loop(hour, s.number(s.loop_from), s.number(s.loop_to)):
+            changes += self._clock_game()
+        if s.skip_part() == ("night" if is_night(fraction_of(hour)) else "day") and not s.freeze.value:
+            changes += self._skip_off()
+        return changes
+
+    def _tickets_there(self) -> list[Change]:
+        if any(s.ticket_counts().values()):
+            return []
+        return [Change(self.d.t("change.tickets", self.d.t("mix.everyday")), lambda: s.put(s.tickets, dict(presets.MIXES["everyday"])))]
+
+    # --- the wishes ------------------------------------------------------------------------------------------------------------------
+    def weather(self, look: str, climate: str = "") -> Question:
+        d, info = self.d, LOOKS[look]
+        changes, other = self._story_ends(), None
+        if info.base and climate:
+            changes.append(Change(d.t("change.everywhere", d.region_name(climate))))
+            climate = ""
+        if not climate:
+            changes += self._regions_go()
+        if not s.number(s.minutes):
+            changes += self._lottery_goes("change.lottery_off")
+        if info.hour is not None and d.world.sky == WORLD:
+            changes += self._hour(info.hour)
+            if s.freeze.value and abs(d.hour - info.hour) > 0.1:
+                changes.append(Change(d.t("change.frozen_moves", d.stands_at(), hour_text(info.hour))))
+        if s.world_logic.value:
+            sky, here = (WORLD, climate) if climate else (d.place[0], d.climate)
+            shown, free = resolve(look, sky, here, True, d.file), resolve(look, sky, here, False, d.file)
+            if free is not None and free.look == look and (shown is None or shown.look != look) and not (info.needs_file and not d.file):
+                becomes, kept = d.shown_name(shown), list(changes)
+                changes.append(Change(d.t("change.logic_off", d.name(look), becomes), lambda: s.put(s.world_logic, False)))
+                other = (d.t("other.logic", becomes), Question("", lambda: d.choose(look, climate), kept).answer)
+        return Question(d.name(look), lambda: d.choose(look, climate), changes, other)
+
+    def surprise(self) -> Question | None:
+        look = self.d.any_fitting()
+        return self.weather(look) if look else None
+
+    def free(self) -> Question:
+        return Question(self.d.t("free"), self.d.free, [*self._story_ends(), *self._lottery_goes(), *self._regions_go()])
+
+    def logic(self, on: bool) -> Question:
+        d, changes = self.d, []
+        if on and d.mode == HOLD and d.look:
+            shown = resolve(d.look, d.place[0], d.climate, True, d.file)
+            if shown is not None and shown.look != d.look and LOOKS[d.look].needs_file <= d.file:
+                changes.append(Change(d.t("change.logic_look", d.name(d.look), d.shown_name(shown))))
+        return Question(d.t("logic"), lambda: s.put(s.world_logic, on), changes)
+
+    def time(self, hour: float) -> Question:
+        return Question(hour_text(hour), lambda: self.d.set_hour(hour), [*self._hour(hour), *([] if s.freeze.value else self._story_lets_the_clock())])
+
+    def clock(self, mode: str) -> Question:
+        changes = [*self._unfreeze(), *(self._skip_off() if mode in ("real", "loop") else self._story_lets_the_clock())]
+        return Question(self.d.t("clock." + mode), lambda: self.d.set_clock(mode), changes)
+
+    def loop(self, name: str) -> Question:
+        question = self.clock("loop")
+        question.title, question.act = self.d.t("loop." + name), lambda: self.d.set_loop(*presets.LOOPS[name])
+        return question
+
+    def skip(self, part: str) -> Question:
+        changes = []
+        if part != "none":
+            changes = [*self._unfreeze(), *(self._clock_game() if s.clock_mode() in ("real", "loop") else []), *self._story_lets_the_clock()]
+        return Question(f"{self.d.t('skip')}: {self.d.t('skip.' + part)}", lambda: self.d.set_skip(part), changes)
+
+    def story(self, name: str | None = None) -> Question | None:
+        d = self.d
+        story = BOOK[name] if name else d.any_story()
+        if story is None:
+            return None
+        changes, other = self._story_ends(), None
+        way = self._unfreeze() if s.freeze.value else self._clock_game() if s.clock_mode() in ("real", "loop") else []
+        if way and story.moves_time:
+            other = (d.t("other.story" if s.freeze.value else "other.clock"), lambda: d.tell(story.name))
+            changes += way
+        return Question(d.title(story.name), lambda: d.tell(story.name), changes, other)
+
+    def stories(self, on: bool) -> Question:
+        changes = []
+        if on:
+            changes += self._weather_goes("change.weather_goes_story") if self.d.hold_until == math.inf else []
+            if not s.told_themes():
+                changes.append(Change(self.d.t("change.themes_on"), lambda: [s.put(option, True) for option in s.themes.values()] and None))
+        return Question(self.d.t("tab.stories"), lambda: s.put(s.stories_on, on), changes)
+
+    def theme(self, theme: str, on: bool) -> Question:
+        last = not on and s.stories_on.value and s.told_themes() == {theme}
+        changes = [Change(self.d.t("change.stories_off"), lambda: s.put(s.stories_on, False))] if last else []
+        return Question(self.d.t("theme." + theme), lambda: s.put(s.themes[theme], on), changes)
+
+    def lottery(self, on: bool) -> Question:
+        changes = [*self._weather_goes(), *self._tickets_there()] if on else []
+        return Question(self.d.t("lottery.on"), lambda: s.put(s.lottery_on, on), changes)
+
+    def draw(self) -> Question:
+        return Question(self.d.t("lottery.draw"), self.d.draw, [*self._story_ends(), *self._weather_goes(), *self._tickets_there()])
+
+    def tickets(self, new: dict[str, int], title: str = "") -> Question:
+        changes = self._lottery_goes() if not any(new.values()) else []
+        return Question(title or self.d.t("tab.lottery"), lambda: s.put(s.tickets, new), changes)
+
+    def mix(self, name: str) -> Question:
+        question, now = self.tickets(dict(presets.MIXES[name]), self.d.t("mix." + name)), s.ticket_counts()
+        if any(now.values()) and not presets.mix_of(now):
+            question.changes.insert(0, Change(self.d.t("change.own_tickets")))
+        return question
+
+    # --- what waits ------------------------------------------------------------------------------------------------------------------
+    def waits(self, tab: str) -> list[tuple[str, str, Act]]:
+        """Things on this page that are switched on and yet do nothing now: why, and the button that ends it."""
+        d, found = self.d, []
+        if tab == "stories":
+            if s.stories_on.value and d.mode == HOLD and not d.teller.telling:
+                found.append((d.t("wait.weather", d.chosen_names()), d.t("wait.let_go"), d.let_go))
+            if s.freeze.value and (s.stories_on.value or d.teller.telling):
+                found.append((d.t("wait.frozen_story"), d.t("wait.run"), lambda: d.freeze(False)))
+        elif tab == "lottery" and s.lottery_on.value:
+            if d.teller.story is not None:
+                found.append((d.t("wait.story", d.title(d.teller.story.name)), d.t("wait.end"), d.drop_story))
+            if d.mode == HOLD:
+                found.append((d.t("wait.lottery", d.chosen_names()), d.t("wait.let_go"), d.let_go))
+        elif tab == "time" and s.freeze.value and (s.clock_mode() != "game" or s.skip_part() != "none"):
+            found.append((d.t("wait.frozen"), d.t("wait.run"), lambda: d.freeze(False)))
+        return found
+
+
+assert set(THEMES) == set(s.themes)

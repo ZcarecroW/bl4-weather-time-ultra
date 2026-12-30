@@ -34,13 +34,14 @@ NOTES = """{status}
 
 **The real one?** `python -I pack/verify.py {sdkmod}` compares it with the source; checksums in `SHA256SUMS.txt`. [What the mod can do]({repo}/blob/main/SECURITY.md)
 
-**Updating?** Close the game and replace the files. **Removing?** In the window: SETTINGS, REMOVE THE MOD. Nothing of it stays.
+**Updating?** Close the game and replace the files. **Removing?** In the window: Settings, "Remove the mod". Nothing of it stays.
 
 Start the game and press **F2** in the world. Nothing happens? Type `wtu` into the SDK console and add its answer to a [report]({repo}/issues).
 
 {changes}
 """
-ALPHA = ("> **Alpha: not yet tried in the running game.** Built for build 26007962 (v1.11) and tested in a simulated co-op session only. "
+ALPHA = ("> **Alpha: what is new in this version has not been tried in the running game yet**, the version before has. Built for build 26007962 "
+         "(v1.11), the news tested in a simulated co-op session. "
          "There is nothing of it in your saves; a copy of them is still a good idea.")
 
 

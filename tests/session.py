@@ -213,10 +213,15 @@ def vanilla_layers(sky: str = "tod_world_p") -> set[str]:
     return set(scope["SKIES"][sky])
 
 
+_new: set[str] = set()
+
+
 def new_layers() -> set[str]:
-    sys.path.insert(0, str(ROOT / "pack"))
-    import recipes
-    return {recipe.name for recipe in recipes.ALL}
+    if not _new:
+        sys.path.insert(0, str(ROOT / "pack"))
+        import recipes
+        _new.update(recipe.name for recipe in recipes.ALL)
+    return set(_new)
 
 
 class Zone(standins.Thing):
@@ -478,9 +483,16 @@ class Session(standins.Game):
         self.run(seconds)
 
     # --- the window
+    def word(self, key: str, *values: Any) -> str:
+        """What the mod calls this, in the language it speaks now."""
+        return self.director.t(key, *values)
+
     def click(self, label: str) -> None:
+        """A button by its words or by their key ("tab.time")."""
         window = self.package.window
-        found = [b for b in window.buttons if b.label == label or b.label.startswith(label + ":")]
+        if label in self.director.t:
+            label = self.word(label)
+        found = [b for b in window.buttons if (b.action or b.hold) and (b.label == label or b.label.startswith(label + ":"))]
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
         found[0].widget().checked = True          # pressed and let go between two looks; IsHovered says nothing
         Focus.clicked(found[0].widget(), window.overlay.root)
@@ -528,18 +540,18 @@ standins.Library.SetInputMode_GameAndUIEx = lambda self, pc, widget, *_: Focus.g
 standins.Library.SetFocusToGameViewport = _back_to_the_game
 standins.Widget.SetBrushColor = lambda self, tint: setattr(self, "tint", tint)
 standins.Widget.SetColorAndOpacity = lambda self, tint: setattr(self, "tint", tint.SpecifiedColor)
-standins.Widget.SetFont = lambda self, font: setattr(self, "size_of_font", font.Size)
+standins.Widget.SetFont = lambda self, font: vars(self).update(size_of_font=font.Size, face=getattr(font, "TypefaceFontName", ""))
 
 
 def drawn(game: Session) -> list[Any]:
-    """The widgets on the screen, bottom first, with place, size, tint and text."""
-    def inside(panel: Any) -> list[Any]:
+    """The widgets on the screen, bottom first, with place, size, tint and text. ``z``: 0 to 99 the frame, then the page, then a question."""
+    def inside(panel: Any, level: int = 0) -> list[Any]:
         shown = sorted((c for c in panel.children if c.shown != 1), key=lambda c: getattr(c.Slot, "z", 0))       # 1: collapsed
-        return [w for child in shown for w in (inside(child) if str(child.Class.Name) == "CanvasPanel" else [child])]
+        return [w for child in shown for w in (inside(child, 100 * child.Slot.z) if str(child.Class.Name) == "CanvasPanel" else [(level, child)])]
 
     found = [child for widget in game.widgets if widget.in_view for child in inside(widget.WidgetTree.RootWidget)]
-    return [Obj(cls=str(w.Class.Name), x=w.Slot.place.X, y=w.Slot.place.Y, w=w.Slot.size.X, h=w.Slot.size.Y, z=getattr(w.Slot, "z", 0),
-                tint=getattr(w, "tint", None), text=w.Text, font=getattr(w, "size_of_font", 0)) for w in found]
+    return [Obj(face=getattr(w, "face", ""), level=level, cls=str(w.Class.Name), x=w.Slot.place.X, y=w.Slot.place.Y, w=w.Slot.size.X, h=w.Slot.size.Y, z=level + getattr(w.Slot, "z", 0),
+                tint=getattr(w, "tint", None), text=w.Text, font=getattr(w, "size_of_font", 0)) for level, w in found]
 
 
 standins.Widget.SetZOrder = lambda self, z: setattr(self, "z", z)

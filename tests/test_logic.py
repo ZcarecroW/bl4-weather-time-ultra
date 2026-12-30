@@ -14,8 +14,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "pack")]
 package = types.ModuleType("weather_time_ultra")           # the logic without __init__.py, which needs the SDK
 package.__path__ = [str(ROOT / "src" / "weather_time_ultra")]
 sys.modules["weather_time_ultra"] = package
-catalog, daytime, lottery, stories, story_book, texts = (importlib.import_module("weather_time_ultra." + name) for name in (
-    "catalog", "daytime", "lottery", "stories", "story_book", "texts"))
+catalog, daytime, letters, lottery, presets, stories, story_book, words = (importlib.import_module("weather_time_ultra." + name) for name in (
+    "catalog", "daytime", "letters", "lottery", "presets", "stories", "story_book", "words"))
 import recipes  # noqa: E402
 
 
@@ -84,21 +84,92 @@ class Catalogue(unittest.TestCase):
         own = {r.name for r in recipes.NEW if any(k in recipes.NEUTRAL and k != "rain_colour" and r.values[k] != recipes.NEUTRAL[k] for k in r.values)}
         self.assertEqual(own, set(catalog.LEAVES_TRACES))
 
-    def test_names(self) -> None:
-        self.assertEqual(set(texts.NAMES), set(catalog.LOOKS))
-        for pair in (*texts.NAMES.values(), *texts.T.values()):
-            self.assertTrue(len(pair) == 2 and all(pair) and pair[0].count("{") == pair[1].count("{"))
+    def test_three_times_as_much(self) -> None:
+        """What the player can choose from, and that each name stands there once."""
+        self.assertEqual(len(catalog.LOOKS), 174)
+        self.assertEqual(len(story_book.BOOK), 123)
+        self.assertEqual(len(daytime.MOMENTS) + len(presets.LOOPS), 27)
+
+
+class Words(unittest.TestCase):
+    """Every language says everything, and with the same blanks to fill in."""
+
+    def test_every_language_is_complete(self) -> None:
+        english = words.words_of("en")
+        for language in words.LANGUAGES:
+            with self.subTest(language=language):
+                texts = words.words_of(language)
+                self.assertEqual(list(texts), list(english))
+                for key, text in texts.items():
+                    self.assertTrue(text.strip() == text and text, (language, key))
+                    self.assertEqual(sorted(re.findall(r"{.*?}", text)), sorted(re.findall(r"{.*?}", english[key])), (language, key))
+                if language != "en":              # names of weathers may be the same in two languages, explanations are not
+                    same = [key for key, text in texts.items() if text == english[key] and (key.endswith((".about", ".say")) or len(text) > 40)]
+                    self.assertEqual(same, [], language)
+
+    def test_everything_has_words(self) -> None:
+        texts = words.words_of("en")
+        needed = {f"look.{name}{end}" for name in catalog.LOOKS for end in ("", ".about")} | {f"mood.{mood}" for mood in catalog.MOODS}
+        needed |= {f"story.{name}{end}" for name in story_book.BOOK for end in ("", ".say")} | {f"moment.{name}" for name in daytime.MOMENTS}
+        needed |= {f"loop.{name}" for name in presets.LOOPS} | {f"mix.{name}{end}" for name in presets.MIXES for end in ("", ".about")}
+        self.assertLessEqual(needed, set(texts))
+        extra = {key for key in texts if key.startswith(("look.", "story.", "moment.", "loop.", "mix.", "mood."))} - needed
+        self.assertEqual(extra, set())
+
+    def test_the_names_can_be_told_apart(self) -> None:
+        """Two tiles with the same words would be a riddle."""
+        for language in words.LANGUAGES:
+            texts = words.words_of(language)
+            for names in ([f"look.{name}" for name in catalog.LOOKS], [f"story.{name}" for name in story_book.BOOK], [f"moment.{m}" for m in daytime.MOMENTS]):
+                seen: dict[str, str] = {}
+                for key in names:
+                    self.assertNotIn(texts[key], seen, (language, key, seen.get(texts[key])))
+                    seen[texts[key]] = key
+
+    def test_the_language_of_the_game(self) -> None:
+        for culture, language in (("en", "en"), ("en-US", "en"), ("de", "de"), ("de-DE", "de"), ("es", "es"), ("es-ES", "es"), ("es-419", "es-419"),
+                                  ("es-MX", "es-419"), ("pt-BR", "pt-BR"), ("pt", "pt-BR"), ("zh", "zh-Hans"), ("zh-Hans", "zh-Hans"), ("zh-CN", "zh-Hans"),
+                                  ("zh-Hant", "zh-Hant"), ("zh-TW", "zh-Hant"), ("zh-Hant-HK", "zh-Hant"), ("ja", "ja"), ("ko-KR", "ko"), ("th", "th"),
+                                  ("ru", "ru"), ("pl", "pl"), ("it", "it"), ("fr", "fr"), ("", "en"), ("xx", "en")):
+            self.assertEqual(words.tongue(culture), language, culture)
+
+    def test_lines(self) -> None:
+        for language in words.LANGUAGES:
+            for key, text in words.words_of(language).items():
+                if not key.endswith((".about", ".say")):
+                    continue
+                for room, size in ((300, 16), (640, 15), (980, 14)):
+                    lines = letters.wrap(text, room, size).split("\n")
+                    self.assertEqual("".join("".join(lines).split()), "".join(text.split()), (language, key))
+                    for line in lines:
+                        self.assertLessEqual(letters.width(line) * size, room, (language, key, line))
+        self.assertEqual(letters.fit("Rain", 200, 17), 17)
+        self.assertLess(letters.fit("A very long name for a weather", 120, 17), 17)
+
+
+class Presets(unittest.TestCase):
+    def test_mixes(self) -> None:
+        for name, mix in presets.MIXES.items():
+            self.assertTrue(set(mix) <= set(catalog.LOOKS) and all(1 <= count <= lottery.MOST for count in mix.values()), name)
+            self.assertEqual(presets.mix_of(dict(mix)), name)
+            self.assertTrue(len(mix) >= 12 or name == "nothing", name)
+        self.assertEqual(presets.mix_of({"clear": 7}), "")
+
+    def test_loops(self) -> None:
+        for name, (start, end, speed) in presets.LOOPS.items():
+            self.assertTrue(0 <= start <= 24 and 0 <= end <= 24 and 0.1 <= speed <= 60, name)
+            self.assertTrue(daytime.in_loop(start, start, end) and daytime.in_loop(end, start, end))
+        self.assertTrue(daytime.in_loop(23, 21, 4) and daytime.in_loop(2, 21, 4) and not daytime.in_loop(12, 21, 4))
 
 
 class Stories(unittest.TestCase):
     def test_the_book(self) -> None:
-        self.assertGreaterEqual(len(story_book.BOOK), 40)
         for look, family in story_book.RELATIVES.items():
             self.assertTrue({look, *family} <= set(catalog.LOOKS) | set(catalog.MOODS) and look not in family, look)
         for palette in story_book.PALETTES.values():
             self.assertTrue({name for name, *_rest in stories.parse(palette)} <= set(catalog.LOOKS) | set(catalog.MOODS))
         for story in story_book.BOOK.values():
-            self.assertTrue(all(story.title) and all(story.whisper) and story.theme in stories.THEMES)
+            self.assertIn(story.theme, stories.THEMES)
             reached, waiting = {story.first}, [story.first]
             while waiting:
                 beat = story.beats[waiting.pop()]

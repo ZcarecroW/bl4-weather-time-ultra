@@ -12,6 +12,8 @@ from typing import Any
 import unrealsdk
 from unrealsdk.unreal import WeakPointer
 
+from . import letters
+
 VISIBLE, COLLAPSED, HIT_TEST_INVISIBLE, ONLY_CHILDREN = 0, 1, 3, 4      # ESlateVisibility
 DESIGN_W, DESIGN_H = 1920.0, 1080.0
 _classes: dict[str, Any] = {}                            # classes of the engine itself: they stay as long as the game runs
@@ -39,6 +41,30 @@ def colour(r: float, g: float, b: float, a: float = 1.0) -> Any:
     """Screen colours 0..1; UMG wants linear values."""
     lin = lambda v: v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4  # noqa: E731
     return unrealsdk.make_struct("LinearColor", R=lin(r), G=lin(g), B=lin(b), A=float(a))
+
+
+FONT = "/Game/Fonts/Industry"                            # the game's own: it has the letters of every language the game speaks
+MEDIUM, BOLD = "Medium", "Bold"
+
+
+def typeface() -> Any | None:
+    """None: the engine's font, which has no Thai and is nobody's first choice. The game may have thrown the font out of its memory
+    meanwhile, so it is looked for with each text; the texts themselves keep it."""
+    try:
+        return unrealsdk.find_object("Font", f"{FONT}.Industry")
+    except ValueError:
+        pass
+    if FONT in _tried:
+        return None
+    _tried.add(FONT)
+    try:
+        unrealsdk.load_package(FONT)
+        return unrealsdk.find_object("Font", f"{FONT}.Industry")
+    except (ValueError, RuntimeError):
+        return None
+
+
+_tried: set[str] = set()
 
 
 def library(name: str) -> Any: return unrealsdk.find_object("Class", f"/Script/UMG.{name}").ClassDefaultObject
@@ -92,13 +118,18 @@ class Overlay:
 
     def text(self, x: float, y: float, w: float, h: float, value: str, size: int = 22, tint: Any = None, z: int = 1) -> Any:
         block = new("/Script/UMG.TextBlock", self.root.WidgetTree)
-        font = block.Font
-        font.Size = max(6.0, size * 0.75 * self.scale)       # size in pixels of the design; the engine counts points, 4/3 pixels each
-        block.SetFont(font)
+        self.set_font(block, size)
         block.SetColorAndOpacity(unrealsdk.make_struct("SlateColor", SpecifiedColor=tint or colour(1, 1, 1)))
         block.SetText(value)
         block.SetVisibility(HIT_TEST_INVISIBLE)
         return self.place(block, x, y, w, h, z)
+
+    def set_font(self, block: Any, size: int, face: str = MEDIUM) -> None:
+        font = block.Font
+        if (own := typeface()) is not None:
+            font.FontObject, font.TypefaceFontName = own, face
+        font.Size = max(6.0, size * 0.75 * self.scale)       # size in pixels of the design; the engine counts points, 4/3 pixels each
+        block.SetFont(font)
 
     def remove(self) -> None:
         if (root := self.root) is not None: root.RemoveFromParent()
@@ -118,7 +149,7 @@ class _Seat:
         self.place: tuple[float, ...] = ()               # empty: not built yet
         self.tint: Rgb = ()
         self.text: str | None = None
-        self.size, self.shown = 0, True
+        self.size, self.face, self.shown = 0, "", True
 
 
 @dataclass(eq=False)
@@ -133,6 +164,7 @@ class Part:
     tint: Rgb = ()
     text: str = ""
     size: int = 0                                        # of the letters; of a slider: its end
+    face: str = MEDIUM
     seat: _Seat = field(default_factory=_Seat)
 
     def __call__(self) -> Any | None: return self.seat.widget()
@@ -145,7 +177,7 @@ class Part:
         """Whether the widget looks like this already."""
         seat = self.seat
         return seat.shown and seat.place == self.place and seat.tint == self.tint and (
-            self.kind != "TextBlock" or (seat.text == self.text and seat.size == self.size))
+            self.kind != "TextBlock" or (seat.text == self.text and seat.size == self.size and seat.face == self.face))
 
 
 class Sheet:
@@ -229,10 +261,10 @@ class Sheet:
 
 
 class Stage(Overlay):
-    """A window with tabs: one sheet for its frame, one for each tab. Building is spread over several frames; a tab is shown when it is
-    complete, and kept for the next visit."""
+    """A window with tabs: one sheet for its frame, one for each tab, one on top of everything for a question. Building is spread over
+    several frames; a tab is shown when it is complete, and kept for the next visit."""
     PER_FRAME = 0.004                                    # seconds of one frame that building may take
-    FRAME = "frame"
+    FRAME, TOP = "frame", "top"
 
     def __init__(self, pc: Any, z: int) -> None:
         super().__init__(pc, z)
@@ -240,13 +272,20 @@ class Stage(Overlay):
         self.sheets: dict[str, Sheet] = {}
         self._waiting: list[str] = []
 
-    def present(self, frame: list[Part], tab: str, parts: list[Part]) -> None:
-        for name, content in ((self.FRAME, frame), (tab, parts)):
+    def present(self, frame: list[Part], tab: str, parts: list[Part], top: list[Part]) -> None:
+        """``top``: a question. Empty: there is none."""
+        contents = [(self.FRAME, frame, 1), (tab, parts, 2)]
+        if top or self.TOP in self.sheets:
+            contents.append((self.TOP, top, 9))
+        for name, content, z in contents:
             if name not in self.sheets:
-                self.sheets[name] = Sheet(self, len(self.sheets) + 1)
+                self.sheets[name] = Sheet(self, z)
             self.sheets[name].describe(content)
-        self._waiting = [self.FRAME, tab]
+        self._waiting = [name for name, *_rest in contents]
+        self._asks = bool(top)
         self.work()
+
+    _asks = False
 
     @property
     def busy(self) -> bool: return bool(self._waiting)
@@ -254,20 +293,21 @@ class Stage(Overlay):
     def work(self) -> None:
         until = time.perf_counter() + self.PER_FRAME
         while self._waiting and self.sheets[self._waiting[0]].work(until):
-            if (name := self._waiting.pop(0)) != self.FRAME:
+            if (name := self._waiting.pop(0)) == self.TOP:
+                self.sheets[name].turn(self._asks)
+            elif name != self.FRAME:
                 for other, sheet in self.sheets.items():
-                    sheet.turn(other in (self.FRAME, name))
+                    if other != self.TOP:
+                        sheet.turn(other in (self.FRAME, name))
 
     def dress(self, part: Part, tint: Rgb = (), text: str | None = None) -> None:
         """Colour and words of one part, at once. The game hears nothing when nothing changes."""
         seat, widget = part.seat, part()
         if widget is None:
             return
-        if part.kind == "TextBlock" and seat.size != part.size:
-            font = widget.Font
-            font.Size = max(6.0, part.size * 0.75 * self.scale)      # in points, see Overlay.text
-            widget.SetFont(font)
-            seat.size = part.size
+        if part.kind == "TextBlock" and (seat.size, seat.face) != (part.size, part.face):
+            self.set_font(widget, part.size, part.face)
+            seat.size, seat.face = part.size, part.face
         if part.kind == "TextBlock" and text is not None and seat.text != text:
             widget.SetText(text)
             seat.text = text
@@ -290,13 +330,20 @@ class Stage(Overlay):
 class _N: overlay: Overlay | None = None; until = 0.0
 
 
-def notice(pc: Any, value: str, seconds: float = 4.0, width: float = 600.0) -> None:
+def notice(pc: Any, value: str, seconds: float = 4.0) -> None:
+    """As wide as its longest line, up to 900. The first line is the message, further ones say what else has happened."""
     clear_notice()
     _N.overlay = o = Overlay(pc, 20)
     o.root.SetVisibility(HIT_TEST_INVISIBLE)
-    o.box(960 - width / 2, 150, width, 64, colour(0.02, 0.07, 0.10, 0.85))
-    o.text(984 - width / 2, 165, width - 48, 44, value, 24)
-    _N.until = time.monotonic() + seconds
+    first, _, rest = value.partition("\n")
+    texts = [(letters.wrap(first, 852, 24), 24, colour(1, 1, 1)), (letters.wrap(rest, 852, 18), 18, colour(0.8, 0.84, 0.88))][:2 if rest else 1]
+    width = 48 + max(260.0, *(letters.width(line) * size for text, size, _tint in texts for line in text.split("\n")))
+    o.box(960 - width / 2, 150, width, 30 + sum(letters.height(text, size) for text, size, _tint in texts), colour(0.02, 0.07, 0.10, 0.85))
+    y = 163.0
+    for text, size, tint in texts:
+        o.text(984 - width / 2, y, width - 48, letters.height(text, size), letters.plain(text), size, tint)
+        y += letters.height(text, size)
+    _N.until = time.monotonic() + seconds + 0.04 * len(rest)
 
 
 def notice_tick() -> None:

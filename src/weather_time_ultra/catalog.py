@@ -62,8 +62,12 @@ _CLASSIC = {"calm": "WTU_Clear", "haze": "WTU_Pollen", "fog": "WTU_Fog", "fall1"
             "fall3": "WTU_Downpour", "wild": "WTU_Downpour"}
 RESET_LAYER = "WTU_Neutral"
 # New weathers that change something a vanilla weather does not set back by itself (tests compare this with pack/recipes.py).
-LEAVES_TRACES = frozenset({"WTU_ThunderFury", "WTU_EmberStorm", "WTU_VolcanicAsh", "WTU_CandyRain", "WTU_Vaporwave", "WTU_BlackRain",
-                           "WTU_GoldenHour", "WTU_Noir", "WTU_SilentAsh", "WTU_PastelDream"})
+LEAVES_TRACES = frozenset("WTU_" + name for name in """
+    ThunderFury EmberStorm VolcanicAsh MudRain IceStorm BlackBlizzard MarsStorm SparkStorm SootFall Stardust RedGiant CometNight
+    CandyRain Vaporwave BlackRain CherryBlossoms TurquoiseSnow GoldenGlitter Confetti InkSky ToxicSpores MilkFog OrangeWorld MintMorning
+    Radioactive SlagStorm EridiumDust RedSnow GoldenHour Noir SilentAsh PastelDream Sepia SilentFilm Western HorrorNight Underwater
+    IndianSummer NeonRain FadedPhoto HardLight HeatWave Overcast FrontLine DreamSequence NordicLight
+""".split())
 
 
 def climate_of(sky: str, base: str) -> str:
@@ -128,8 +132,9 @@ def _c(name: str, mood: str, layer: str, base: str, hour: float | None = None) -
     return Look(name, "combo", mood, layer, base=base, hour=hour)
 
 
-_GRASSLAND, _RANGE = "Grasslands_Default_Cycle", "Mountains_Default_Cycle"
+_GRASSLAND, _RANGE, _FORTRESS = "Grasslands_Default_Cycle", "Mountains_Default_Cycle", "Mountains_Fortress_Default_Cycle"
 _BURN, _RIM = "Shattered_Lands_Default_Cycle", "Shattered_Lands_Crater_Default_Cycle"
+_PRISON, _HOME, _FIRST = "Prison_Intro", "Return_From_Elpis", "Grasslands_Start"      # skies of the story: the prison, the way back from the moon, day one
 _COMBOS = (
     _c("crater_inferno", "wild", "S_Crater", _RIM), _c("nuclear_winter", "fall3", "Global_Snow", _RIM),
     _c("red_night", "fall3", "Global_BLOODRAIN", _BURN, 0.0), _c("ghost_hour", "wild", "Global_Spooky", _RANGE, 3.0),
@@ -138,11 +143,53 @@ _COMBOS = (
     _c("homecoming", "calm", "G_Clear", "Return_From_Elpis"), _c("alpine_bloom", "haze", "G_Pollen_Light", _RANGE, 19.0),
     _c("rust_storm", "fall3", "Global_Dust", _GRASSLAND, 19.0), _c("silver_night", "fall1", "M_Snow_Light", _GRASSLAND, 0.0),
     _c("storm_over_ice", "fall3", "G_Rain_Heavy", _RANGE), _c("burning_evening", "calm", "S_Clear", _RIM, 19.6),
+    # red
+    _c("crimson_dawn", "fall3", "Global_BLOODRAIN", _GRASSLAND, 5.6), _c("crimson_peaks", "fall3", "Global_BLOODRAIN", _RANGE, 17.0),
+    _c("blood_noon", "fall3", "Global_BLOODRAIN", _RIM, 12.0), _c("last_walk", "fall3", "Global_BLOODRAIN", _PRISON),
+    # haunted
+    _c("haunted_meadow", "wild", "Global_Spooky", _GRASSLAND, 22.0), _c("haunted_dunes", "wild", "Global_Spooky", _BURN, 2.0),
+    _c("ghost_fortress", "wild", "Global_Spooky", _FORTRESS, 1.0), _c("ghost_crater", "wild", "Global_Spooky", _RIM, 23.0),
+    _c("cell_block_ghosts", "wild", "Global_Spooky", _PRISON),
+    # white
+    _c("snow_in_summer", "fall2", "Global_Snow", _GRASSLAND, 12.0), _c("snow_at_sunset", "fall2", "Global_Snow", _GRASSLAND, 19.6),
+    _c("midnight_snow", "fall2", "Global_Snow", _HOME, 0.0), _c("fortress_winter", "fall2", "Global_Snow", _FORTRESS, 9.0),
+    _c("prison_winter", "fall2", "Global_Snow", _PRISON), _c("snow_on_embers", "fall2", "Global_Snow", _RIM, 5.8),
+    _c("desert_frost", "fall2", "Global_Snow", _BURN, 1.0),
+    # dust
+    _c("noon_dust", "fall3", "Global_Dust", _BURN, 13.0), _c("dust_over_ice", "fall3", "Global_Dust", _RANGE, 15.0),
+    _c("rusty_fortress", "fall3", "Global_Dust", _FORTRESS, 18.0), _c("smouldering_night", "fall3", "Global_Dust", _RIM, 23.5),
+    _c("dust_of_years", "fall2", "Global_Dust", _PRISON), _c("moon_dust", "fall2", "Global_Dust", _HOME, 20.0),
+    # fog
+    _c("fog_of_day_one", "fog", "G_Foggy", _FIRST, 7.0), _c("fog_over_dunes", "fog", "S_Foggy", _BURN, 6.0),
+    _c("fog_on_the_peaks", "fog", "G_Foggy", _RANGE, 8.0), _c("burning_fog", "fog", "S_Foggy", _RIM, 19.0),
+    _c("midnight_fog", "fog", "G_Foggy", _GRASSLAND, 0.0), _c("fortress_in_fog", "fog", "G_Foggy", _FORTRESS, 4.0),
+    _c("moon_fog", "fog", "G_Foggy", _HOME, 22.0),
+    # pollen
+    _c("blooming_desert", "haze", "G_Pollen_Light", _BURN, 10.0), _c("fireflies", "haze", "G_Pollen_Light", _GRASSLAND, 23.0),
+    _c("moon_blossoms", "haze", "G_Pollen_Light", _HOME, 21.0), _c("flowers_on_the_rim", "haze", "G_Pollen_Light", _RIM, 17.0),
+    # clear
+    _c("first_morning", "calm", "G_Clear", _FIRST, 8.0), _c("stars_over_fortress", "calm", "M_Clear", _FORTRESS, 0.0),
+    _c("alpine_morning", "calm", "M_Clear", _RANGE, 7.0), _c("alpenglow", "calm", "M_Clear", _RANGE, 19.8),
+    _c("high_noon", "calm", "S_Clear", _BURN, 12.0), _c("desert_night", "calm", "S_Clear", _BURN, 0.0),
+    _c("crater_dawn", "calm", "S_Clear", _RIM, 5.7), _c("yard_time", "calm", "G_Clear", _PRISON), _c("moonrise", "calm", "G_Clear", _HOME, 21.0),
+    # poison and rain
+    _c("toxic_noon", "wild", "S_Poison", _RIM, 14.0), _c("toxic_moon", "wild", "S_Poison", _HOME, 23.0),
+    _c("grey_drizzle", "fall1", "G_Rain_Light", _PRISON), _c("rain_on_day_one", "fall2", "G_Rain_Medium", _FIRST, 10.0),
 )
 
 
 def _n(name: str, group: str, mood: str, layer: str, home: str = "", **instead: str) -> Look:
     return Look(name, group, mood, "WTU_" + layer, frozenset(home.split()), instead=instead)
+
+
+def _more(group: str, text: str) -> tuple[Look, ...]:
+    """One weather per line: name, mood, where it belongs ("-" = everywhere), what it is elsewhere ("snow=whiteout")."""
+    found = []
+    for line in text.strip().splitlines():
+        name, mood, home, *elsewhere = line.split()
+        layer = "".join(part.capitalize() for part in name.split("_"))
+        found.append(_n(name, group, mood, layer, "" if home == "-" else home.replace(",", " "), **dict(pair.split("=") for pair in elsewhere)))
+    return tuple(found)
 
 
 _NEW = (
@@ -160,6 +207,84 @@ _NEW = (
     _n("golden_hour", "film", "haze", "GoldenHour"), _n("noir", "film", "fall2", "Noir"), _n("silent_ash", "film", "fog", "SilentAsh"),
     _n("pastel_dream", "film", "haze", "PastelDream"), _n("blue_hour", "film", "calm", "BlueHour"),
     _n("crystal_air", "film", "calm", "CrystalAir"), _n("bright_night", "film", "calm", "BrightNight"),
+    *_more("storm", """
+        sleet fall2 snow,bare grass=heavy_rain tropic=heavy_rain desert=dust crater=dust
+        mud_rain fall2 grass,desert,crater,tropic,bare snow=sleet
+        ice_storm fall3 snow,bare grass=thunder_fury tropic=hurricane desert=wall_of_dust crater=wall_of_dust
+        thundersnow fall3 snow,bare grass=thunder_fury tropic=monsoon desert=dirty_thunder crater=dirty_thunder
+        cloudburst fall3 grass,tropic,bare snow=thundersnow desert=wall_of_dust crater=wall_of_dust
+        warm_downpour fall3 grass,tropic,bare snow=heavy_snow desert=mud_rain crater=mud_rain
+        hurricane fall3 grass,tropic,bare snow=whiteout desert=black_blizzard crater=black_blizzard
+        wall_of_dust fall3 desert,crater,bare grass=cloudburst snow=whiteout tropic=hurricane
+        black_blizzard fall3 desert,crater,bare grass=hurricane snow=soot_fall tropic=volcanic_ash
+        mars_storm fall3 desert,crater,bare grass=april_squall snow=ice_storm tropic=warm_downpour
+        dirty_thunder fall3 desert,crater,bare grass=thunder_fury snow=thundersnow tropic=monsoon
+        rain_of_fire wild desert,crater,tropic,bare grass=dry_lightning snow=spark_storm
+        spark_storm fall3 -
+        charged_fog fog -
+        soot_fall fall2 -
+        april_squall fall2 grass,tropic,bare snow=light_snow desert=light_dust crater=light_dust
+    """),
+    *_more("sky", """
+        crimson_aurora calm -
+        violet_aurora calm -
+        solar_storm calm -
+        polar_night calm -
+        midnight_sun calm -
+        harvest_moon calm -
+        ice_moon calm -
+        jade_moon calm -
+        new_moon calm -
+        stardust calm -
+        nebula calm -
+        deep_space calm -
+        red_giant calm -
+        blue_giant calm -
+        ring_of_fire calm -
+        comet_night calm -
+        siren_sky calm -
+        vault_light calm -
+    """),
+    *_more("colour", """
+        cherry_blossoms haze -
+        turquoise_snow fall2 snow,bare grass=emerald_rain tropic=emerald_rain desert=eridium_dust crater=eridium_dust
+        golden_glitter fall1 -
+        confetti fall1 -
+        ink_sky calm -
+        toxic_spores haze -
+        purple_rain fall2 grass,tropic,bare snow=turquoise_snow desert=eridium_dust crater=eridium_dust
+        emerald_rain fall2 grass,tropic,bare snow=turquoise_snow desert=radioactive crater=radioactive
+        milk_fog fog -
+        orange_world calm -
+        mint_morning haze -
+        bubblegum_fog fog -
+        radioactive fall1 desert,crater,bare grass=toxic_spores snow=mint_morning tropic=acid_storm
+        ultraviolet calm -
+        copper_sky calm -
+        slag_storm fall3 -
+        eridium_dust fall2 desert,crater,bare grass=purple_rain snow=violet_aurora tropic=purple_rain
+        red_snow fall2 snow,bare grass=blood_rain tropic=blood_rain desert=mars_storm crater=mars_storm
+    """),
+    *_more("film", """
+        sepia calm -
+        silent_film calm -
+        western haze desert,crater,bare grass=indian_summer snow=nordic_light tropic=heat_wave
+        horror_night fog -
+        underwater fog -
+        indian_summer haze -
+        frosty_morning fall1 snow,bare grass=low_mist tropic=low_mist desert=heat_wave crater=heat_wave
+        low_mist fog -
+        cathedral_light calm -
+        neon_rain fall2 grass,tropic,bare snow=vaporwave desert=vaporwave crater=vaporwave
+        faded_photo calm -
+        hard_light calm -
+        heat_wave haze grass,desert,crater,tropic,bare snow=nordic_light
+        overcast calm -
+        moonlit_snow fall1 snow,bare grass=bright_night tropic=bright_night desert=bright_night crater=bright_night
+        front_line fall2 desert,crater,bare grass=soot_fall snow=soot_fall tropic=soot_fall
+        dream_sequence haze -
+        nordic_light calm -
+    """),
 )
 LOOKS: dict[str, Look] = {look.name: look for look in (*_VANILLA, *_DLC, *_COMBOS, *_NEW)}
 assert not set(LOOKS) & set(MOODS)               # a story means the mood, a player the look

@@ -14,8 +14,9 @@ NIGHT_FROM, NIGHT_TO = 5220.0, 6580.0            # the game's own states: Evenin
 DAWN, NIGHTFALL = 6590.0 / DAY_SECONDS, 5230.0 / DAY_SECONDS
 # (second of the cycle, hour), from midnight to midnight
 _ANCHORS = ((5970.0, 0.0), (6640.0, 6.0), (9337.0, 12.0), (11910.0, 20.0), (12700.0, 24.0))
-MOMENTS = {"dawn": 5.6, "morning": 8.0, "noon": 12.0, "afternoon": 16.0, "golden": 19.0, "dusk": 20.1, "night": 22.0,
-           "midnight": 0.0, "witching": 3.0}
+MOMENTS = {"midnight": 0.0, "small_hours": 1.5, "witching": 3.0, "before_dawn": 4.6, "dawn": 5.6, "sunrise": 6.2, "morning": 8.0,
+           "forenoon": 10.0, "noon": 12.0, "early_afternoon": 14.0, "afternoon": 16.0, "late_afternoon": 17.5, "golden": 19.0, "sunset": 19.7,
+           "dusk": 20.1, "nightfall": 20.7, "night": 22.0, "late_night": 23.2}
 SAME = 2e-4                                      # about one second of the game's day
 _PHASES = ((400.0, "Day"), (4800.0, "Evening"), (5220.0, "Night"), (6580.0, "Morning"))     # when the game's own states begin
 
@@ -54,9 +55,19 @@ def goes_on(start: float, before: float) -> bool:
     return phase(start) == phase(before) and abs(distance(start, before)) > 0.003
 
 
-def clock_text(fraction: float) -> str:
-    minutes = int(hour_of(fraction) * 60.0 + 0.5) % 1440
+def hour_text(hour: float) -> str:
+    minutes = int(hour * 60.0 + 0.5) % 1440
     return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def clock_text(fraction: float) -> str:
+    return hour_text(hour_of(fraction))
+
+
+def in_loop(hour: float, start: float, end: float) -> bool:
+    """Whether a clock that goes to and fro between two times comes past this hour."""
+    first = fraction_of(start)
+    return (fraction_of(hour) - first) % 1.0 <= (fraction_of(end) - first) % 1.0
 
 
 def distance(a: float, b: float) -> float:

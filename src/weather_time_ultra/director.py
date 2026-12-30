@@ -16,14 +16,14 @@ from typing import Any
 from . import letters
 from . import settings as s
 from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve
-from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of
+from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
 from .game import World, file_installed, language
 from .helpers import attempt
 from .keeper import Keeper, Region
 from .lottery import Lottery
 from .rules import Question, Rules
 from .stories import Story, Teller, _number
-from .story_book import BOOK, PALETTES, RELATIVES
+from .story_book import BOOK, MILD, PALETTES, RARE, RELATIVES, STRONG
 from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
@@ -38,7 +38,8 @@ class Director:
     def __init__(self, notice: Callable[[str], None]) -> None:
         self.world, self.keeper, self.clock = World(), Keeper(), Clock()
         self.rng = random.Random()
-        self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES), Lottery(self.rng)
+        self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES, STRONG, MILD, RARE), Lottery(self.rng)
+        self.told = 0.0                           # seconds that stories go by: play time, faster or slower if the player wants that
         self.notice = notice
         self.ready = False
         self.played = 0.0                         # seconds in a world the mod controls
@@ -157,7 +158,8 @@ class Director:
         self.clock.frozen_at = _number(frozen, 0.0, 1.0, 0.5) if frozen is not None else None
         if s.freeze.value and self.clock.frozen_at is not None:
             self.clock.freeze(self.clock.frozen_at)
-        self.teller.load(saved.get("story"), self.played)
+        self.teller.stay = s.number(s.stay)
+        self.teller.load(saved.get("story"), self.told)
         self.lottery.load(saved.get("drawn"), s.ticket_counts(), self.played)
 
     def save(self, time_too: bool = False) -> bool:
@@ -165,7 +167,7 @@ class Director:
         if not self._loaded:
             return False
         old = s.state.value if isinstance(s.state.value, dict) else {}
-        data: dict[str, Any] = {"story": self.teller.save(self.played), "held": self.mode == HOLD}
+        data: dict[str, Any] = {"story": self.teller.save(self.told), "held": self.mode == HOLD}
         if self.mode == HOLD:
             if self.look:
                 data["look"] = self.look
@@ -237,6 +239,7 @@ class Director:
             attempt("pause", self.world.look_for_pause)
         if not (self.world.paused or self.world.photo):                      # nothing changes by itself in a menu, or before a photo is taken
             self.played += dt
+            self.told += dt * self.story_pace
         if now >= self._step_at:
             passed = min(now - self._step_at + (STEP_SCRUB if self.clock.scrub else STEP), 0.5) if self._step_at else 0.0
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
@@ -343,7 +346,7 @@ class Director:
         self._lottery()
         look = LOOKS.get(self.ruling)
         base = look.base if look is not None and self.world.sky == WORLD else ""
-        fade = self.teller.fade if self.teller.telling else s.number(s.fade)
+        fade = max(self.teller.fade / self.story_pace, 5.0) if self.teller.telling else s.number(s.fade)
         self.world.pace = self.clock.forward(self.world.time or 0.0, fade)
         if base != self.world.base and self.world.sky == WORLD:
             if not self.keeper.clean(self.played, self.world.regions(), self.world):
@@ -369,6 +372,15 @@ class Director:
         self._lottery_was_on = on
 
     # --- stories ----------------------------------------------------------------------------------------------------------------------
+    @property
+    def story_pace(self) -> float:
+        """How fast stories go by. On their own, unless the player lets them follow his clock; never so fast that nothing can arrive."""
+        if not s.story_clock.value or s.freeze.value:
+            return 1.0
+        mode = s.clock_mode()
+        speed = s.number(s.loop_speed) if mode == "loop" else s.number(s.night_speed if is_night(self.world.time or 0.0) else s.day_speed) if mode == "speed" else 1.0
+        return min(4.0, max(0.25, speed))
+
     def _plan_story(self) -> None:
         self._planned_for = self._quiet
         self._story_at = self.played + 60.0 * s.number(s.quiet) * self.rng.uniform(0.6, 1.45)
@@ -394,7 +406,8 @@ class Director:
 
     def _stories(self) -> None:
         if self.teller.telling:
-            self.teller.step(self.played)
+            self.teller.set_stay(s.number(s.stay), self.told)
+            self.teller.step(self.told)
             if not self.teller.telling:
                 self._plan_story()
             return
@@ -417,7 +430,8 @@ class Director:
         if story is None:
             self._plan_story()
             return
-        self.teller.begin(story, self.played)
+        self.teller.stay = s.number(s.stay)
+        self.teller.begin(story, self.told)
         if hands_off or not asked and s.skip_part() != "none":
             self.teller.leave_the_clock()
         whisper = self.t(f"story.{story.name}.say")

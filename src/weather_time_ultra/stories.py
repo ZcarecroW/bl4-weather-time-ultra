@@ -3,10 +3,14 @@
 What keeps two runs of the same story apart:
 - a temperament drawn at the start: pace (how long everything takes) and boldness (whether it dares the "!" or prefers the "~" ways);
 - branches, among them ways that end early: some storms simply pass by;
-- breathing: inside a beat the strength of rain, snow or dust rises and falls now and then, other moods drift to a related one;
+- breathing: inside a beat the strength of rain, snow or dust rises or falls once, never its kind;
 - relatives: now and then a beat shows a related mood instead of the one in the book (fog that is ash, a storm that is only lightning);
 - interludes: between two beats the sky sometimes takes a detour in the colours of the story's theme;
 - encores: when all seems over, an earlier beat may return once.
+
+What gives each weather its time (``stay``, set by the player): it stays that long, counted from the moment it has fully arrived. The length
+of a beat in the book only says how it compares to the others. Rare, spectacular weathers stay half as long again, small steps on the way
+are left out now and then, and after a strong weather a calm one always follows and stays a little longer.
 
 Knows neither the game nor the settings. Time is play time in seconds, given from outside.
 """
@@ -23,9 +27,12 @@ from .daytime import StoryTime, fraction_of
 
 THEMES = ("nature", "dread", "cosmic", "madness")
 _BREATHING = ("fall1", "fall2", "fall3")
-RELATIVE, DRIFT, INTERLUDE, ENCORE = 0.22, 0.45, 0.18, 0.2          # chances
+RELATIVE, DRIFT, INTERLUDE, ENCORE, SKIP = 0.36, 0.7, 0.08, 0.14, 0.3                          # chances
+TYPICAL = 3.5                                     # minutes that a beat of the book lasts on average
+SMALL = 2.5                                       # and up to so many it is a small step on the way
+HIGHLIGHT, REST = 1.5, 1.25                       # so much longer: a rare weather, and the calm after a storm
 GLIDE = 8.0                                       # seconds in which the sun goes to another time instead of jumping there
-LONGEST = 35 * 60.0                               # after this many seconds a story does not go round once more
+LONGEST = 9.0                                     # after so many stays a story does not go round once more
 END = "-"
 
 
@@ -103,6 +110,10 @@ class Teller:
     rng: random.Random = field(default_factory=random.Random)
     relatives: dict[str, tuple[str, ...]] = field(default_factory=dict)      # look -> looks that can stand in for it
     palettes: dict[str, str] = field(default_factory=dict)                   # theme -> looks for interludes, with weights
+    strong: frozenset[str] = frozenset()          # looks after which a calm one follows,
+    mild: frozenset[str] = frozenset()            # one of these
+    rare: frozenset[str] = frozenset()            # looks that stay longer
+    stay: float = 3.0                             # minutes that a weather stays when it is fully there
     story: Story | None = None
     beat: str = ""
     look: str = ""
@@ -114,7 +125,7 @@ class Teller:
     _until: float = 0.0
     _since: float = 0.0
     _breath_at: float = math.inf
-    _calm_look: str = ""
+    _now: float = 0.0
     _after: str = ""                              # interlude: the beat that follows it
     _told: list[str] = field(default_factory=list)
     _encore: bool = False
@@ -167,20 +178,34 @@ class Teller:
     def stop(self) -> None:
         self.story, self.beat, self.look, self.time, self._breath_at, self._after = None, "", "", None, math.inf, ""
 
-    def _enter(self, name: str, now: float) -> None:
+    def set_stay(self, minutes: float, now: float) -> None:
+        """The player has moved the scale: it counts for the weather that is there, too."""
+        if minutes != self.stay and self.story is not None:
+            left = max(self._until - now, 0.0) * minutes / self.stay
+            self._until, self._breath_at = now + left, math.inf
+        self.stay = minutes
+
+    def _time_for(self, look: str, minutes: tuple[float, float] = (TYPICAL, TYPICAL)) -> float:
+        """Seconds that this weather gets, once it is there: never much less than the player has asked for."""
+        kind = min(1.5, max(0.85, sum(minutes) / 2.0 / TYPICAL)) * (HIGHLIGHT if look in self.rare else 1.0)
+        return 60.0 * self.stay * max(0.8, kind * self.rng.triangular(0.78, 1.08) * self.pace ** 0.35)
+
+    def _enter(self, name: str, now: float, calm: str = "") -> None:
+        """``calm``: the looks of this beat that fit after a storm."""
         assert self.story is not None
         beat = self.story.beats[name]
         self.beat, self._after = name, ""
         self._told.append(name)
-        look = self._draw(beat.looks)
-        if self.rng.random() < RELATIVE:
+        look = self._draw(calm or beat.looks)
+        if not calm and self.rng.random() < RELATIVE:
             look = self._relative(look)
-        self.look = self._calm_look = look
+        self.look = look
         self.fade = self.rng.uniform(*beat.fade)
         self.time = None if self.hands_off else time_of(beat.time)
-        low, high = beat.minutes
-        self._until = now + 60.0 * self.rng.triangular(low, high) * self.pace
-        self._breath_at = now + (self.rng.uniform(40.0, 120.0) if beat.breathes else self.rng.uniform(75.0, 240.0))
+        there, stays = now + self.fade, self._time_for(look, beat.minutes) * (REST if calm else 1.0)
+        self._until = there + stays
+        breathes = beat.breathes and look in _BREATHING and self.rng.random() < DRIFT
+        self._breath_at = there + self.rng.uniform(0.7, 0.9) * stays if breathes else math.inf
 
     def _relative(self, look: str) -> str:
         family = self.relatives.get(look)
@@ -189,19 +214,42 @@ class Teller:
     def _go_on(self, name: str, now: float) -> None:
         """To the next beat, sometimes with a detour, or to the end, sometimes with an encore."""
         assert self.story is not None
-        if now - self._since > LONGEST:
+        if now - self._since > LONGEST * 60.0 * self.stay:
             name = END
         elif name == END and not self._encore and len(self._told) > 1 and self.rng.random() < ENCORE:
             self._encore = True
             name = self.rng.choice(self._told[1:])
-        if name == END:
+        elif name != END and not self._after:
+            name = self._without_small_steps(name)
+        palette = self.palettes.get(self.story.theme, "")
+        storm = self.look in self.strong
+        if storm and name != END and (calm := self._calm(self.story.beats[name].looks)):
+            self._enter(name, now, calm)
+        elif storm and (calm := self._calm(palette)):
+            self._pause(self._draw(calm), name, now, REST)
+        elif name == END:
             self.stop()
-        elif not self._after and (palette := self.palettes.get(self.story.theme)) and self.rng.random() < INTERLUDE:
-            self.look = self._calm_look = self._draw(palette)
-            self.fade, self.time = self.rng.uniform(12.0, 35.0), None
-            self._until, self._breath_at, self._after = now + self.rng.uniform(35.0, 100.0) * self.pace, math.inf, name
+        elif not self._after and palette and self.rng.random() < INTERLUDE:
+            self._pause(self._draw(palette), name, now, 0.8)
         else:
             self._enter(name, now)
+
+    def _without_small_steps(self, name: str) -> str:
+        """Leaves a short beat out now and then, when something follows it."""
+        assert self.story is not None
+        beat = self.story.beats[name]
+        if sum(beat.minutes) / 2.0 <= SMALL and not beat.time and self.rng.random() < SKIP and (after := self._draw(beat.next)) != END:
+            return after
+        return name
+
+    def _calm(self, looks: str) -> str:
+        """The mild ones of these looks."""
+        return " ".join(part for part in looks.split() if part.lstrip("!~").partition(":")[0] in self.mild)
+
+    def _pause(self, look: str, after: str, now: float, share: float) -> None:
+        """A weather between two beats."""
+        self.look, self.fade, self.time = look, self.rng.uniform(15.0, 40.0), None
+        self._until, self._breath_at, self._after = now + self.fade + share * self._time_for(look), math.inf, after
 
     def left(self, now: float) -> float:
         return max(0.0, self._until - now)
@@ -214,26 +262,17 @@ class Teller:
             self._go_on(self._after or self._draw(self.story.beats[self.beat].next), now)
             return True
         if now >= self._breath_at:
-            self._breath_at = now + self.rng.uniform(35.0, 110.0)
+            self._breath_at, self._now = math.inf, now
             return self._breathe()
         return False
 
     def _breathe(self) -> bool:
-        """The rain gets a little stronger, or weaker, the fog turns to haze, and it finds back."""
-        if self.rng.random() > DRIFT:
-            return False
-        if self.look != self._calm_look:
-            self.look = self._calm_look
-        elif self._calm_look not in _BREATHING:
-            self.look = self._relative(self._calm_look)
-            if self.look == self._calm_look:
-                return False
-        else:
-            place = _BREATHING.index(self.look) + self.rng.choice((-1, 1))
-            if not 0 <= place < len(_BREATHING):
-                return False
-            self.look = _BREATHING[place]
-        self.fade = self.rng.uniform(15.0, 40.0)
+        """The rain gets a little stronger, or weaker. What it has become gets its time as well."""
+        place = _BREATHING.index(self.look) + self.rng.choice((-1, 1))
+        if not 0 <= place < len(_BREATHING):
+            place = 1
+        self.look, self.fade = _BREATHING[place], self.rng.uniform(25.0, 60.0)
+        self._until = max(self._until, self._now + self.fade + 0.8 * 60.0 * self.stay)
         return True
 
     # --- between two sessions ------------------------------------------------------------------------------------------------------
@@ -264,7 +303,7 @@ class Teller:
             self.look = look
         if self.time is not None and (self.time.goal is not None or data.get("clock") is False):
             self.time = None                      # a jump is not made twice; a clock that stands or crawls goes on doing so
-        self._until = now + _number(data.get("left"), 5.0, 7200.0, 60.0)
+        self._until, self._breath_at = now + _number(data.get("left"), 5.0, 7200.0, 60.0), math.inf
 
     def _possible(self, story: Story, beat: str) -> set[str]:
         own = {name for name, *_rest in parse(story.beats[beat].looks)}

@@ -4,6 +4,7 @@ the Fadefields, snow in the Terminus Range, dust in the Carcadia Burn. Names of 
 from __future__ import annotations
 
 from . import book_cosmic, book_dread, book_madness, book_nature
+from .catalog import LOOKS
 from .stories import Story
 
 
@@ -54,5 +55,9 @@ PALETTES = {
                "orange_world slag_storm silent_film underwater",
 }
 
+# After these a calm weather follows; and those are worth a longer look.
+STRONG = frozenset({"fall3", "wild", *(look.name for look in LOOKS.values() if look.mood in ("fall3", "wild"))})
+MILD = frozenset({"calm", "haze", "fog", *(look.name for look in LOOKS.values() if look.mood in ("calm", "haze", "fog"))})
+RARE = frozenset(look.name for look in LOOKS.values() if look.group in ("storm", "sky", "colour", "combo"))
 
 BOOK: dict[str, Story] = {story.name: story for story in (*book_nature.STORIES, *book_dread.STORIES, *book_cosmic.STORIES, *book_madness.STORIES)}

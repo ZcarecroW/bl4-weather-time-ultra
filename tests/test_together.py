@@ -120,10 +120,10 @@ class TogetherTest(unittest.TestCase):
         game = self.game()
         game.do(lambda: game.director.tell(next(iter(game.director.teller.stories))), 2)
         teller = game.director.teller
-        before = teller.beat, teller.look, round(teller.left(game.director.played))
+        before = teller.beat, teller.look, round(teller.left(game.director.told))
         game.pause(900, 0.1)
         self.assertEqual((teller.beat, teller.look), before[:2])
-        self.assertAlmostEqual(teller.left(game.director.played), before[2], delta=2)
+        self.assertAlmostEqual(teller.left(game.director.told), before[2], delta=2)
 
     def test_the_very_first_jump_brings_a_friend_his_light(self) -> None:
         """"The day goes on" jumps in the first moment of a session: also then the clock rests for the friends who are already there."""
@@ -254,6 +254,18 @@ class TogetherTest(unittest.TestCase):
         game.run(200)
         game.director.save(True)
         self.assertLess(abs(se.SAVED["state"]["time"] - 0.4) * 1440, 10)
+
+    def test_stories_follow_the_clock_only_when_they_should(self) -> None:
+        for follows, speed, wanted in ((False, 4.0, 1.0), (True, 4.0, 4.0), (True, 60.0, 4.0), (True, 0.5, 0.5), (True, 0.0, 0.25)):
+            game = self.game()
+            s = game.settings
+            s.story_clock.value, s.day_speed.value, s.night_speed.value = follows, speed, speed
+            game.do(lambda game=game: game.director.set_clock("speed"), 2)
+            told, played = game.director.told, game.director.played
+            game.run(20)
+            self.assertAlmostEqual((game.director.told - told) / (game.director.played - played), wanted, delta=0.02, msg=(follows, speed))
+            game.do(lambda game=game: game.director.freeze(True), 1)
+            self.assertEqual(game.director.story_pace, 1.0, "a frozen clock does not stop the stories")
 
     # --- wishes during a cutscene
     def test_wishes_in_a_cutscene_follow_each_other(self) -> None:

@@ -46,6 +46,8 @@ loop_speed = _hidden(SliderOption, "Speed of the loop", 1.0, 0.1, 60.0, 0.1, Fal
 scrub = _hidden(SliderOption, "Rewind and fast forward (hours per second)", 1.5, 0.25, 6.0, 0.25, False)
 stories_on = _hidden(BoolOption, "Weather stories", True)
 quiet = _hidden(SliderOption, "Quiet time between stories (minutes)", 17, 0, 90, 1)
+stay = _hidden(SliderOption, "Stories: each weather stays (minutes)", 3.0, 0.5, 15.0, 0.5, False)
+story_clock = _hidden(BoolOption, "Stories follow the clock", False)
 themes = {theme: _hidden(BoolOption, f"Stories: {title}", True) for theme, title in zip(THEMES, ("Nature", "Dread", "Cosmic", "Madness"), strict=True)}
 lottery_on = _hidden(BoolOption, "Weather lottery", False)
 lottery_order = _hidden(BoolOption, "Lottery as a playlist", False)
@@ -60,7 +62,7 @@ greeted = HiddenOption("greeted", False)
 
 HIDDEN = (state, tickets, favourites, regions, greeted)
 SHOWN = (language, messages, ask_first, resume, carry, world_logic, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
-         loop_speed, scrub, stories_on, quiet, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites, regions)
+         loop_speed, scrub, stories_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites, regions)
 # option -> key of its words; its name in the menu, in the player's language, comes from there
 SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other settings change": "ask", "Continue after a restart": "resume"}
 
@@ -69,7 +71,7 @@ def groups(buttons: dict[str, Any]) -> list[Any]:
     return [
         GroupedOption("Weather", [fade, minutes, world_logic], is_hidden=True),
         GroupedOption("Time", [freeze, carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub], is_hidden=True),
-        GroupedOption("Stories", [stories_on, quiet, *themes.values()], is_hidden=True),
+        GroupedOption("Stories", [stories_on, quiet, stay, story_clock, *themes.values()], is_hidden=True),
         GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to], is_hidden=True),
         GroupedOption("General", [buttons["where"], language, messages, ask_first, resume, buttons["reset"]], display_name="Weather & Time Ultra"),
         NestedOption(REMOVE, [buttons["remove"]]),

@@ -19,10 +19,10 @@ STORIES = (
         "star": B("star_ocean", (1, 3), "ring", (8, 20), "jump 0"),
         "ring": B("golden_hour calm", (2, 4), "-", (15, 40), "to 13 20")}, (9.5, 16)),
     _s("star_fall", 7, {
-        "clear": B("star_ocean", (5, 11), "glow:2 - ~cloud", (50, 100), "slow 0.4"),
-        "glow": B("elpis_glow:2 aurora", (3, 7), "-", (50, 110)),
-        "cloud": B("fall1 fog", (1, 3), "clear2 -", (30, 60)),
-        "clear2": B("star_ocean", (3, 5), "-", (30, 70))}, (20.5, 4)),
+        "clear": B("star_ocean:3 stardust", (5, 11), "glow:3 cloud -", (50, 100), "slow 0.4"),
+        "glow": B("elpis_glow:2 aurora comet_night", (3, 7), "-:2 clear2", (50, 110)),
+        "cloud": B("fall1 fog haze", (1, 3), "clear2:2 -", (30, 60)),
+        "clear2": B("star_ocean:2 stardust blue_hour", (3, 5), "-", (30, 70))}, (20.5, 4)),
     _s("elpis_calls", 7, {
         "light": B("elpis_glow", (3, 7), "pull:3 veil:2 -", (50, 100), "slow 0.5"),
         "veil": B("fog aurora blue_hour", (1, 3), "pull:2 let_go", (30, 70)),
@@ -56,7 +56,7 @@ STORIES = (
     _s("between_worlds", 4, {
         "shift": B("homecoming prison_mist", (2, 5), "deeper:2 return", (15, 40)),
         "deeper": B("crater_inferno vaporwave phase_storm", (2, 5), "return", (10, 30)),
-        "return": B("calm", (2, 4), "-", (20, 50))}, None, "grass snow desert crater"),
+        "return": B("calm:2 haze golden_hour", (2, 4), "-", (20, 50))}, None, "grass snow desert crater"),
     _s("crimson_veil", 7, {
         "dark": B("star_ocean calm", (2, 4), "veil", (40, 80)),
         "veil": B("crimson_aurora", (4, 9), "both:2 fade", (50, 110), "slow 0.3"),

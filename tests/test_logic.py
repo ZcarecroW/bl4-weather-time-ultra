@@ -184,13 +184,81 @@ class Stories(unittest.TestCase):
                         waiting.append(name)
             self.assertEqual(reached, set(story.beats), story.name)
 
+    @staticmethod
+    def teller(rng: random.Random, stay: float = 3.0) -> stories.Teller:
+        return stories.Teller(story_book.BOOK, rng, story_book.RELATIVES, story_book.PALETTES, story_book.STRONG, story_book.MILD, story_book.RARE, stay)
+
+    def weathers(self, stay: float = 3.0, rounds: int = 12) -> list[list[tuple[str, float, float]]]:
+        """Every story some times: (look, seconds it needs to arrive, seconds it is fully there)."""
+        told = []
+        for story in story_book.BOOK.values():
+            for seed in range(rounds):
+                teller, now, way = self.teller(random.Random(seed), stay), 0.0, []
+                teller.begin(story, 0.0)
+                begun, look, fade = 0.0, teller.look, teller.fade
+                while teller.telling:
+                    now += 1
+                    teller.step(now)
+                    if teller.look != look:
+                        way.append((look, fade, now - begun - fade))
+                        begun, look, fade = now, teller.look, teller.fade
+                told.append(way)
+        return told
+
+    def test_every_weather_has_its_time(self) -> None:
+        """What the owner asked for after the test in the game: about three minutes, counted from the moment it is fully there."""
+        for stay in (1.0, 3.0, 7.0):
+            told = self.weathers(stay)
+            there = sorted(full for way in told for _look, _fade, full in way)
+            self.assertGreaterEqual(there[0], 0.55 * 60 * stay, "the shortest: rain that gets stronger in between")
+            self.assertGreaterEqual(there[len(there) // 20], 0.75 * 60 * stay)
+            self.assertAlmostEqual(there[len(there) // 2] / 60 / stay, 1.1, delta=0.15)
+        long = sorted(sum(fade + full for _look, fade, full in way) / 60 for way in self.weathers(3.0))
+        self.assertTrue(8 <= long[len(long) // 10] and 14 <= long[len(long) // 2] <= 22 and long[-len(long) // 10] <= 32, (long[len(long) // 10], long[len(long) // 2], long[-len(long) // 10]))
+
+    def test_time_to_breathe_after_a_storm(self) -> None:
+        after = [(one[0], two[0]) for way in self.weathers() for one, two in zip(way, way[1:]) if one[0] in story_book.STRONG]
+        self.assertGreater(len(after), 200)
+        breaths = [pair for pair in after if pair == ("fall3", "fall2")]    # within a beat the same rain only gets weaker
+        self.assertEqual([pair for pair in after if pair[1] not in story_book.MILD and pair not in breaths], [])
+        self.assertFalse([way for way in self.weathers() if way and way[-1][0] in story_book.STRONG], "no story ends in the middle of a storm")
+
+    def test_rare_skies_stay_longer(self) -> None:
+        told = [one for way in self.weathers() for one in way]
+        mean = lambda some: sum(some) / len(some)  # noqa: E731
+        rare, usual = mean([full for look, _f, full in told if look in story_book.RARE]), mean([full for look, _f, full in told if look not in story_book.RARE])
+        self.assertTrue(1.25 < rare / usual < 1.7, rare / usual)
+
+    def test_only_the_strength_changes_within_a_beat(self) -> None:
+        for story in story_book.BOOK.values():
+            for seed in range(6):
+                teller, now = self.teller(random.Random(seed)), 0.0
+                teller.begin(story, 0.0)
+                before = teller.beat, teller._after, teller.look, len(teller._told)
+                while teller.telling:
+                    now += 2
+                    teller.step(now)
+                    here = teller.beat, teller._after, teller.look, len(teller._told)
+                    if here[:2] == before[:2] and here[3] == before[3] and here[2] != before[2]:
+                        self.assertTrue({here[2], before[2]} <= {"fall1", "fall2", "fall3"}, (story.name, before, here))
+                    before = here
+
+    def test_the_scale_counts_at_once(self) -> None:
+        teller = self.teller(random.Random(3), 3.0)
+        teller.begin(story_book.BOOK["summer_storm"], 0.0)
+        left = teller.left(60.0)
+        teller.set_stay(6.0, 60.0)
+        self.assertAlmostEqual(teller.left(60.0), 2 * left, delta=0.1)
+        teller.set_stay(1.0, 60.0)
+        self.assertAlmostEqual(teller.left(60.0), left / 3, delta=0.1)
+
     def test_no_story_feels_scripted(self) -> None:
         """The order of the skies alone, without the lengths: at least 25 different ones in 60 runs, for every story."""
         rng = random.Random(7)
         for story in story_book.BOOK.values():
             runs, longest = set(), 0.0
             for _ in range(60):
-                teller = stories.Teller(story_book.BOOK, rng, story_book.RELATIVES, story_book.PALETTES)
+                teller = self.teller(rng)
                 teller.begin(story, 0.0)
                 now, way = 0.0, []
                 while teller.telling:
@@ -201,7 +269,7 @@ class Stories(unittest.TestCase):
                 runs.add(tuple(way))
                 longest = max(longest, now)
             self.assertGreaterEqual(len(runs), 25, story.name)
-            self.assertLess(longest, 60 * 60, story.name)
+            self.assertLess(longest, 65 * 60, story.name)
 
     def test_choice_of_stories(self) -> None:
         teller, seen = stories.Teller(story_book.BOOK, random.Random(5)), []

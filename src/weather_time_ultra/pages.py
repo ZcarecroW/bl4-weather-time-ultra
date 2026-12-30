@@ -255,22 +255,24 @@ class Pages:
         d, t, rules = self.d, self.d.t, self.d.rules
         self._switch(CX, CY, 500, "stories.on", s.stories_on, rules.stories)
         self._stepper(CX + 510, CY, 500, "stories.quiet", s.quiet, (0, 1, 3, 5, 8, 12, 17, 25, 35, 50, 70, 90), lambda v: f"{v:g} min")
-        self._button(CX, CY + 48, 500, 40, t("stories.now"), lambda: self.ask(rules.story()), self._about("start.story.about", t("stories.now")))
-        self._button(CX + 510, CY + 48, 500, 40, t("stories.end"), d.end_story if d.teller.telling else None, self._about("stories.end.about"),
+        self._stepper(CX, CY + 46, 500, "stories.stay", s.stay, (0.5, 1, 2, 3, 4, 5, 7, 10, 15), lambda v: f"{v:g} min")
+        self._switch(CX + 510, CY + 46, 500, "stories.clock", s.story_clock, h=38)
+        self._button(CX, CY + 92, 500, 40, t("stories.now"), lambda: self.ask(rules.story()), self._about("start.story.about", t("stories.now")))
+        self._button(CX + 510, CY + 92, 500, 40, t("stories.end"), d.end_story if d.teller.telling else None, self._about("stories.end.about"),
                      faint=not d.teller.telling)
         allowed = frozenset(s.told_themes())
-        self._chips(CY + 104, [(theme, t("theme." + theme), THEME_TINT[theme]) for theme in THEMES], self.theme, "theme",
+        self._chips(CY + 144, [(theme, t("theme." + theme), THEME_TINT[theme]) for theme in THEMES], self.theme, "theme",
                     lambda theme: self._about(f"theme.{theme}.about"), allowed)
-        self._lines(CX, CY + 156, 640, t(f"theme.{self.theme}.about"))
+        self._lines(CX, CY + 195, 640, t(f"theme.{self.theme}.about"))
         on = self.theme in allowed
         theme = self.theme
-        self._button(CX + 660, CY + 154, 350, 38, f"{t('stories.kind')}: {t('on' if on else 'off')}", lambda: self.ask(rules.theme(theme, not on)),
+        self._button(CX + 660, CY + 193, 350, 38, f"{t('stories.kind')}: {t('on' if on else 'off')}", lambda: self.ask(rules.theme(theme, not on)),
                      self._about("stories.kind.about", question=lambda: rules.theme(theme, not on)), on=on, size=15)
         shown = [story for story in BOOK.values() if story.theme == self.theme]
         for i, story in enumerate(shown):
-            self._button(CX + i % 4 * 254, CY + 204 + i // 4 * 50, 246, 44, d.title(story.name), lambda name=story.name: self.ask(rules.story(name)),
+            self._button(CX + i % 4 * 254, CY + 242 + i // 4 * 50, 246, 44, d.title(story.name), lambda name=story.name: self.ask(rules.story(name)),
                          self._about_story(story), on=d.teller.story is story, size=16, stripe=THEME_TINT[story.theme])
-        self._waits("stories", CY + 212 + math.ceil(len(shown) / 4) * 50)
+        self._waits("stories", CY + 250 + math.ceil(len(shown) / 4) * 50)
 
     # --- lottery -------------------------------------------------------------------------------------------------------------------
     def _page_lottery(self) -> None:

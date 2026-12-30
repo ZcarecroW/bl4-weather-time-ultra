@@ -62,7 +62,7 @@ STORIES = (
     _s("heat_lightning", 7, {
         "far": B("dry_lightning", (3, 8), "nearer:2 -:2 ~gone", (40, 90)),
         "nearer": B("dry_lightning thunder_fury:2 fall3", (2, 5), "gone", (15, 40)),
-        "gone": B("calm", (1, 3), "-", (40, 90))}, (19, 4)),
+        "gone": B("calm:2 haze low_mist", (1, 3), "-", (40, 90))}, (19, 4)),
     _s("rainy_season", 7, {
         "close": B("haze:2 heat_wave", (2, 4), "pour:4 ~pass", (40, 90)),
         "pour": B("warm_downpour:3 fall2", (3, 7), "flood:2 steam:2", (20, 45), breathes=True),

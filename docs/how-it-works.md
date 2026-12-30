@@ -43,6 +43,8 @@ As long as the day goes its way nobody can notice: two rounds differ by a few mi
 What this mod does:
 
 - After each jump, while the clock is moved, and while a weather is on its way it calls the game's own `SkyLightComponent.GbxTriggerSkyEnvMapUpdate()`, ten times a second until three seconds after the last change: enough for two rounds even at 12 frames per second. Then it is quiet again. The three seconds are counted in frames that were really drawn: whoever makes it night and pauses the game at once, or sees it stutter, still gets the right light afterwards.
+- After a jump the game also draws a new weather of its own, which takes 20 to 45 seconds to arrive [data]. So for another 45 seconds there is a request every three seconds, and a few quick ones at the end.
+- A clock that runs has light that is up to half an hour of the game's day old. When it is stopped, the light is renewed once more, or it would stay like that.
 - **Guests** have no mod that could ask. Their game asks by itself when the time it receives is earlier than at the last request. So after a jump the clock stands for three seconds and sinks by 0.000001 of a day with each step, 0.0004 degrees of sun: each step is a request. A clock that the mod moves (loop, own speed, real clock) rests for the same three seconds before it goes on. When a friend joins and the clock stands or moves slowly, it does so once more for him, because his sky began at another time. After the sun was pulled fast, the last request may be 14 minutes old; then the guests are sent once beyond the 15 minutes and back. [sim]
 - **The way back of a loop** is a row of times that are each earlier than the last, so by the rule above every step makes new light, on every PC. It goes in steps of one second of the game's day (0.05 degrees of sun): at normal speed about 60 rounds a minute, at the slow speeds of the ready-made loops 15 to 30, instead of 190. Forward it is 2 to 10. [sim]
 - A cutscene has a light of its own, and so has the photo mode. After it the mod asks once more, and with guests the clock rests once more.
@@ -85,7 +87,9 @@ A day lasts 112 minutes, its bright part alone 73. Whoever plays for less than t
 
 ## What it costs
 
-Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 30 short turns a second while you play, keys 30 times, a moving clock 10 times, a look at the world once a second, one save at most every 30 seconds.
+Performance and security come first with every change to this mod: each one is counted and compared with the budget before it goes in.
+
+Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 30 short turns a second while you play, keys 30 times, a moving clock 10 times, a look whether the game is paused 4 times (only alone), a look at the world once a second, one save at most every 30 seconds.
 
 | Counted in the simulation (`tests/cost.py`) | per frame at 60 fps | longest frame |
 |---|---|---|
@@ -116,7 +120,7 @@ The lines in `unrealsdk.log` disappear with the next start: the SDK empties that
 
 - No network code, no files except the SDK's own settings file, no other programs, no third-party packages. The only files it can delete are the three named above, by their exact names, and only after two clicks.
 - One direct memory write: the byte 0 or 1 of a reflected bool (`set_flag` in `game.py`), at the offset the running game reports. No fixed addresses, no code patches.
-- Values from the settings file are checked for type and range before use. `tests/test_safety.py` fills all of them with rubbish and plays.
+- Values from the settings file are checked for type and range before use, also the lottery's last draw. `tests/test_safety.py` fills all of them with rubbish and plays.
 - What the mod may import and call is a fixed list in the same test (`importlib` only for the words of the language in use, from a fixed list of names). Every object of the game that is kept for longer than a frame is a weak pointer.
 - [SECURITY.md](../SECURITY.md) says the same for players, and how to report something.
 - As a guest the mod asks the game for nothing.

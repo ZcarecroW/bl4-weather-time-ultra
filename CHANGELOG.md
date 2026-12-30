@@ -11,7 +11,8 @@ Everything has to work together: this version was checked for what happens **bet
   - a click on the time bar with frozen time left a friend's world lit as before;
   - the first jump of each session and of each map ("The day goes on") gave friends no light at all;
   - a friend who joined shortly before time was frozen, or during a slow loop such as "Endless sunset", kept the light of another time of day;
-  - "Freeze time" alone kept light that was up to half an hour of the game's day old. Now it is renewed once more.
+  - "Freeze time" alone, or "Own speed" 0, kept light that was up to half an hour of the game's day old. Now it is renewed once more;
+  - the weather that the game itself draws after a jump arrives slowly; the light now follows until it is there.
 - **Wishes during a cutscene** build on each other: night, then "Freeze time" freezes the night. The sun that you pull meanwhile counts too, and what you ask for goes before "The day goes on".
 - **Favourites:** "Keep the current one" really keeps the weather you see, also from a story, from a region of its own or from the game.
 - **The lottery goes on after a restart** where it was. A playlist no longer begins with its first weather.
@@ -21,7 +22,9 @@ Everything has to work together: this version was checked for what happens **bet
 - "Remove the mod", pressed once, is forgotten when the window closes.
 - A combination with a time of day also sets the clock while a loop runs that comes past that time.
 - "Who decides" no longer names a story for the time after its part with the clock is over.
+- The quiet time between stories counts from the moment you switch stories on or change it.
 - The language chosen in the SDK's menu counts at once. A guest who presses a key of the mod is told why nothing happens. A message can no longer stay on the screen when the mod is switched off.
+- **Performance and security** were checked with every single change: playing still costs about 0.02 ms per frame (counted, now for solo play as well), a paused game even less; no new permissions, files or connections, and the one new thing in the settings file, the lottery's last draw, is checked before use like everything else.
 
 ## 0.13.0-alpha (2026-12-30)
 

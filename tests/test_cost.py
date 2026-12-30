@@ -14,13 +14,23 @@ class CostTest(unittest.TestCase):
         self.assertEqual(standins.ERRORS, [])
 
     def test_playing_costs_next_to_nothing(self) -> None:
-        for state in ("nothing chosen", "a weather chosen", "time frozen", "own speed"):
+        for state in ("nothing chosen", "a weather chosen", "time frozen", "own speed", "alone", "alone, own speed"):
             with self.subTest(state=state):
                 bill = cost.Bill(cost.in_state(state), 5.0)
                 self.assertLess(bill.average, 0.03, bill.names)
                 self.assertLess(bill.worst, 0.5, bill.names)
                 self.assertNotIn("build", bill.a_second)
                 self.assertNotIn("struct Key", bill.names, "the words for the keys are made once")
+
+    def test_a_pause_costs_even_less(self) -> None:
+        game = cost.in_state("alone, own speed")
+        playing = cost.Bill(game, 5.0).average
+        game.paused = True
+        game.run(1.0, cost.FRAME)
+        before = sum(cost.PRICE[kind] * number for kind, number in cost.COUNTS.items())
+        game.pause(5.0, cost.FRAME)
+        paused = (sum(cost.PRICE[kind] * number for kind, number in cost.COUNTS.items()) - before) / 1000.0 / (5.0 / cost.FRAME)
+        self.assertLess(paused, playing)
 
     def test_an_open_window_asks_only_a_share_of_its_buttons(self) -> None:
         for tab in ("start", "weather", "lottery", "time", "settings"):

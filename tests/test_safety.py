@@ -26,6 +26,7 @@ NEVER = {"eval", "exec", "compile", "__import__", "open", "input", "breakpoint",
 JUNK = [None, True, False, 0, -1, 1, 3.7, 1e308, -1e308, float("nan"), float("inf"), -float("inf"), 2**200, "", "x" * 10_000, "nan", "clear",
         [], [None, 5, {}], ["clear"] * 400, {}, {"clear": "many"}, {"clear": float("nan"), "rain": 2**300, "x": 3}, {"look": ["clear"]},
         {"look": "clear", "left": float("nan"), "time": "noon", "frozen": float("inf")}, {"time": -5, "story": {"name": 7, "scene": -2}},
+        {"drawn": ["rain", 10**400]}, {"drawn": [["rain"], True]}, {"drawn": {"rain": 3}, "held": "no"},
         {"story": {"name": "gold_rush", "scene": 10**9, "left": None}}, {"grass": 3, "snow": "no such weather", "desert": "heavy_rain"}]
 
 

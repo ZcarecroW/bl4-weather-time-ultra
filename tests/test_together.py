@@ -91,7 +91,7 @@ class TogetherTest(unittest.TestCase):
                 game.do(lambda game=game: game.director.keep_for(1.0), 1)
                 before, natural = game.sky.now, game.director.natural
                 game.pause(600, 0.1, turns)
-                self.assertLess(abs(game.sky.now - before) * se.DAY, 0.2 * 30, (name, turns))
+                self.assertLess(abs(game.sky.now - before) * se.DAY, 0.3 * 30, (name, turns))
                 game.run(1)
                 self.assertLess(abs((game.sky.now - before + 0.5) % 1.0 - 0.5) * se.DAY, 30 * 1.7, (name, turns))
                 self.assertLess((game.director.natural - natural) % 1.0 * se.DAY, 2, (name, turns))

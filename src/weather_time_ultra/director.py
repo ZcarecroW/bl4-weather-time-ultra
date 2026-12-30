@@ -27,6 +27,7 @@ from .story_book import BOOK, PALETTES, RELATIVES
 from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
+PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
 SAVE_EVERY = 30.0
 SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 JOINED_WAIT = 12.0                                # a friend needs some seconds until his sky is there
@@ -46,7 +47,7 @@ class Director:
         self.file = False
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
-        self._story_at = 0.0
+        self._story_at = self._pause_at = 0.0
         self._again_at = math.inf
         self._guests = 0
         self._lottery_was_on = False
@@ -227,10 +228,12 @@ class Director:
                 self.say(self.status())           # a guest, or nothing to control: a key that does nothing at all looks broken
         if not self.ready:
             return
+        if now >= self._pause_at:
+            self._pause_at = now + PAUSE_EVERY
+            attempt("pause", self.world.look_for_pause)
         if not (self.world.paused or self.world.photo):                      # nothing changes by itself in a menu, or before a photo is taken
             self.played += dt
         if now >= self._step_at:
-            attempt("pause", self.world.look_for_pause)
             passed = min(now - self._step_at + (STEP_SCRUB if self.clock.scrub else STEP), 0.5) if self._step_at else 0.0
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
             attempt("time", self._time, passed)

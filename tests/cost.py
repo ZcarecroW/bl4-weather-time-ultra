@@ -116,12 +116,14 @@ STATES: dict[str, Callable[[session.Session], None]] = {
     "a weather chosen": lambda game: game.do(lambda: game.director.choose("heavy_rain"), 40.0),
     "time frozen": lambda game: game.do(game.director.toggle_freeze, 40.0),
     "own speed": _own_speed,
+    "alone": lambda game: None,
+    "alone, own speed": _own_speed,
     **{f"window open: {tab}": _window(tab) for tab in ("start", "weather", "stories", "lottery", "time", "settings")},
 }
 
 
 def in_state(name: str) -> session.Session:
-    game = start(guests=1)
+    game = start(guests=0 if "alone" in name else 1)                      # alone the game can be paused, and the mod has to ask for that
     game.settings.stories_on.value = False
     game.run(3.0)
     STATES[name](game)

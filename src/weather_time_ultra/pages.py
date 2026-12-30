@@ -92,9 +92,10 @@ class Pages:
         """A row of buttons that choose what stands below. (name, words, stripe)"""
         w = (CW + 6) / len(names)
         for i, (name, words, stripe) in enumerate(names):
-            self._button(CX + i * w, y, w - 6, 44, words, self._open(field, name), about(name), on=name == chosen, size=16, stripe=stripe)
+            self._button(CX + i * w, y, w - 6, 44, words, self._open(field, name), about(name), on=name == chosen, size=16, stripe=stripe,
+                         tail=8 if name in dots else 0)
             if name in dots:
-                self._box(CX + (i + 1) * w - 20, y + 6, 8, 8, INK if name == chosen else AMBER, 4)
+                self._box(CX + (i + 1) * w - 17, y + 5, 7, 7, INK if name == chosen else AMBER, 4)
 
     def _waits(self, tab: str, y: float) -> float:
         """What is on and yet does nothing now, and the button that ends this."""
@@ -311,7 +312,8 @@ class Pages:
         self._label(CX, CY, CW, t("time.go"), 18, WHITE, BOLD)
         for i, (name, hour) in enumerate(MOMENTS.items()):
             self._button(CX + i % 6 * 169.5, CY + 30 + i // 6 * 46, 162, 41, t("moment." + name), lambda hour=hour: self.ask(rules.time(hour)),
-                         self._about("time.go.about", f"{t('moment.' + name)}, {hour_text(hour)}", question=lambda hour=hour: rules.time(hour)), size=15)
+                         self._about("time.go.about", f"{t('moment.' + name)}, {hour_text(hour)}", question=lambda hour=hour: rules.time(hour)), size=15,
+                         note=hour_text(hour))
         y, mode = CY + 182, s.clock_mode()
         self._label(CX, y, CW, t("clock"), 18, WHITE, BOLD)
         for i, name in enumerate(s.CLOCKS.values()):
@@ -337,7 +339,7 @@ class Pages:
             on = mode == "loop" and presets.LOOPS[name] == (s.number(s.loop_from), s.number(s.loop_to), s.number(s.loop_speed))
             self._button(CX + i % 3 * 340, y + 26 + i // 3 * 44, 330, 39, t("loop." + name), lambda name=name: self.ask(rules.loop(name)),
                          self._about("clock.loop.about", t("loop." + name), f"{hour_text(start)} - {hour_text(end)}", lambda name=name: rules.loop(name)),
-                         on=on, size=16)
+                         on=on, size=16, note=f"{hour_text(start)} - {hour_text(end)}")
         y += 26 + 3 * 44 + 10
         self._label(CX, y + 9, 210, t("skip"), 18, WHITE, BOLD)
         for i, part in enumerate(s.SKIPS.values()):

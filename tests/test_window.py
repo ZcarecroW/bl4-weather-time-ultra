@@ -271,7 +271,7 @@ class WindowTest(unittest.TestCase):
         game.click("start.reset")
         game.run(12)                              # some skies need a neutral one in between
         self.assertEqual((d.mode, d.teller.telling, game.settings.freeze.value, game.settings.stories_on.value), ("free", False, False, False))
-        self.assertEqual(set(game.sky.weather.values()), {""})
+        self.assertEqual(game.sky.held, set())
         self.assertFalse(game.sky.bTimeOfDayPaused)
         self.assertEqual(game.settings.favourite(2), chosen, "what was collected stays")
 

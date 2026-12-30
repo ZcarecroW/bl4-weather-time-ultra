@@ -435,8 +435,9 @@ class Coop(unittest.TestCase):
                 game.do(lambda name=name: game.director.tell(name), 1)
                 game.run(4)
                 self.assertTrue(game.director.teller.telling, name)
-                self.assertTrue(game.sky.weather.get(se.GRASS), name)
+                self.assertTrue(game.sky.weather.get(game.zones[0].base), name)
         game.do(game.director.end_story, 10)
+        self.assertEqual(game.sky.held, set())
         self.assertEqual({zone.base for zone in game.zones}, {se.GRASS, se.SNOW, se.BURN})
         self.assertFalse(game.sky.bTimeOfDayPaused)
 
@@ -451,6 +452,21 @@ class Coop(unittest.TestCase):
                 told.add(game.director.teller.story.name)
             self.assertLess(apart(game.sky.now, frozen), 1)
         self.assertGreater(len(told), 4)
+
+    def test_no_combination_stays_behind(self) -> None:
+        """Its base sky goes, and the weather in the lists of all regions goes with it."""
+        game = self.game(guests=1)
+        combos = [look.name for look in game.part("catalog").LOOKS.values() if look.base]
+        self.assertEqual(len(combos), 60)
+        for i, look in enumerate(combos):
+            game.do(lambda look=look: game.director.choose(look), 2)
+            self.assertTrue(game.sky.weather[game.zones[0].base], look)
+            if i % 3 == 0:                        # from one to the next, and back to the game
+                game.do(lambda: game.director.choose("aurora"), 2)
+            if i % 2 == 0:
+                game.do(game.director.free, 11)
+                self.assertEqual(game.sky.held, set(), look)
+                self.assertEqual({zone.base for zone in game.zones}, {se.GRASS, se.SNOW, se.BURN})
 
     def test_the_players_choice_ends_a_story(self) -> None:
         game = self.game()

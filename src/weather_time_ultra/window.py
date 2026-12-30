@@ -390,12 +390,15 @@ class Window(Pages):
     # --- the bricks -------------------------------------------------------------------------------------------------------------------
     def _button(self, x: float, y: float, w: float, h: float, label: str, action: Callable[[], None] | None, about: About | None = None, *,
                 on: bool = False, size: int = 17, sub: str = "", stripe: Rgb | None = None, faint: bool = False, hold: int = 0,
-                fill: Rgb | None = None) -> None:
-        """``sub``: a second, smaller line below the label."""
+                fill: Rgb | None = None, note: str = "", tail: float = 0) -> None:
+        """``sub``: a second, smaller line below the label. ``note``: a few small letters at the right edge. ``tail``: room kept free there."""
         fill = AMBER if on else fill or FIELD
         box = self._box(x, y, w, h, fill)
         left, tint = 15 if stripe is not None else 11, INK if on else GREY if faint else WHITE
-        room = w - left - 8
+        if note:
+            tail = letters.width(note) * 13 + 6
+            self._text(x + w - tail - 6, y + (h - 13 * letters.LINE) / 2, tail + 4, 18, note, 13, INK if on else GREY)
+        room = w - left - 8 - tail
         if stripe is not None:
             self._box(x, y, 5, h, stripe, 3)
         if sub:

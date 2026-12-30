@@ -67,6 +67,7 @@ class Sky:
         self.weather: dict[str, str] = {}         # base sky -> layer on the screen
         self.bases: dict[str, str] = {}           # zone -> base sky put over it
         self.listed: dict[str, str] = {}          # WorldWeatherData of the actor
+        self.held: set[str] = set()               # base skies whose list is held by a wish without an end
         self.dirty: set[str] = set()
         self.sent: list[dict[str, Any]] = []
         self._sent_time: float | None = None
@@ -138,6 +139,7 @@ class Sky:
     def jump(self, time: float) -> None:
         self.now = time
         self.draw()
+        self.held.clear()
         if self.authority:                        # the forecast draws again
             self.draws += 1
             for base in list(self.weather):
@@ -162,6 +164,7 @@ class Sky:
         self.log.append((base, forecast.layer))
         self.ask_for_light(True)                  # 1418431ec
         self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
+        (self.held.discard if forecast.bLimitDuration else self.held.add)(base)
         self.ForceNetUpdate()
 
     def ForceNetUpdate(self) -> None:

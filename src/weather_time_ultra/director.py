@@ -281,8 +281,10 @@ class Director:
         look = LOOKS.get(self.ruling)
         base = look.base if look is not None and self.world.sky == WORLD else ""
         fade = self.teller.fade if self.teller.telling else s.number(s.fade)
-        if self.world.set_base(base, fade):
-            self.keeper.forget()                  # other zones, other lists: ask afresh
+        if base != self.world.base and self.world.sky == WORLD:
+            # another base sky, other lists of weather: give the old ones back first, or a combination stays in them for ever
+            self.keeper.give_all_back(self.world.regions(), self.world)
+            self.world.set_base(base, fade)
         if self.played >= self._again_at:
             self._again_at = math.inf             # a friend has arrived
             self.keeper.again()

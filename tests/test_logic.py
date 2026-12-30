@@ -134,7 +134,9 @@ class Words(unittest.TestCase):
             self.assertEqual(words.tongue(culture), language, culture)
 
     def test_lines(self) -> None:
+        self.addCleanup(letters.use, "en")
         for language in words.LANGUAGES:
+            letters.use(language)
             for key, text in words.words_of(language).items():
                 if not key.endswith((".about", ".say")):
                     continue

@@ -198,7 +198,7 @@ WORDS = {
     "time.loop_from": "Pętla od",
     "time.loop_to": "Pętla do",
     "time.loop_speed": "Tempo pętli",
-    "time.loop.about": "Czas płynie od pierwszej godziny do drugiej, a potem powoli wraca.",
+    "time.loop.about": "Czas biegnie od pierwszej godziny do drugiej, a potem płynnie wraca, bez skoków.",
     "time.loops": "Gotowe pętle",
     "loop.sunset": "Wieczny zachód słońca",
     "loop.sunrise": "Wieczny wschód słońca",

@@ -198,7 +198,7 @@ WORDS = {
     "time.loop_from": "Inicio del bucle",
     "time.loop_to": "Fin del bucle",
     "time.loop_speed": "Velocidad del bucle",
-    "time.loop.about": "El tiempo corre de la primera hora a la segunda y luego regresa lentamente.",
+    "time.loop.about": "El tiempo va de la primera hora a la segunda y luego regresa, sin saltos.",
     "time.loops": "Bucles ya listos",
     "loop.sunset": "Atardecer infinito",
     "loop.sunrise": "Amanecer infinito",

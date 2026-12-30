@@ -198,7 +198,7 @@ WORDS = {
     "time.loop_from": "Loop from",
     "time.loop_to": "Loop to",
     "time.loop_speed": "Speed of the loop",
-    "time.loop.about": "Time runs from the first to the second time and then slowly back again.",
+    "time.loop.about": "Time runs from the first to the second time and then smoothly back again, without a jump.",
     "time.loops": "Ready-made loops",
     "loop.sunset": "Endless sunset",
     "loop.sunrise": "Endless sunrise",

@@ -29,11 +29,23 @@ def wide(letter: str) -> bool:
     return "\u2e80" <= letter <= "\u9fff" or "\uf900" <= letter <= "\ufaff" or "\uff00" <= letter <= "\uffef"
 
 
+_WIDER = {"ja": 1.2, "ko": 1.2, "zh-Hans": 1.2, "zh-Hant": 1.2}           # there Latin letters come from the font of that language
+_language = {"now": "en"}
+
+
+def use(language: str) -> None:
+    """The language whose texts are measured from now on."""
+    if language != _language["now"]:
+        _language["now"] = language
+        for known in (width, wrap):
+            known.cache_clear()
+
+
 @lru_cache(4096)
 def width(text: str) -> float:
-    """In parts of the letter height; a little too much rather than too little. Between Asian letters Latin ones come from a wider font."""
-    total = sum(_WIDTH.get(letter, 1.0) for letter in text)
-    return total * 1.08 if any(letter > "\u0e00" for letter in text) and not any(wide(letter) for letter in text[:1]) else total
+    """In parts of the letter height; a little too much rather than too little."""
+    wider = _WIDER.get(_language["now"], 1.0)
+    return sum(1.0 if (own := _WIDTH.get(letter)) is None else (0.42 if letter == " " else own * wider) if wider > 1.0 else own for letter in text)
 
 
 def plain(text: str) -> str:

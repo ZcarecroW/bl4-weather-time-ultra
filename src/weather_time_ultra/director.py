@@ -13,6 +13,7 @@ import time
 from collections.abc import Callable
 from typing import Any
 
+from . import letters
 from . import settings as s
 from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, resolve
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of
@@ -64,7 +65,9 @@ class Director:
     def speak(self) -> bool:
         """The language the player has set, or that of the game. True when it has changed."""
         self.game_language = tongue(language())
-        return self.t.speak(next((code for code, name in LANGUAGES.items() if name == s.language.value), self.game_language))
+        wanted = next((code for code, name in LANGUAGES.items() if name == s.language.value), self.game_language)
+        letters.use(wanted)
+        return self.t.speak(wanted)
 
     def name(self, look: str) -> str:
         """The player's word for a look or a mood."""

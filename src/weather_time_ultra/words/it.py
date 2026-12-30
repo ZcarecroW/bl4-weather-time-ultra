@@ -198,7 +198,7 @@ WORDS = {
     "time.loop_from": "Inizio del ciclo",
     "time.loop_to": "Fine del ciclo",
     "time.loop_speed": "Velocità del ciclo",
-    "time.loop.about": "Il tempo va dal primo al secondo orario e poi torna lentamente indietro.",
+    "time.loop.about": "Il tempo va dalla prima ora alla seconda e poi torna indietro, senza salti.",
     "time.loops": "Cicli già pronti",
     "loop.sunset": "Tramonto infinito",
     "loop.sunrise": "Alba infinita",

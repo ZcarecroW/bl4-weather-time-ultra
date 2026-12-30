@@ -198,7 +198,7 @@ WORDS = {
     "time.loop_from": "Schleife von",
     "time.loop_to": "Schleife bis",
     "time.loop_speed": "Tempo der Schleife",
-    "time.loop.about": "Die Zeit läuft von der ersten zur zweiten Zeit und dann langsam wieder zurück.",
+    "time.loop.about": "Die Zeit läuft von der ersten zur zweiten Zeit und dann ohne Sprung wieder zurück.",
     "time.loops": "Fertige Schleifen",
     "loop.sunset": "Endloser Sonnenuntergang",
     "loop.sunrise": "Endloser Sonnenaufgang",

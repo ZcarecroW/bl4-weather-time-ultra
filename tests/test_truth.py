@@ -187,6 +187,8 @@ class TruthTest(unittest.TestCase):
                     break
                 game.run(5, 0.1)
             game.arrive()
+            if game.director.keeper.busy:         # a new chapter has just begun: friends first get the weather that everybody knows
+                game.run(2, 0.1)
             if wrong := Referee(game).look():
                 return [f"{seed}: {text}" for text in wrong] + [f"   after {done[-9:]}"]
             if standins.ERRORS:

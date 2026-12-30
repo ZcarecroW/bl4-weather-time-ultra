@@ -24,6 +24,7 @@ from .daytime import StoryTime, fraction_of
 THEMES = ("nature", "dread", "cosmic", "madness")
 _BREATHING = ("fall1", "fall2", "fall3")
 RELATIVE, DRIFT, INTERLUDE, ENCORE = 0.22, 0.45, 0.18, 0.2          # chances
+GLIDE = 8.0                                       # seconds in which the sun goes to another time instead of jumping there
 LONGEST = 35 * 60.0                               # after this many seconds a story does not go round once more
 END = "-"
 
@@ -34,7 +35,7 @@ class Beat:
     minutes: tuple[float, float]
     next: str = END                               # the same form, names of beats or "-" for the end
     fade: tuple[float, float] = (20.0, 60.0)      # seconds the weather takes to change
-    time: str = ""                                # "slow 0.4", "fast 6", "stop", "to 23.5 40" (hour, seconds), "jump 0"
+    time: str = ""                                # "slow 0.4", "fast 6", "stop", "to 23.5 40" (hour, seconds), "jump 0" (a quick glide)
     breathes: bool = False
 
 
@@ -85,7 +86,7 @@ def time_of(text: str) -> StoryTime | None:
     if word == "to":
         return StoryTime(goal=fraction_of(values[0]), seconds=values[1])
     if word == "jump":
-        return StoryTime(goal=fraction_of(values[0]))
+        return StoryTime(goal=fraction_of(values[0]), seconds=GLIDE)
     raise ValueError(text)
 
 

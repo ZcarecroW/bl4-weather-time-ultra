@@ -7,7 +7,7 @@ The rules are those read in the game's code (docs/how-it-works.md):
 - the actor sends when somebody calls ForceNetUpdate;
 - the "cinematic" time is known to nobody but the machine it is set on, and stops the clock there;
 - a jump of the clock draws a new weather; an unknown weather layer is ignored;
-- a change of weather fades by a timer, but the picture is only drawn anew when the clock moves or a new time arrives;
+- a change of weather is a curve over the TIME OF DAY (class Blend): it goes on while the clock goes on, and not otherwise;
 - the light that the sky throws on the world is a picture of its own (class Light), renewed only on demand.
 """
 
@@ -54,6 +54,28 @@ class Light:
             self.rounds += 1
 
 
+class Blend:
+    """One weather on its way, as the game does it [143c26eb0, 14184261a, 140f3fd67]. Each value of the sky gets two marks on its curve over
+    the day: the old value at the time it is now, the new one at now + seconds / length of the day. What one sees is the curve at the time
+    of the moment. Beside that a timer counts real seconds: when it is over the marks go, and the new value is there, wherever the clock is.
+    So at normal speed it is soft. A clock that stands or crawls makes it snap at the end, a fast one makes it short, a jump ends it, and
+    before the first mark lies the old value. The next weather only begins when the timer of the one before is over."""
+
+    def __init__(self, old: dict[str, float], new: str, now: float, seconds: float) -> None:
+        self.old, self.new, self.begun, self.span, self.left = old, new, now, max(seconds, 1e-6) / DAY, seconds
+
+    def share(self, now: float) -> float:
+        way = (now - self.begun + 0.5) % 1.0 - 0.5
+        return 1.0 if self.left <= 0.0 or way >= self.span else max(way / self.span, 0.0)
+
+    def seen(self, now: float) -> dict[str, float]:
+        """How much of each weather is in the picture."""
+        share = self.share(now)
+        found = {layer: part * (1.0 - share) for layer, part in self.old.items()}
+        found[self.new] = found.get(self.new, 0.0) + share
+        return {layer: part for layer, part in found.items() if part > 1e-6}
+
+
 class Sky:
     """Subsystem and actor of one machine."""
     LIGHT_AFTER = 15.0 / 1440.0                       # SkyLightEnvMapUpdateFrequency: 15 minutes of the game's day
@@ -79,11 +101,30 @@ class Sky:
         self.picture: dict[str, str] = {}         # what the player really sees when a fade is over
         self.fading: dict[str, float] = {}        # base sky -> seconds left
         self.gap = self.longest_gap = 0.0         # seconds without a new picture during a fade
+        self.blends: dict[str, Blend] = {}        # base sky -> the weather that is on its way, or was the last to arrive
+        self.next: dict[str, tuple[str, float]] = {}                         # and the one that waits for its end
+        self.mix: dict[str, dict[str, float]] = {}                           # what is in the picture now
+        self.leaps: list[tuple[float, str, str]] = []                        # (how much of it changed from one picture to the next, base, new)
+        self._cut = False                         # a jump of the clock is a cut in any case
         self.shown = self._look()                 # what the sky looks like on the screen
         self.light, self._lit_at = Light(self.shown), time
 
     def _look(self) -> tuple[Any, ...]:
-        return self.now, tuple(sorted((base, layer, round(max(self.fading.get(base, 0.0), 0.0), 2)) for base, layer in self.weather.items()))
+        return self.now, tuple(sorted((base, *(f"{layer} {part:.2f}" for layer, part in sorted(self._mix(base).items()))) for base in self.weather))
+
+    def _mix(self, base: str) -> dict[str, float]:
+        return self.blends[base].seen(self.now) if base in self.blends else {self.weather.get(base, ""): 1.0}
+
+    def _begin(self, base: str, layer: str, fade: float) -> None:
+        if base in self.blends and self.blends[base].left > 0.0:
+            self.next[base] = layer, fade         # only one after another
+        elif self.blends[base].new != layer if base in self.blends else True:
+            self.blends[base] = Blend(self.mix.get(base, {"": 1.0}), layer, self.now, fade)
+
+    @property
+    def worst_leap(self) -> float:
+        """The largest change of the weather from one picture to the next: 1 is a cut."""
+        return max((leap[0] for leap in self.leaps), default=0.0)
 
     @property
     def light_is_right(self) -> bool:
@@ -99,6 +140,12 @@ class Sky:
     def _tick(self, seconds: float) -> None:
         self._carry_out()
         before, self.fading = self.fading, {base: left - seconds for base, left in self.fading.items()}
+        for base, blend in list(self.blends.items()):
+            blend.left -= seconds
+            if blend.left <= 0.0 and base in self.next:
+                layer, fade = self.next.pop(base)
+                self.mix[base] = blend.seen(self.now)
+                self._begin(base, layer, fade)
         if any(left > 0 >= self.fading[base] for base, left in before.items()):
             self.ask_for_light(True)              # 143c26eb0: the new clouds have arrived, on every machine
         self.gap += seconds
@@ -114,6 +161,12 @@ class Sky:
     def draw(self) -> None:
         self.disturbed += self.bUseCinematicTimeOfDay                        # the light of a cutscene is painted over
         self.gap = 0.0
+        for base in self.weather:
+            now, was = self._mix(base), self.mix.get(base)
+            if was is not None and not self._cut and (leap := sum(abs(now.get(layer, 0.0) - was.get(layer, 0.0)) for layer in {*now, *was}) / 2) > 0.02:
+                self.leaps.append((leap, base, self.blends[base].new if base in self.blends else ""))
+            self.mix[base] = now
+        self._cut = False
         for base, layer in self.weather.items():
             if self.fading.get(base, 0.0) <= 0.0:
                 self.picture[base] = layer
@@ -140,7 +193,7 @@ class Sky:
 
     # functions of the game, host only where the game says so
     def jump(self, time: float) -> None:
-        self.now = time
+        self.now, self._cut = time, True
         self.draw()
         self.held.clear()
         if self.authority:                        # the forecast draws again
@@ -154,8 +207,9 @@ class Sky:
             self.dirty.add("pause")
             self.ForceNetUpdate()
 
-    def _show(self, base: str, layer: str, fade: float = 5.0) -> None:
+    def _show(self, base: str, layer: str, fade: float = 30.0) -> None:
         self.weather[base] = layer
+        self._begin(base, layer, fade)
         self.fading[base] = fade
         self.fades[base] = fade
         self.listed[f"{self.sky}_{base}_Forecast"] = layer
@@ -215,6 +269,7 @@ class Sky:
             if not layer or layer.casefold() in self.layers:
                 if self.weather.get(base) != layer:
                     self.fading[base] = packet.get("fades", {}).get(base, 5.0)
+                    self._begin(base, layer, self.fading[base])
                 self.weather[base] = layer        # an unknown name changes nothing
 
 
@@ -260,7 +315,8 @@ class Zone(standins.Thing):
 
     @property
     def WorldWeatherData(self) -> list[Any]:
-        return [Obj(ForecastCurveId=curve, CurrentWeather=layer or "None") for curve, layer in self.sky.listed.items()]
+        fades = {f"{self.sky.sky}_{base}_Forecast": fade for base, fade in self.sky.fades.items()}
+        return [Obj(ForecastCurveId=curve, CurrentWeather=layer or "None", TransitionTime=fades.get(curve, 5.0)) for curve, layer in self.sky.listed.items()]
 
     @property
     def SkyLightComponent(self) -> Any:

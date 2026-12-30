@@ -124,6 +124,7 @@ class Clock:
     story: StoryTime | None = None
     jump_to: float | None = None                  # a wish of the player, done once
     drag: float | None = None                     # the sun hangs on the player's mouse
+    soft: bool = False                            # a weather is on its way: nothing may jump now that can wait
     _way: int = field(default=1, repr=False)
     _was_scrubbing: bool = field(default=False, repr=False)
     _owed: float = field(default=0.0, repr=False)                            # seconds that the way back of a loop has not gone yet
@@ -136,6 +137,18 @@ class Clock:
         self.jump_to = at % 1.0
         if self.mode == "freeze":
             self.frozen_at = self.jump_to
+
+    def forward(self, now: float, seconds: float) -> float:
+        """How many times faster than in the game this clock will go forward during the next seconds. 0: it will stand, turn or be moved."""
+        if self.drag is not None or self.scrub or self.mode in ("freeze", "real"):
+            return 0.0
+        if self.mode == "speed":
+            return self.night_speed if is_night(now) else self.day_speed
+        if self.mode == "loop":
+            start = fraction_of(self.loop_from)
+            goes_on = (now - start) % 1.0 + seconds * self.loop_speed / self.day_length <= (fraction_of(self.loop_to) - start) % 1.0
+            return self.loop_speed if self._way > 0 and goes_on else 0.0
+        return 1.0
 
     def step(self, now: float, dt: float, real_hour: float) -> Order:
         """now: the fraction the game shows; dt: real seconds since the last call."""
@@ -166,7 +179,7 @@ class Clock:
             return self._loop(now, dt)
         if self.story is not None and (order := self._tell(now, dt)) is not None:
             return order
-        if self.story is None and self.skip != "none" and is_night(now) == (self.skip == "night"):
+        if self.story is None and self.skip != "none" and not self.soft and is_night(now) == (self.skip == "night"):
             return Order(Do.JUMP, DAWN if self.skip == "night" else NIGHTFALL, then_run=True)
         return self._run(now, dt, 1.0)
 

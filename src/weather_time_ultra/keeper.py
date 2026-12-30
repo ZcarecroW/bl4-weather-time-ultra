@@ -30,6 +30,7 @@ class Region:
     sky: str
     base: str
     shown: str
+    takes: float = 0.0                            # seconds its last weather needs to arrive
 
     @property
     def key(self) -> tuple[str, str]:
@@ -85,7 +86,7 @@ class Keeper:
             steps.append((RESET_LAYER, RESET_FADE, RESET_WAIT))
         new = want.layer.startswith("WTU_")
         if new and self.guests and want.plain and (repeat or old != want.plain):
-            steps.append((want.plain, fade, HAND_OVER))
+            steps.append((want.plain, fade / 2, HAND_OVER))                  # the game plays both after each other where the file is
         steps.append((want.layer, fade, 0.0))
         return steps
 

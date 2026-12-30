@@ -284,7 +284,9 @@ class Director:
                 clock.freeze(now)
         else:
             clock.mode = s.clock_mode()
-        clock.story = self.teller.time if self.teller.telling else None
+        # first the weather arrives, at the natural pace of the clock; then the story does something with it
+        clock.soft = self.world.soft
+        clock.story = self.teller.time if self.teller.telling and not clock.soft else None
 
     def _time(self, dt: float) -> None:
         if self.world.in_a_scene() or self.world.paused or (now := self.world.time) is None:
@@ -342,6 +344,7 @@ class Director:
         look = LOOKS.get(self.ruling)
         base = look.base if look is not None and self.world.sky == WORLD else ""
         fade = self.teller.fade if self.teller.telling else s.number(s.fade)
+        self.world.pace = self.clock.forward(self.world.time or 0.0, fade)
         if base != self.world.base and self.world.sky == WORLD:
             if not self.keeper.clean(self.played, self.world.regions(), self.world):
                 return

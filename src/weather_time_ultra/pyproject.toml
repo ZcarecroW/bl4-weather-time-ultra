@@ -9,5 +9,5 @@ dependencies = ["oak2_mod_manager >= 0.3"]
 name = "Weather & Time Ultra"
 supported_games = ["BL4"]
 coop_support = "HostOnly"
-download = "https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/latest"
+download = "https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.10.0-alpha/weather_time_ultra.sdkmod"
 license = { name = "MIT", url = "https://github.com/ZcarecroW/bl4-weather-time-ultra/blob/main/LICENSE" }

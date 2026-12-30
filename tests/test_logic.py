@@ -4,6 +4,7 @@ import importlib
 import random
 import re
 import sys
+import tomllib
 import types
 import unittest
 from pathlib import Path
@@ -146,6 +147,23 @@ class Stories(unittest.TestCase):
         other.load(teller.save(130.0), 5.0)
         self.assertEqual((other.story, other.beat, other.look), (teller.story, teller.beat, teller.look))
         self.assertAlmostEqual(other.left(5.0), teller.left(130.0), delta=0.2)
+
+
+class Papers(unittest.TestCase):
+    def test_every_place_names_the_same_version(self) -> None:
+        """A link to an older file would install an older mod."""
+        about = tomllib.loads((ROOT / "src" / "weather_time_ultra" / "pyproject.toml").read_text(encoding="utf-8"))
+        number = about["project"]["version"]
+        self.assertRegex(number, r"^[0-9]+(\.[0-9]+)+$")          # the SDK refuses anything else, the mod would not load
+        version = (ROOT / "CHANGELOG.md").read_text(encoding="utf-8").split("\n## ")[1].split()[0]
+        self.assertIn(version, (number, f"{number}-alpha"))
+        base = f"https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v{version}/"
+        self.assertEqual(about["tool"]["sdkmod"]["download"], base + "weather_time_ultra.sdkmod")
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        links = re.findall(r"https://\S+/releases/download/[^)\s]+", readme)
+        self.assertEqual(len(links), 6)           # three files, two languages
+        self.assertEqual([link for link in links if not link.startswith(base)], [])
+        self.assertEqual(len(re.findall(rf"alpha \({re.escape(version)}\)", readme, re.I)), 2 if version.endswith("-alpha") else 0)
 
 
 class Lottery(unittest.TestCase):

@@ -4,7 +4,8 @@
 - Names of the new weathers start with `WTU_` and are saved in settings and asked for over the network: never rename one, only add.
 - `src/weather_time_ultra/` is the mod (folder name = package name). Only `game.py`, `window.py` and `canvas.py` touch game objects. Wrap what may fail in `helpers.attempt`: it logs once and shows up in `wtu`.
 - `tests/session.py` holds the rules of the game's network and clock. If the live test shows something else, correct the rule there first, then the mod.
-- Build: `python -I pack/build_pack.py --toolkit <toolkit>`, then `python -I tools/bl4.py sdk check` and `sdk pack src/weather_time_ultra --pak build/pack/WeatherTimeUltra_999_P.pak -o build/release` in the toolkit.
+- Release: raise the number in `pyproject.toml` (numbers and dots only, else the SDK does not load the mod; with its download link), and the name `x.y.z-alpha` in `README.md` (both languages) and `CHANGELOG.md`; a test compares them. Every release gets a new number, so a report says which one it was. Commit and push to `main`, then `python -I pack/release.py --toolkit <toolkit> --publish`. Without `--publish` it only builds `build/release/`.
+- **Every release is an alpha (`x.y.z-alpha`, a pre-release on GitHub) until the owner has tried the mod in the running game** (2026-12-30). Each one carries the `.sdkmod`, a zip in game layout with the weather file, the pak alone and checksums.
 - After a game patch: rebuild the weather file, run the tests, `sdk check`, compare `docs/how-it-works.md` with the new build if anything about time or weather was in the patch notes.
 
 ## Decisions of the owner (interview of 2026-12-30)

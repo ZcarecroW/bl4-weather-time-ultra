@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 (2026-12-30)
+## 0.10.0-alpha (2026-12-30)
 
 Learned from taking apart about twenty published mods and from what their users complain about. Still without the running game.
 

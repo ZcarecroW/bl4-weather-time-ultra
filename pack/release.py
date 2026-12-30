@@ -1,0 +1,118 @@
+"""Makes a release that is installed by copying one file: tests, weather file, package, checksums, GitHub.
+
+python -I pack/release.py --toolkit FOLDER              builds build/release/, publishes nothing
+python -I pack/release.py --toolkit FOLDER --publish    the same, then the release on GitHub
+
+The name of the release is the first heading of CHANGELOG.md: the version of pyproject.toml, with "-alpha" behind it as long as the owner has
+not tried the mod in the running game (the SDK itself takes only numbers and dots, a mod called "1.0-alpha" does not load). GitHub shows an
+alpha as pre-release. Every release gets a new number. The toolkit is not public, see README."""
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+import zipfile
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+MOD, OUT = ROOT / "src" / "weather_time_ultra", ROOT / "build" / "release"
+PAK = ROOT / "build" / "pack" / "WeatherTimeUltra_999_P.pak"
+REPO = "https://github.com/ZcarecroW/bl4-weather-time-ultra"
+SDKMOD, BOTH, SUMS = "weather_time_ultra.sdkmod", "weather_time_ultra_with_weather_file.zip", "SHA256SUMS.txt"
+
+NOTES = """{status}
+
+**Install** (only the host; needs the [Python SDK](https://bl-sdk.github.io/oak2-mod-db/))
+- **Quick:** put `{sdkmod}` into `Borderlands 4/sdk_mods/`. Do not unpack it.
+- **With the 22 new weathers:** unpack `{both}` into the folder `Borderlands 4`. It holds the same mod and the weather file.
+- Friends who want to see the new weathers only need `{pak}` in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
+
+Start the game and press **F2** in the world. Nothing happens? Type `wtu` into the SDK console and add its answer to a [report]({repo}/issues).
+
+{changes}
+"""
+ALPHA = ("> **Alpha: not yet tried in the running game.** Built for build 26007962 (v1.11) and tested in a simulated co-op session only. "
+         "It writes nothing into your saves; a copy of them is still a good idea.")
+
+
+def run(*command: object, cwd: Path = ROOT) -> str:
+    done = subprocess.run([str(part) for part in command], cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    if done.returncode:
+        sys.exit(f"stopped at: {' '.join(str(part) for part in command)}\n{done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+
+def newest() -> tuple[str, str]:
+    """Name and text of the first entry of the changelog."""
+    found = re.search(r"^## (\S+) [^\n]*\n(.*?)(?=^## |\Z)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M | re.S)
+    number = tomllib.loads((MOD / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+    if found is None or found[1] not in (number, f"{number}-alpha"):
+        sys.exit(f"the first entry of CHANGELOG.md must be {number}-alpha, or {number} once the owner has tried it")
+    return found[1], found[2].strip()
+
+
+def checksum(file: Path) -> str:
+    return hashlib.sha256(file.read_bytes()).hexdigest()
+
+
+def build(toolkit: Path) -> list[Path]:
+    python = (sys.executable, "-I")
+    with ThreadPoolExecutor() as side_by_side:
+        done = [side_by_side.submit(run, *python, "tests/run.py"), side_by_side.submit(run, *python, "tools/bl4.py", "sdk", "check", MOD, cwd=toolkit),
+                side_by_side.submit(run, *python, "pack/build_pack.py", "--toolkit", toolkit)]
+    print(*(part.result().splitlines()[-1] for part in done[:2]), sep="\n")
+    done[2].result()
+    run(*python, "tools/bl4.py", "sdk", "pack", MOD, "--pak", PAK, "-o", OUT, cwd=toolkit)
+    game = OUT / "weather_time_ultra_release"                       # laid out like the game folder
+    with zipfile.ZipFile(OUT / BOTH, "w", zipfile.ZIP_DEFLATED) as both:
+        for file in (game / "sdk_mods" / SDKMOD, game / "OakGame" / "Content" / "Paks" / PAK.name):
+            both.write(file, file.relative_to(game).as_posix())
+    files = [OUT / SDKMOD, OUT / BOTH, game / "OakGame" / "Content" / "Paks" / PAK.name]
+    (OUT / SUMS).write_text("".join(f"{checksum(file)} *{file.name}\n" for file in files), encoding="utf-8", newline="\n")
+    return [*files, OUT / SUMS]
+
+
+def publish(version: str, news: str, files: list[Path]) -> None:
+    """First a draft; it becomes visible only after its files were downloaded again and are the same."""
+    alpha, tag = version.endswith("-alpha"), f"v{version}"
+    run("git", "fetch", "-q", "origin")
+    head = run("git", "rev-parse", "HEAD")
+    if run("git", "status", "--porcelain") or head != run("git", "rev-parse", "origin/main"):
+        sys.exit("commit and push to main first")
+    known = {r["tagName"]: r["isDraft"] for r in json.loads(run("gh", "release", "list", "--json", "tagName,isDraft"))}
+    if known.get(tag) is False:
+        sys.exit(f"{tag} is already published: raise the version")
+    with tempfile.TemporaryDirectory() as tmp:
+        notes = Path(tmp) / "notes.md"
+        notes.write_text(NOTES.format(status=ALPHA if alpha else "Tried in the running game.", sdkmod=SDKMOD, both=BOTH, pak=PAK.name,
+                                      repo=REPO, changes="## What is new\n\n" + news), encoding="utf-8")
+        # a draft of this version may be left from a run that stopped
+        run("gh", "release", "edit" if tag in known else "create", tag, "--draft", "--target", head, "--title",
+            version.replace("-", " "), "--notes-file", notes, f"--prerelease={str(alpha).lower()}")
+        run("gh", "release", "upload", tag, *files, "--clobber")
+        run("gh", "release", "download", tag, "-D", Path(tmp) / "again")
+        for file in files:
+            if checksum(Path(tmp) / "again" / file.name) != checksum(file):
+                sys.exit(f"{file.name} arrived damaged; the release stays a draft")
+    run("gh", "release", "edit", tag, "--draft=false", *([] if alpha else ["--latest"]))
+    print(f"published: {REPO}/releases/tag/{tag}")
+
+
+def main() -> None:
+    ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ask.add_argument("--toolkit", type=Path, required=True)
+    ask.add_argument("--publish", action="store_true")
+    wish = ask.parse_args()
+    version, news = newest()
+    files = build(wish.toolkit.resolve())
+    print(f"{version}: " + ", ".join(f"{file.name} ({file.stat().st_size // 1024 or 1} KB)" for file in files))
+    if wish.publish:
+        publish(version, news, files)
+
+
+main()

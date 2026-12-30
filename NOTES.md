@@ -18,6 +18,8 @@
 
 - **Texts:** `words/en.py` is the original, all other files have the same keys in the same order (a test compares them). A new text goes into all 14 files. Every button needs an explanation (`_about`), a test opens every page in every language and measures.
 - **A new setting that can get in the way of another one** gets its rule in `rules.py`, never a silent change: `tests/test_rules.py` tries random wishes in random states, and complains when something changes that was not announced, or when a wish has no effect. Values that never go together are not offered at all.
+- **A weather is a curve over the time of day** (`docs/how-it-works.md`, "A weather comes softly"): whoever moves the clock or asks for a weather goes through `World._comes` and `_lean`, or it comes with a cut. `tests/test_soft.py`.
+- **Rhythm of stories** (owner, 2026-12-30, after a test in the game): a weather stays about 3 minutes, counted from the moment it is fully there, scale 0.5 to 15; stories 15 to 25 minutes, fewer weathers; independent of the clock, with a switch; rare skies stay longer; within a chapter only the strength changes; after a storm always a calm weather. "Madness" is not quicker than the others.
 - **Whoever changes the sky** must tell the light (`World._sky_changes`), or the world stays lit as before. `tests/test_light.py`.
 
 ## Decisions of the owner (interview of 2026-12-30)

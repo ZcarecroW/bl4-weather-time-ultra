@@ -29,7 +29,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 - 4 weathers from DLC maps.
 
 **123 weather stories**
-The sky builds up, hesitates, breaks loose or simply passes by. Stories branch, take detours, end early or come back once more, so the same one never runs twice in the same way. Four moods: real nature, dread, cosmic, madness.
+The sky builds up, hesitates, breaks loose or simply passes by. Each weather gets about three minutes to be seen (your choice, from half a minute to 15), and after a storm there is time to breathe. Stories branch, take detours, end early or come back once more, so the same one never runs twice in the same way. Four moods: real nature, dread, cosmic, madness.
 
 **Weather lottery** with your own chances and durations, twelve ready-made mixes (winter, storm chasers, magic nights, cinema ...), or a playlist in your own order.
 
@@ -119,7 +119,7 @@ Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop.
 - **18 Tageszeiten und 9 fertige Schleifen:** endloser Sonnenuntergang, immer Nacht, ein Tag in zehn Minuten.
 - **Der Tag geht weiter**, wo er stand. Das Spiel selbst fängt Morgen, Tag, Abend oder Nacht bei jedem Start und jeder Karte neu an, deshalb sieht man in kurzen Sitzungen nie eine Nacht.
 - **174 Wetter:** 16 Originalwetter und 60 Kombinationen sehen alle ohne Datei. 94 ganz neue brauchen die Wetterdatei, dazu kommen 4 aus DLC-Karten.
-- **123 Wettergeschichten**, die sich verzweigen, Umwege nehmen, verpuffen oder noch einmal zurückkommen.
+- **123 Wettergeschichten**, die sich verzweigen, Umwege nehmen, verpuffen oder noch einmal zurückkommen. Jedes Wetter bekommt etwa drei Minuten, um zu wirken (einstellbar von einer halben bis 15), und nach einem Sturm darfst du durchatmen.
 - **Wetterlotterie** mit eigenen Chancen, zwölf fertigen Mischungen oder als Playlist in deiner Reihenfolge.
 - **Ein Fenster, das sich selbst erklärt:** Zeig auf etwas, und die Spalte rechts sagt, was es tut, wer es sieht und was sich sonst noch ändert. Schließen sich zwei Einstellungen aus, zeigt dir das Fenster, was weichen müsste, und du entscheidest.
 - **In allen 14 Sprachen des Spiels**, von allein in der, in der dein Spiel läuft.

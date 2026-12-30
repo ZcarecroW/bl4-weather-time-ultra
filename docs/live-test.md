@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L9; these, N1 to N9 and P1 to P3 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L11; these, N1 to N9 and P1 to P3 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
@@ -14,6 +14,8 @@ What only the running game can show, most important first. Solo first, then with
 | L6 | **Friend without the mod:** L1 and L2 | dark for him too, a second or two later | tell whether time was frozen |
 | L7 | **With that friend:** noon, then Time, the loop "Endless blue hour" | the light is right for both within three seconds, not after minutes | which loop, how long |
 | L8 | Freeze at night, then let the friend join | half a minute later his world is dark, too | what stays bright |
+| L10 | "Freeze time", then a weather; the same with own speed 0.2x and 20x, and in three stories | it fades in, no cut; with frozen time the shadows creep a little and come back | which clock, which weather |
+| L11 | Two stories from beginning to end | each weather stays about three minutes; after a storm it gets calm | which one is too short or too long |
 | L9 | Loop "Endless sunset" until the sun goes back (after about 16 minutes), look at a long shadow | it moves a small step every two seconds; not disturbing | say if it is |
 | P1 | Freeze time at noon, open the photo mode and pull its time slider to night | sky and world get dark and stay so; after leaving, it is noon again | whether the slider jumps back, and whether the ground stays bright |
 | P2 | "Make it night", then Escape within a second, wait ten seconds, go on | the world is dark two seconds later | |

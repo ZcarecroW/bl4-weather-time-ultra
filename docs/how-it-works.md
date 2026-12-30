@@ -26,9 +26,29 @@ Writing a push-model property from Python marks nothing, so `actor.bTimeOfDayPau
 - **Freeze:** `PauseTimeOfDay`, then the clock is held at the chosen fraction.
 - **Jump:** `SetTimeOfDay`. It also moves the game's day events and draws a new weather, so the wanted weather is asked for again in the same moment.
 - **Speed, rewind, loop, real clock:** the clock is paused and moved in small steps, ten times a second: write `TimeOfDay`, call `OnRep_TimeOfDay`, call `ForceNetUpdate`. The last two draw the sky here and on every guest without a new weather draw.
-- **Standing clock:** a weather fades by a timer, but the blend is only drawn when the clock moves or a new time arrives. [code] A clock that really stands would show a new weather late or not at all. So the sky is drawn anew five times a second with `OnRep_TimeOfDay`, which does not ask whether the time is new and passes on only values that changed [code: 1411b2ec4, 1411aad80]: weather and fog move, the sun does not. A guest's game only does this when the number it receives has changed, so with guests the time goes 0.00000012 of a day forth and back: two steps of a 32-bit number, 0.00004 degrees of sun. Unreal ignores less than 0.0001 degrees. This costs a few bytes per second and guest.
+- **Standing clock:** the sky is only drawn when the clock moves or a new time arrives. So it is drawn anew five times a second with `OnRep_TimeOfDay`, which does not ask whether the time is new and passes on only values that changed [code: 1411b2ec4, 1411aad80]: clouds and the way from one region to the next go on, the sun does not move. A guest's game only does this when the number it receives has changed, so with guests the time goes 0.00000012 of a day forth and back: two steps of a 32-bit number, 0.00004 degrees of sun. Unreal ignores less than 0.0001 degrees. This costs a few bytes per second and guest. (Weather needs more than that, see "A weather comes softly".)
 - **Cutscenes** use the cinematic time themselves; the mod keeps its hands off meanwhile. Wishes wait until the scene is over, and the next wish builds on the one before.
 - **Photo mode** has a time slider of its own. It moves only the picture of the sky, not the number in the actor, and puts the time from its beginning back at the end [code: 143ff111c, 148b7476e, 143ffe226]. A mod that draws the time it holds would take the photographer's light away five times a second. So as long as the pawn of the photo mode (`KPhotoModePawn`) exists, the mod lets go of the clock, and stories, lottery and "keep my weather" wait too. Because the number stands, the game asks for no new light there; the mod does it when the slider moves. [sim; whether the mod gets its turns while the world is paused in the photo mode is not seen yet]
+
+## A weather comes softly
+
+Up to 0.13.0 a weather sometimes came with a cut, above all in stories. The owner saw it in the game; the cause was found in the code. [code: 143c26eb0, 143c29ff4, 14184261a, 140f3fd67]
+
+1. A change of weather is **a curve over the time of day**, not over seconds. For each value of the sky the game sets two marks: the old value at the time it is now, the new one at now + seconds / length of the day. What one sees is the curve at the time of the moment.
+2. Beside that a timer counts real seconds. When it is over the marks are taken away, and the new value is there, wherever the clock is.
+3. The next change only begins when that timer is over. A jump of the clock ends the change.
+
+At normal speed the clock passes the second mark exactly when the timer ends: soft, as Gearbox meant it. But a clock that stands does not move along the curve at all, and the weather comes with a cut at the end; one at 0.4x gets 40 percent of the way; one at 60x is through in half a second; one that goes back stays before the first mark. About a hundred chapters of the stories do something with the clock.
+
+The length of the day cannot be changed while a map runs, except by writing into foreign memory at a fixed address, and this mod does not do that. So **every clock goes forward at normal speed while a weather is on its way**:
+
+- **Stories:** first the weather arrives, then the story slows, stops or hurries the clock. Where the sun used to jump, it glides there in eight seconds.
+- **Frozen time, slow clocks, loops on their way back:** the sky leans ahead of the clock, at the natural pace of the sun, for at most 30 seconds per change (1.6 degrees), and then comes back in small steps. The clock itself stays where it is, and so does what is saved.
+- **Fast clocks:** the game is told a time that is longer by the same factor, at most two minutes.
+- "Leave out the night" waits until the weather is there, unless you have clicked it just now.
+- Weathers that the game draws by itself after a jump are treated the same way.
+
+Friends without the mod see the same, because their game follows the same clock. `tests/session.py` has the rule for every machine (class `Blend`) and measures the largest change from one picture to the next; `tests/test_soft.py` plays every kind of clock and the stories that move it. [sim; to be seen in the game: L10]
 
 ## The light of the world
 

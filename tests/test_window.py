@@ -1,5 +1,6 @@
 """The window: every tab in both languages, clicks, keys, and that the game gets its input back.   python -I tests/test_window.py"""
 
+import random
 import sys
 import tempfile
 import unittest
@@ -59,6 +60,67 @@ class WindowTest(unittest.TestCase):
                             apart = a.x + a.w <= b.x + 0.01 or b.x + b.w <= a.x + 0.01 or a.y + a.h <= b.y + 0.01 or b.y + b.h <= a.y + 0.01
                             self.assertTrue(apart, (tab, a, b))
 
+    def looks_like_new(self, game: se.Session, why: object) -> None:
+        """Closes the window, opens a new one and compares every widget on the screen."""
+        window = game.package.window
+        window._said = ""
+        window._refresh()
+
+        def look() -> list[tuple]:
+            window._light(None, game._now)
+            return sorted((i.cls, i.z, round(i.x, 2), round(i.y, 2), i.w, i.h, i.text, i.font if i.text else 0,
+                           tuple(round(v, 4) for v in vars(i.tint).values()) if i.tint is not None else ()) for i in se.drawn(game)
+                          if i.z != 6)                    # the marker follows the sun
+
+        stayed = look()
+        window.close()
+        window.open(game.pc, game._now)
+        window._draw(game.pc)
+        self.assertEqual(stayed, look(), why)
+
+    def test_a_window_that_stayed_looks_like_a_new_one(self) -> None:
+        """The widgets are used again and again and only told what changed: after any number of clicks nothing old may be left over."""
+        for seed in range(8):
+            with self.subTest(seed=seed):
+                rng = random.Random(seed)
+                game = self.open(guests=1, time=0.4)
+                window = game.package.window
+                game.click("FREEZE")
+                for _ in range(25):
+                    button = rng.choice([b for b in window.buttons if b.action is not None and b.label not in ("CLOSE", "SCHLIESSEN")])
+                    window._do(game.pc, button.action, game._now)
+                    if not window.is_open:        # REMOVE THE MOD, twice
+                        break
+                if window.is_open:
+                    game.run(3)
+                    self.looks_like_new(game, seed)
+
+    def test_buttons_that_go_and_come_back(self) -> None:
+        """Without tickets there is nothing to take away: 58 buttons go, and come back with the defaults."""
+        game = self.open(time=0.4)
+        window = game.package.window
+        game.click("LOTTERY")
+        before = len(window.buttons)
+        game.click("All to 0")
+        self.assertLess(len(window.buttons), before)
+        self.looks_like_new(game, "gone")
+        for label in ("Reset", "All to 0", "Reset"):                # there, gone and there again in one and the same window
+            game.click(label)
+        self.assertEqual(len(window.buttons), before)
+        self.looks_like_new(game, "back again")
+
+    def test_tiles_follow_what_happens_without_a_click(self) -> None:
+        game = self.open()
+        window = game.package.window
+
+        def lit() -> set[str]:
+            return {b.label for b in window.buttons if b.fill == game.part("window").AMBER}
+
+        self.assertNotIn("Aurora", lit())
+        game.director.choose("aurora")            # as a story or a key would do it
+        game.run(0.5)
+        self.assertIn(game.director.name("aurora"), lit())
+
     def test_weather_by_click(self) -> None:
         game = self.open(guests=1)
         game.click("Heavy rain")
@@ -108,7 +170,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(game.settings.ticket_counts(), {})
         plus = [b for b in game.package.window.buttons if b.label == "+"][2]
         plus.widget().checked = True
-        game.run(0.1)
+        game.run(0.25)
         self.assertEqual(game.settings.ticket_counts(), {"clear": 1})
         game.click("SETTINGS")
         game.click("Deutsch")
@@ -257,7 +319,7 @@ class WindowTest(unittest.TestCase):
         game.pc.bShowMouseCursor = False
         game.run(0.5)
         moves("after another program")
-        for widget in (w for shown in game.widgets if shown.in_view for w in (shown, *shown.WidgetTree.RootWidget.children)):
+        for widget in (w for shown in game.widgets if shown.in_view for w in (shown, *shown.all_children())):
             self.assertFalse(getattr(widget, "bIsFocusable", False))
             if str(widget.Class.Name) in ("Button", "CheckBox", "Slider"):
                 self.assertIs(widget.IsFocusable, False, widget.Class.Name)

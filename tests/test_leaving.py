@@ -134,6 +134,14 @@ class LeavingTest(unittest.TestCase):
             self.assertFalse(game.listed)
             self.assertFalse(game.sky.bTimeOfDayPaused)
 
+    def test_a_half_written_file_goes_too(self) -> None:
+        """Left over when the computer went off while the settings were being saved."""
+        game = self.play()
+        game.settings_path.with_suffix(".new").write_text("{", encoding="utf-8")
+        with mock.patch.object(game.mod, "save_settings", lambda: None):
+            self.ask_twice(game)
+        self.assertEqual(self.tree(), self.before)
+
     def test_only_its_own_names_are_ever_deleted(self) -> None:
         game = self.play()
         leaving = game.part("leaving")

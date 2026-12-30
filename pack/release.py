@@ -32,6 +32,8 @@ NOTES = """{status}
 - **With the new weathers:** unpack `{both}` into the folder `Borderlands 4`. It holds the same mod and the weather file.
 - Friends who want to see the new weathers only need `{pak}` in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
 
+**The real one?** `python -I pack/verify.py {sdkmod}` compares it with the source; checksums in `SHA256SUMS.txt`. [What the mod can do]({repo}/blob/main/SECURITY.md)
+
 **Updating?** Close the game and replace the files. **Removing?** In the window: SETTINGS, REMOVE THE MOD. Nothing of it stays.
 
 Start the game and press **F2** in the world. Nothing happens? Type `wtu` into the SDK console and add its answer to a [report]({repo}/issues).
@@ -70,6 +72,7 @@ def build(toolkit: Path) -> list[Path]:
     print(*(part.result().splitlines()[-1] for part in done[:2]), sep="\n")
     done[2].result()
     run(*python, "tools/bl4.py", "sdk", "pack", MOD, "--pak", PAK, "-o", OUT, cwd=toolkit)
+    print(run(*python, "pack/verify.py", OUT / SDKMOD).splitlines()[-1])
     game = OUT / "weather_time_ultra_release"                       # laid out like the game folder
     with zipfile.ZipFile(OUT / BOTH, "w", zipfile.ZIP_DEFLATED) as both:
         for file in (game / "sdk_mods" / SDKMOD, game / "OakGame" / "Content" / "Paks" / PAK.name):

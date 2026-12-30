@@ -34,12 +34,25 @@ class Thing:
         return self._number
 
 
+class Freed:
+    """What is left of an object that the game has thrown away. Touching it ends the real game."""
+
+    def __getattribute__(self, name: str) -> Any:
+        raise MemoryError(f"the game had already freed this object ({name})")
+
+    __setattr__ = __getattribute__
+
+
+def free(thing: Any) -> None:
+    thing.__class__ = Freed
+
+
 class WeakPointer:
     def __init__(self, obj: Any = None) -> None:
         self._obj = obj
 
     def __call__(self) -> Any:
-        return self._obj
+        return None if type(self._obj) is Freed else self._obj
 
     def replace(self, obj: Any) -> None:
         self._obj = obj

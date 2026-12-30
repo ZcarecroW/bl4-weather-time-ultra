@@ -1,19 +1,25 @@
 """Drawing with the engine's own widgets (UMG): a canvas in 1920x1080 units and the short notice on the screen. No files needed.
-Game thread only. Keeps nothing but WeakPointers: the viewport holds the widgets, and a new map takes them away."""
+Game thread only. Keeps nothing but WeakPointers: the viewport holds the widgets, and a new map takes them away.
+
+``Overlay`` is drawn once (the notice), ``Stage`` stays and is only told what changes (the window)."""
 from __future__ import annotations
 
 import time
+from collections import deque
+from dataclasses import dataclass, field
 from typing import Any
 
 import unrealsdk
 from unrealsdk.unreal import WeakPointer
 
-COLLAPSED, HIT_TEST_INVISIBLE = 1, 3                     # ESlateVisibility
+VISIBLE, COLLAPSED, HIT_TEST_INVISIBLE, ONLY_CHILDREN = 0, 1, 3, 4      # ESlateVisibility
 DESIGN_W, DESIGN_H = 1920.0, 1080.0
+_classes: dict[str, Any] = {}                            # classes of the engine itself: they stay as long as the game runs
 
 
 def new(path: str, outer: Any, name: str | None = None) -> Any:
-    cls = unrealsdk.find_object("Class", path)
+    if (cls := _classes.get(path)) is None:
+        cls = _classes[path] = unrealsdk.find_object("Class", path)
     return unrealsdk.construct_object(cls, outer, name) if name else unrealsdk.construct_object(cls, outer)
 
 
@@ -49,8 +55,9 @@ class Overlay:
         self.scale = min(width / DESIGN_W, height / DESIGN_H)
         self.left, self.top = (width - DESIGN_W * self.scale) / 2, (height - DESIGN_H * self.scale) / 2
         self.width, self.height = width, height
-        # a fresh name each time: a removed, uncollected widget of the same name would be recycled in place
-        root = new("/Script/UMG.UserWidget", pc, f"{__package__}_{time.monotonic_ns() % 10**12}")
+        # A fresh name each time: a removed, uncollected widget of the same name would be recycled in place. As long as the number
+        # fits into 32 bits the game keeps it apart from the name; else every new name would stay in its table for good.
+        root = new("/Script/UMG.UserWidget", pc, f"{__package__}_{1 + time.monotonic_ns() // 1000 % 2_000_000_000}")
         root.WidgetTree = new("/Script/UMG.WidgetTree", root)
         root.WidgetTree.RootWidget = new("/Script/UMG.CanvasPanel", root.WidgetTree)
         self._root = WeakPointer(root)
@@ -77,21 +84,6 @@ class Overlay:
         widget.Slot.SetZOrder(z)
         return widget
 
-    def anchored(self, widget: Any, ax: float, ay: float, dx: float = 0, dy: float = 0, w: float | None = None, h: float | None = None) -> Any:
-        """Holds the widget at a point of the screen (0..1), any aspect ratio. The same point of the widget lies there, so 0 and 1 stay inside."""
-        self.root.WidgetTree.RootWidget.AddChild(widget)
-        slot, point = widget.Slot, vec(ax, ay)
-        slot.SetAnchors(unrealsdk.make_struct("Anchors", Minimum=point, Maximum=point))
-        slot.SetAlignment(point)
-        slot.SetPosition(vec(dx, dy))
-        if w is None or h is None: slot.SetAutoSize(True)
-        else: slot.SetSize(vec(w, h))
-        return widget
-
-    def show(self, on: bool) -> None:
-        """For overlays without input (readout, crosshair): cheaper than building them again."""
-        if (root := self.root) is not None: root.SetVisibility(HIT_TEST_INVISIBLE if on else COLLAPSED)
-
     def box(self, x: float, y: float, w: float, h: float, fill: Any, z: int = 0) -> Any:
         border = new("/Script/UMG.Border", self.root.WidgetTree)
         border.SetBrushColor(fill)
@@ -111,6 +103,187 @@ class Overlay:
     def remove(self) -> None:
         if (root := self.root) is not None: root.RemoveFromParent()
         self._root = WeakPointer()
+
+
+# ---- a window that stays
+CONTROLS = ("CheckBox", "Button", "Slider")              # invisible, they only take the mouse
+Rgb = tuple[float, ...]
+
+
+class _Seat:
+    """One widget of the window, and what the game was told about it last."""
+
+    def __init__(self) -> None:
+        self.widget, self.slot = WeakPointer(), WeakPointer()
+        self.place: tuple[float, ...] = ()               # empty: not built yet
+        self.tint: Rgb = ()
+        self.text: str | None = None
+        self.size, self.shown = 0, True
+
+
+@dataclass(eq=False)
+class Part:
+    """What one widget shall look like. Called, it gives the widget that shows it: None before it is built and after a new map."""
+    kind: str                                            # Border, TextBlock or one of CONTROLS
+    layer: int                                           # what lies above what
+    x: float
+    y: float
+    w: float
+    h: float
+    tint: Rgb = ()
+    text: str = ""
+    size: int = 0                                        # of the letters; of a slider: its end
+    seat: _Seat = field(default_factory=_Seat)
+
+    def __call__(self) -> Any | None: return self.seat.widget()
+
+    @property
+    def place(self) -> tuple[float, ...]: return self.x, self.y, self.w, self.h
+
+    @property
+    def stands(self) -> bool:
+        """Whether the widget looks like this already."""
+        seat = self.seat
+        return seat.shown and seat.place == self.place and seat.tint == self.tint and (
+            self.kind != "TextBlock" or (seat.text == self.text and seat.size == self.size))
+
+
+class Sheet:
+    """A canvas whose content is described anew after every change, while its widgets stay. A new widget costs the game about a tenth
+    of a millisecond, and as much again when it is thrown away; telling an old one what changed costs a hundredth. So the first part
+    of a kind and layer gets the first widget of that kind and layer again, and only differences are told."""
+
+    def __init__(self, stage: Stage, z: int) -> None:
+        self.stage = stage
+        canvas = new("/Script/UMG.CanvasPanel", stage.root.WidgetTree)
+        canvas.SetVisibility(COLLAPSED)
+        self.canvas, self.shown = WeakPointer(stage.fill(canvas, z)), False
+        self._seats: dict[tuple[str, int], list[_Seat]] = {}
+        self._to_do: deque[tuple[_Seat, Part | None]] = deque()
+
+    def describe(self, parts: list[Part]) -> None:
+        self._to_do.clear()
+        used: dict[tuple[str, int], int] = {}
+        for part in parts:
+            key = part.kind, part.layer
+            seats, place = self._seats.setdefault(key, []), used.get(key, 0)
+            used[key] = place + 1
+            if place == len(seats):
+                seats.append(_Seat())
+            part.seat = seats[place]
+            if not part.stands:
+                self._to_do.append((part.seat, part))
+        for key, seats in self._seats.items():
+            self._to_do.extend((seat, None) for seat in seats[used.get(key, 0):] if seat.shown and seat.place)
+
+    def work(self, until: float) -> bool:
+        """Goes on until the time is used up, at least one step. True when everything is done."""
+        while self._to_do:
+            seat, part = self._to_do.popleft()
+            if part is None:
+                seat.shown = False
+                if (widget := seat.widget()) is not None:
+                    widget.SetVisibility(COLLAPSED)
+            else:
+                self._carry_out(seat, part)
+            if time.perf_counter() >= until:
+                break
+        return not self._to_do
+
+    def _carry_out(self, seat: _Seat, part: Part) -> None:
+        if (widget := seat.widget()) is None:
+            self._build(seat, part)
+        elif not seat.shown:
+            widget.SetVisibility(VISIBLE if part.kind in CONTROLS else HIT_TEST_INVISIBLE)
+        seat.shown = True
+        if seat.place != part.place:
+            slot, scale = seat.slot(), self.stage.scale
+            slot.SetPosition(self.stage.point(part.x, part.y))
+            if seat.place[2:] != part.place[2:]:
+                slot.SetSize(vec(part.w * scale, part.h * scale))
+            seat.place = part.place
+        self.stage.dress(part, part.tint, part.text)
+
+    def _build(self, seat: _Seat, part: Part) -> None:
+        tree = self.stage.root.WidgetTree
+        if part.kind in CONTROLS:
+            widget = control(part.kind, tree)
+            if part.kind == "CheckBox":
+                widget.WidgetStyle.CheckBoxType = 1      # drawn as a button: the whole area takes the click
+            elif part.kind == "Slider":
+                widget.SetMaxValue(float(part.size))
+                widget.SetStepSize(0.0)
+                widget.SetIndentHandle(False)
+        else:
+            widget = new(f"/Script/UMG.{part.kind}", tree)
+            widget.SetVisibility(HIT_TEST_INVISIBLE)
+        self.canvas().AddChild(widget)
+        slot = widget.Slot
+        slot.SetZOrder(part.layer)
+        seat.widget, seat.slot, seat.place = WeakPointer(widget), WeakPointer(slot), ()
+
+    def turn(self, on: bool) -> None:
+        if on != self.shown and (canvas := self.canvas()) is not None:
+            canvas.SetVisibility(ONLY_CHILDREN if on else COLLAPSED)
+            self.shown = on
+
+
+class Stage(Overlay):
+    """A window with tabs: one sheet for its frame, one for each tab. Building is spread over several frames; a tab is shown when it is
+    complete, and kept for the next visit."""
+    PER_FRAME = 0.004                                    # seconds of one frame that building may take
+    FRAME = "frame"
+
+    def __init__(self, pc: Any, z: int) -> None:
+        super().__init__(pc, z)
+        self.fill(control("Button", self.root.WidgetTree))      # takes the clicks beside the window
+        self.sheets: dict[str, Sheet] = {}
+        self._waiting: list[str] = []
+
+    def present(self, frame: list[Part], tab: str, parts: list[Part]) -> None:
+        for name, content in ((self.FRAME, frame), (tab, parts)):
+            if name not in self.sheets:
+                self.sheets[name] = Sheet(self, len(self.sheets) + 1)
+            self.sheets[name].describe(content)
+        self._waiting = [self.FRAME, tab]
+        self.work()
+
+    @property
+    def busy(self) -> bool: return bool(self._waiting)
+
+    def work(self) -> None:
+        until = time.perf_counter() + self.PER_FRAME
+        while self._waiting and self.sheets[self._waiting[0]].work(until):
+            if (name := self._waiting.pop(0)) != self.FRAME:
+                for other, sheet in self.sheets.items():
+                    sheet.turn(other in (self.FRAME, name))
+
+    def dress(self, part: Part, tint: Rgb = (), text: str | None = None) -> None:
+        """Colour and words of one part, at once. The game hears nothing when nothing changes."""
+        seat, widget = part.seat, part()
+        if widget is None:
+            return
+        if part.kind == "TextBlock" and seat.size != part.size:
+            font = widget.Font
+            font.Size = max(6.0, part.size * 0.75 * self.scale)      # in points, see Overlay.text
+            widget.SetFont(font)
+            seat.size = part.size
+        if part.kind == "TextBlock" and text is not None and seat.text != text:
+            widget.SetText(text)
+            seat.text = text
+        if tint and seat.tint != tint:
+            if part.kind == "TextBlock":
+                widget.SetColorAndOpacity(unrealsdk.make_struct("SlateColor", SpecifiedColor=colour(*tint)))
+            else:
+                widget.SetBrushColor(colour(*tint))
+            seat.tint = tint
+
+    def move(self, part: Part, x: float) -> None:
+        """One part sideways, at once."""
+        seat = part.seat
+        if seat.place and abs(seat.place[0] - x) > 0.05 and (slot := seat.slot()) is not None:
+            slot.SetPosition(self.point(x, part.y))
+            seat.place = (x, *seat.place[1:])
 
 
 # ---- notice: never takes input

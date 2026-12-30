@@ -28,4 +28,8 @@ What only the running game can show, most important first. Solo first, then with
 | 19 | Note the clock, quit, start again | the clock goes on within two minutes of where it stood | `wtu`, note the time shown |
 | 20 | LOTTERY, "As a playlist", three weathers with one ticket each, 1 minute | they come one after another | |
 | 21 | Crystal air at noon, Bright night at midnight | far view without grey; night in which you can see | too bright or too dark |
+| 23 | Open the window, change through all tabs, click quickly on ten weathers | no stutter; the first visit to a tab takes a blink, the second nothing; no old tile is left over | note the tab, `wtu` |
+| 24 | Window open, start a story in the STORIES tab, go to WEATHER | the lit tile follows the story without a click | |
+| 25 | Play for ten minutes, then `wtu` | "cost": about 1 ms of each second, longest frame about 5 ms | send the line |
+| 26 | Frozen clock, watch a long shadow while a weather changes | the shadow stands, the light changes | with friends: the same on their side |
 | 22 | **Last of all:** SETTINGS, REMOVE THE MOD, twice | message; the sky goes back; `sdk_mods` holds neither `weather_time_ultra.sdkmod` nor `settings/weather_time_ultra.json`; after closing the game the `.pak` can be deleted | note which file is still there |

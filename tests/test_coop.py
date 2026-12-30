@@ -520,6 +520,28 @@ class Coop(unittest.TestCase):
                 game.run(600, frame=0.1)
                 self.assertLess(apart(game.sky.now, stood), 0.5, "standing means standing")
 
+    def test_a_frozen_sun_really_stands(self) -> None:
+        """The sky of a standing clock is drawn again and again, but the sun does not turn: Unreal ignores less than 0.0001 degrees, and
+        the shadows in memory stay good. Alone, not even the number changes."""
+        for guests in (0, 1):
+            with self.subTest(guests=guests):
+                game = self.game(guests=guests, time=0.4)
+                game.do(game.director.toggle_freeze, 5)
+                seen: set[float] = set()
+                drawn = []
+                draw = game.sky.draw
+                game.sky.draw = lambda draw=draw, sky=game.sky: (drawn.append(sky.now), draw())[1]
+                for _ in range(200):
+                    game.run(0.05)
+                    seen.add(game.sky.TimeOfDay)
+                self.assertGreater(len(drawn), 40, "five times a second")
+                self.assertLess((max(seen) - min(seen)) * 360, 0.0001)
+                self.assertEqual(len(seen), 2 if guests else 1)
+                game.do(lambda: game.director.choose("heavy_rain"), 30)
+                for sky in (game.sky, *game.guests):
+                    self.assertEqual(sky.picture[se.GRASS], "G_Rain_Heavy")
+                    self.assertLess(sky.longest_gap, 0.35, "the fade is drawn in small steps")
+
 
 if __name__ == "__main__":
     unittest.main()

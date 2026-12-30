@@ -2,7 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import math
+import os
+from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from mods_base import BoolOption, DropdownOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
@@ -71,6 +75,33 @@ def groups(buttons: dict[str, Any]) -> list[Any]:
                      "back, the settings and the mod itself are deleted. There is nothing of it in your save."),
         *HIDDEN,
     ]
+
+
+def readable(file: Path) -> bool:
+    """Whether the SDK can take the settings from this file. If not, it goes on with the defaults and without a word, and the mod stays off."""
+    try:
+        return isinstance(json.loads(file.read_text(encoding="utf-8")), dict)
+    except (OSError, ValueError):
+        return False
+
+
+def save_in_one_piece(mod: Any, plain: Callable[[], None]) -> None:
+    """The SDK empties the settings file and then fills it again (``plain``): a game that dies in this moment takes all settings along.
+    So it gets a new file to write to, and the finished one takes the place of the old one in a single step."""
+    file = mod.settings_file
+    if file is None:
+        return
+    fresh = file.with_suffix(".new")
+    mod.settings_file = fresh
+    try:
+        plain()
+        os.replace(fresh, file)
+    except OSError:                               # for example a virus scanner that holds the file: then the SDK's own way
+        mod.settings_file = file
+        plain()
+    finally:
+        mod.settings_file = file
+        fresh.unlink(missing_ok=True)
 
 
 def number(option: Any) -> float:

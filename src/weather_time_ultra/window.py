@@ -2,7 +2,11 @@
 
 Drawn with UMG widgets, no pak needed. Over each drawn box lies an invisible check box: a click stays ticked until the next look, so
 none is lost while the game stutters. (Buttons only know "pressed now", and IsHovered is not reliable in this game: it only colours.)
-After each click the window is drawn anew from the settings, so it can never show something else than what is set.
+After each click the window is described anew from the settings, so it can never show something else than what is set; the widgets stay,
+and the game is only told what changed (canvas.Stage).
+
+Asking a widget costs about a hundredth of a millisecond, and there are up to 90 buttons. So each frame asks only its share of them,
+all of them once in LOOK_OVER seconds, and the one below the mouse at once.
 
 Works with the mouse, the arrow keys and a controller. The game goes on meanwhile; its keys are blocked as long as the window is open.
 It closes one look after its key was let go, or the game would still see that key and open the pause menu.
@@ -19,7 +23,7 @@ import unrealsdk
 from unrealsdk.unreal import BoundFunction, WeakPointer
 
 from . import settings as s
-from .canvas import Overlay, clear_notice, colour, control, library, release_input
+from .canvas import Part, Stage, clear_notice, library, release_input
 from .catalog import GROUPS, LOOKS, OPEN_CLIMATES, SKIES, WORLD, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, is_night
 from .director import HOLD, Director
@@ -45,6 +49,8 @@ TAB_KEYS = {"Gamepad_LeftShoulder": -1, "Gamepad_RightShoulder": 1}
 CLOSE_KEYS = ("Escape", "Gamepad_FaceButton_Right")
 BAR_X, BAR_W = X + 190, 760.0                     # the time bar
 LET_GO = 0.3                                      # seconds without a move of the slider: the sun was let go
+LOOK_OVER = 0.12                                  # seconds until every button has been asked once
+KEYS_EVERY = 0.03                                 # seconds between two looks at the keys
 Rgb = tuple[float, float, float]
 PANEL, FIELD, FIELD_HOT = (0.035, 0.05, 0.075), (0.10, 0.14, 0.19), (0.19, 0.26, 0.34)
 AMBER, AMBER_HOT, INK = (0.95, 0.66, 0.16), (1.0, 0.78, 0.34), (0.05, 0.04, 0.02)
@@ -57,8 +63,8 @@ SPEEDS = (0, 0.1, 0.25, 0.5, 1, 2, 4, 8, 15, 30, 60)
 
 @dataclass
 class _Button:
-    widget: WeakPointer
-    box: WeakPointer
+    widget: Part                                  # called, it gives the widget; None while it is still being built
+    box: Part
     fill: Rgb
     hot: Rgb
     action: Callable[[], None] | None = None
@@ -91,7 +97,7 @@ class Window:
         self._sure = False                        # the button for it was pressed once
         self.tab = "weather"
         self.region = ""                          # climate the weather tiles apply to, empty = everywhere
-        self.overlay: Overlay | None = None
+        self.overlay: Stage | None = None
         self.buttons: list[_Button] = []
         self.pc = WeakPointer()
         self.had_cursor = False
@@ -103,7 +109,10 @@ class Window:
         self._shown_hour = 0.0
         self._dragged_at: float | None = None
         self._used_at = self._drawn_at = 0.0
-        self._live: dict[str, WeakPointer] = {}
+        self._live: dict[str, Part] = {}
+        self._drawn_state: tuple[Any, ...] = ()
+        self._parts: list[Part] = []              # the sheet that is being described
+        self._asked_up_to, self._last, self._keys_at = 0, 0.0, 0.0
         self._keys = WeakPointer()
         self._number = 0
         self._said, self._said_until = "", 0.0
@@ -199,17 +208,27 @@ class Window:
             self._keys = WeakPointer()
             release_input(pc, bool(pc.bShowMouseCursor))
             return
-        if any([let_go(held(key)) for key, let_go in self._closers.items()]) or now - self._used_at > IDLE_SECONDS:
-            self.close()
+        passed, self._last = min(max(now - self._last, 0.0), LOOK_OVER), now
+        if look := now >= self._keys_at:
+            self._keys_at = now + KEYS_EVERY
+            if any([let_go(held(key)) for key, let_go in self._closers.items()]) or now - self._used_at > IDLE_SECONDS:
+                self.close()
+                return
+        if self.overlay.busy:                     # clicks wait: a ticked box stays ticked
+            try:
+                self.overlay.work()
+            except Exception:
+                self.close()
+                raise
             return
-        if self._listen(pc, now, held) or self._mouse(pc, now):
+        if look and self._listen(pc, now, held) or self._mouse(pc, now, passed):
             return
         self._sun(now)
         if now - self._drawn_at > 0.2:
             self._drawn_at = now
             if not pc.bShowMouseCursor:           # lost, for example by switching to another program
                 self._take_mouse(pc)
-            self._refresh()
+            self._draw(pc) if self._state() != self._drawn_state else self._refresh()
 
     def _do(self, pc: Any, action: Callable[[], None], now: float) -> None:
         self._used_at = now
@@ -219,29 +238,41 @@ class Window:
         if self.is_open:
             self._draw(pc)
 
-    def _mouse(self, pc: Any, now: float) -> bool:
+    def _share(self, passed: float) -> list[_Button]:
+        """The buttons whose turn it is, and the one that is lit."""
+        count = min(len(self.buttons), math.ceil(len(self.buttons) * passed / LOOK_OVER))
+        first, self._asked_up_to = self._asked_up_to, (self._asked_up_to + count) % max(len(self.buttons), 1)
+        share = [self.buttons[(first + i) % len(self.buttons)] for i in range(count)]
+        return share if self._hot is None or self._hot in share else [self._hot, *share]
+
+    def _mouse(self, pc: Any, now: float, passed: float) -> bool:
         """True after a click: the buttons are new then."""
-        for button in self.buttons:
-            if (widget := button.widget()) is not None and not button.hold and widget.IsChecked():
+        below = None
+        for button in self._share(passed):
+            if (widget := button.widget()) is None:
+                continue
+            if not button.hold and widget.IsChecked():
                 widget.SetIsChecked(False)
                 self._chosen = None
                 if button.action is not None:
                     self._do(pc, button.action, now)
                     return True
+            if below is None and self._chosen is None and widget.IsHovered():
+                below = button
         pressed = next((b for b in self.buttons if b.hold and (w := b.widget()) is not None and w.IsPressed()), None)
         if pressed is not self._pressed:
             self._pressed, self._used_at = pressed, now
             self.d.clock.scrub = pressed.hold if pressed is not None else 0
-        if self._chosen is None:
-            self._light(next((b for b in self.buttons if (w := b.widget()) is not None and w.IsHovered()), None), now)
+        if self._chosen is None:                  # a button that lost the mouse goes dark; the next one is lit when its turn comes
+            self._light(below, now)
         return False
 
     def _light(self, hot: _Button | None, now: float) -> None:
-        if hot is self._hot:
+        if hot is self._hot or self.overlay is None:
             return
         for button in (self._hot, hot):
-            if button is not None and (box := button.box()) is not None:
-                box.SetBrushColor(colour(*(button.hot if button is hot else button.fill)))
+            if button is not None:
+                self.overlay.dress(button.box, button.hot if button is hot else button.fill)
         self._hot, self._used_at = hot, now
 
     # --- arrow keys and controller ----------------------------------------------------------------------------------------------------
@@ -304,13 +335,13 @@ class Window:
 
     def _refresh(self) -> None:
         """What changes by itself: clock, marker, status line."""
+        assert self.overlay is not None
         fraction = self.d.world.time if self.d.ready else None
-        for name, value in (("clock", clock_text(fraction) if fraction is not None else "--:--"), ("status", self._said if self._drawn_at < self._said_until else self.d.status())):
-            if (text := self._live[name]()) is not None:
-                text.SetText(value)
-        if fraction is not None and (marker := self._live["marker"]()) is not None and self.overlay is not None:
+        for name, value in (("clock", clock_text(fraction) if fraction is not None else "--:--"), ("status", self._status())):
+            self.overlay.dress(self._live[name], text=value)
+        if fraction is not None:
             hour = hour_of(fraction)
-            marker.Slot.SetPosition(self.overlay.point(BAR_X + hour / 24.0 * BAR_W - 3, Y + 18))
+            self.overlay.move(self._live["marker"], BAR_X + hour / 24.0 * BAR_W - 3)
             if self._dragged_at is None and (slider := self._live["slider"]()) is not None:
                 slider.SetValue(hour)
                 self._shown_hour = float(slider.GetValue())
@@ -318,27 +349,30 @@ class Window:
     # --- building blocks --------------------------------------------------------------------------------------------------------------
     def _button(self, x: float, y: float, w: float, h: float, label: str, action: Callable[[], None] | None, *, on: bool = False,
                 size: int = 17, stripe: Rgb | None = None, faint: bool = False, hold: int = 0, fill: Rgb | None = None) -> None:
-        o = self.overlay
-        assert o is not None
         fill = AMBER if on else fill or FIELD
-        box = o.box(x, y, w, h, colour(*fill), 2)
+        box = self._box(x, y, w, h, fill)
         if stripe is not None:
-            o.box(x, y, 5, h, colour(*stripe), 3)
+            self._box(x, y, 5, h, stripe, 3)
         if label:
             left = 14 if stripe is not None else 10
-            o.text(x + left, y + (h - size * 1.45) / 2, w - left - 4, size * 1.5, label, size, colour(*(INK if on else DIM if faint else WHITE)), 4)
+            self._text(x + left, y + (h - size * 1.45) / 2, w - left - 4, size * 1.5, label, size, INK if on else DIM if faint else WHITE)
         if action is None and not hold:
             return
-        button = control("Button" if hold else "CheckBox", o.root.WidgetTree)
-        if not hold:
-            button.WidgetStyle.CheckBoxType = 1   # drawn as a button: the whole area takes the click
-        o.place(button, x, y, w, h, 5)
-        self.buttons.append(_Button(WeakPointer(button), WeakPointer(box), fill, AMBER_HOT if on else FIELD_HOT, action, hold, label,
-                                    (x + w / 2, y + h / 2)))
+        control = self._add(Part("Button" if hold else "CheckBox", 5, x, y, w, h))
+        self.buttons.append(_Button(control, box, fill, AMBER_HOT if on else FIELD_HOT, action, hold, label, (x + w / 2, y + h / 2)))
 
-    def _label(self, x: float, y: float, w: float, value: str, size: int = 16, tint: Rgb = GREY) -> Any:
-        assert self.overlay is not None
-        return self.overlay.text(x, y, w, size * 1.5, value, size, colour(*tint), 4)
+    def _add(self, part: Part) -> Part:
+        self._parts.append(part)
+        return part
+
+    def _box(self, x: float, y: float, w: float, h: float, tint: tuple[float, ...], layer: int = 2) -> Part:
+        return self._add(Part("Border", layer, x, y, w, h, tint))
+
+    def _text(self, x: float, y: float, w: float, h: float, value: str, size: int, tint: Rgb) -> Part:
+        return self._add(Part("TextBlock", 4, x, y, w, h, tint, value, size))
+
+    def _label(self, x: float, y: float, w: float, value: str, size: int = 16, tint: Rgb = GREY) -> Part:
+        return self._text(x, y, w, size * 1.5, value, size, tint)
 
     def _set(self, option: Any, value: Any) -> Callable[[], None]:
         def run() -> None:
@@ -360,44 +394,46 @@ class Window:
 
     # --- the window -------------------------------------------------------------------------------------------------------------------
     def _draw(self, pc: Any) -> None:
-        if self.overlay is not None:
-            self.overlay.remove()
-        self.overlay = o = Overlay(pc, 1000)
-        self.buttons, self._pressed, self._hot = [], None, None
-        o.fill(control("Button", o.root.WidgetTree))                # takes the clicks beside the window
-        o.box(X, Y, WIDTH, HEIGHT, colour(*PANEL, 0.95), 1)
-        self._time_bar()
+        if self.overlay is None:
+            self.overlay, self._shown_hour = Stage(pc, 1000), 0.0            # a new slider stands at 0
+        lit, self._drawn_state = self._hot.centre if self._hot is not None else None, self._state()
+        self.buttons, self._pressed, self._hot, self._asked_up_to = [], None, None, 0
         t = self.d.t
+        self._parts = frame = []
+        self._box(X, Y, WIDTH, HEIGHT, (*PANEL, 0.95), 1)
+        self._time_bar()
         for i, tab in enumerate(TABS):
             self._button(X + PAD + i * 230, Y + 110, 222, 42, t("tab_" + tab), lambda tab=tab: setattr(self, "tab", tab), on=tab == self.tab, size=18)
         self._button(X + WIDTH - PAD - 180, Y + 110, 180, 42, t("close"), self.close, size=18)
+        self._live["status"] = self._label(X + PAD, Y + HEIGHT - 38, WIDTH - 2 * PAD, self._status(), 18, AMBER)
+        self._parts = content = []
         getattr(self, "_tab_" + self.tab)(X + PAD, Y + 168)
-        status = self._label(X + PAD, Y + HEIGHT - 38, WIDTH - 2 * PAD, "", 18, AMBER)
-        self._live["status"] = WeakPointer(status)
+        self.overlay.present(frame, self.tab, content)
         self._refresh()
-        if (chosen := self._at_choice()) is not None:
-            self._light(chosen, self._used_at)
+        chosen = self._at_choice() or next((b for b in self.buttons if b.centre == lit), None)
+        self._light(chosen, self._used_at)
+
+    def _state(self) -> tuple[Any, ...]:
+        """What the tiles show and what changes without a click: a story begins, the lottery draws, the host walks into another region."""
+        d = self.d
+        return d.ready, d.mode, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, s.freeze.value, s.lottery_on.value
+
+    def _status(self) -> str:
+        return self._said if self._drawn_at < self._said_until else self.d.status()
 
     def _time_bar(self) -> None:
-        o, t = self.overlay, self.d.t
-        assert o is not None
-        self._live["clock"] = WeakPointer(o.text(X + PAD, Y + 14, 150, 56, "", 38, colour(*AMBER), 4))
+        t = self.d.t
+        now = self.d.world.time if self.d.ready else None
+        self._live["clock"] = self._text(X + PAD, Y + 14, 150, 56, clock_text(now) if now is not None else "--:--", 38, AMBER)
         for half in range(48):
             night = is_night(fraction_of(half / 2 + 0.25))
             light = 0.0 if night else math.sin(math.pi * (half / 2 + 0.25 - 5.4) / 14.9)
             tint = (0.07, 0.09, 0.20) if night else (0.28 + 0.42 * light, 0.26 + 0.42 * light, 0.34 + 0.38 * light)
-            o.box(BAR_X + half * BAR_W / 48, Y + 24, BAR_W / 48 - 1, 34, colour(*tint), 2)
+            self._box(BAR_X + half * BAR_W / 48, Y + 24, BAR_W / 48 - 1, 34, tint)
         for hour in range(0, 25, 6):
             self._label(BAR_X - 8 + hour / 24 * BAR_W, Y + 60, 40, f"{hour}", 13)
-        slider = control("Slider", o.root.WidgetTree)               # the marker below shows the time
-        slider.SetMinValue(0.0)
-        slider.SetMaxValue(24.0)
-        slider.SetStepSize(0.0)
-        slider.SetIndentHandle(False)
-        self._live["slider"] = WeakPointer(o.place(slider, BAR_X, Y + 18, BAR_W, 46, 7))
-        self._shown_hour = float(slider.GetValue())
-        marker = o.box(BAR_X, Y + 18, 6, 46, colour(*AMBER), 6)
-        self._live["marker"] = WeakPointer(marker)
+        self._live["slider"] = self._add(Part("Slider", 7, BAR_X, Y + 18, BAR_W, 46, size=24))        # the marker shows the time
+        self._live["marker"] = self._box(BAR_X + (hour_of(now) / 24.0 * BAR_W - 3 if now is not None else 0), Y + 18, 6, 46, AMBER, 6)
         frozen = bool(s.freeze.value)
         self._button(X + 968, Y + 20, 130, 42, t("frozen" if frozen else "freeze"), self.d.toggle_freeze, on=frozen)
         self._button(X + 1106, Y + 20, 132, 42, t("rewind"), None, hold=-1)
@@ -417,8 +453,7 @@ class Window:
         logic = bool(s.world_logic.value)
         self._button(x + 1180, y, 176, 36, f"{t('world_logic')}: {t('on' if logic else 'off')}", self._set(s.world_logic, not logic), on=logic, size=15)
         for i, (tint, key) in enumerate(((EVERYONE, "seen_all"), (FILE, "seen_file"), (DLC, "seen_dlc"))):
-            assert self.overlay is not None
-            self.overlay.box(x + 820 + i * 190, y + 49, 5, 16, colour(*tint), 3)
+            self._box(x + 820 + i * 190, y + 49, 5, 16, tint, 3)
             self._label(x + 832 + i * 190, y + 46, 170, t(key), 13)
         y += 46
         sky, climate = (WORLD, self.region) if self.region else (d.place[0], d.climate)

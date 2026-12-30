@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.12.0-alpha (2026-12-30)
+
+Performance and security. Counted and tested in the simulation, not yet in the running game.
+
+- **The window no longer stutters.** A click rebuilt the whole window, up to 719 parts in one frame; now the parts stay and only what changed is told to the game. A tab is built over several frames and kept for the next visit.
+- An open window asks the game three to five times less often per second, a closed one a third less.
+- The tiles follow by themselves when a story begins, the lottery draws or you walk into another region.
+- **A frozen sun really stands.** It used to be moved by a hair five times a second to keep the weather fading; now the sky is drawn without moving it. For guests the number changes by less than the game notices.
+- Fixed: a jump of the clock could touch a weather region that the game had unloaded a moment before while you were travelling. In the real game that can end in a crash.
+- Settings are saved in one piece: a crash while saving no longer loses them or leaves the mod switched off.
+- `SECURITY.md`: what the mod can do, checked by tests in every version; `pack/verify.py` compares a download with the source.
+- `wtu` shows the cost as milliseconds of each second and the longest frame.
+
 ## 0.11.0-alpha (2026-12-30)
 
 - **Leaves nothing behind.** SETTINGS, REMOVE THE MOD: sky, clock and input go back, the settings and the mod are deleted. The clock goes to where it would stand if the mod had never been there. Only the weather file has to be deleted by hand, because the game holds it open. There is nothing of the mod in a save; what exactly is written where stands in docs/how-it-works.md.

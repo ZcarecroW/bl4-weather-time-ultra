@@ -5,7 +5,7 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
   the host's actor sends something. ``TimeOfDay`` is compared and sent with every update of the actor; ``bTimeOfDayPaused`` and the
   weather lists are push-model properties: writing them from outside is never sent, only the game's own functions mark them as changed.
 - A change of weather fades by a timer, but the sky is only drawn anew when the clock moves or a new time arrives. A clock that stands
-  would show the new weather late or never, on every machine. So a standing clock is nudged by a blink, five times a second.
+  would show the new weather late or never, on every machine. So the sky of a standing clock is drawn anew five times a second.
 - The "cinematic" time of the same actor is not replicated at all and stops the host's clock without a word to the guests.
 """
 
@@ -25,7 +25,7 @@ from .keeper import Region
 
 HOLD_FOR = 1.0e6                                  # seconds: "until something else is asked"
 PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock into its property a frame later: send again
-NUDGE, NUDGE_EVERY = 1.0e-5, 2                    # 0.07 seconds of the game's day, at every second step of the clock
+HAIR, DRAW_EVERY = 1.2e-7, 2                      # see World._keep; at every second step of the clock
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 
 
@@ -72,7 +72,7 @@ class World:
         self.guests = 0
         self.sky = ""
         self.base = ""                            # base sky of a combination, empty = the game's own
-        self._zones: dict[tuple[str, str], Any] = {}
+        self._zones: dict[tuple[str, str], WeakPointer] = {}                 # the world drops zones while you travel
         self._based: set[int] | None = None       # zones that got their base sky from us; None: we never changed one on this map
         self._paused_by_us = False
         self.moved = False                        # whether the clock ever went another way than the game's own
@@ -152,6 +152,10 @@ class World:
             shown[str(entry.ForecastCurveId).casefold()] = _name(entry.CurrentWeather)
         return [Region(sky, base, shown.get(f"{sky}_{base}_forecast".casefold(), "")) for sky, base in self._zones if sky in catalog.SKIES]
 
+    def _zone(self, region: Region) -> Any | None:
+        pointer = self._zones.get(region.key)
+        return pointer() if pointer is not None else None
+
     @staticmethod
     def _forecast(layer: str, fade: float, limited: bool) -> Any:
         forecast = unrealsdk.make_struct("TimeOfDayWeatherForecast", layer=layer, Chance=1.0, MinimumDuration=0.0 if limited else HOLD_FOR,
@@ -160,7 +164,7 @@ class World:
         return forecast
 
     def request(self, region: Region, layer: str, fade: float) -> bool:
-        zone, actor = self._zones.get(region.key), self._actor()
+        zone, actor = self._zone(region), self._actor()
         if zone is None or actor is None:
             return False
         if not bool(actor.bEnableWeather):        # a map without weather: only then the list goes to the guests
@@ -171,7 +175,7 @@ class World:
 
     def give_back(self, region: Region, layer: str, fade: float) -> None:
         """Our weather ends in a second; then the game's own forecast takes over."""
-        zone = self._zones.get(region.key)
+        zone = self._zone(region)
         if zone is not None:
             zone.TransitionWeatherLayer(self._forecast(layer, fade, True))
             self.push()
@@ -199,7 +203,7 @@ class World:
                 self._based.add(address)
                 zone.TransitionBaseLayer(self.base or _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky], float(fade))
             if sky in catalog.SKIES or zone is actor:
-                self._zones.setdefault((sky, self._base_of(sky, zone)), zone)
+                self._zones.setdefault((sky, self._base_of(sky, zone)), WeakPointer(zone))
 
     # --- time ----------------------------------------------------------------------------------------------------------------------
     @property
@@ -252,12 +256,17 @@ class World:
         actor.ForceNetUpdate()
 
     def _keep(self, actor: Any, at: float) -> None:
-        """The clock stands, the sky lives: weather, fog and the way from one region to the next go on fading."""
+        """The clock stands, the sky lives: weather, fog and the way from one region to the next go on fading.
+
+        Here the same time is simply drawn again. A guest's game only draws when the number it gets has changed, so with guests it goes
+        a hair forth and back: two steps of a 32 bit number, 0.0008 seconds of the game's day. Unreal ignores a turn of the sun that
+        small, so its light and the shadows in memory stay as they are."""
         if self._stand is None or abs(distance(self._stand, at)) > SAME:
-            self._stand = at                      # never the nudged time itself, or the clock would creep
+            self._stand = at                      # never the moved time itself, or the clock would creep
         self._steps += 1
-        if self._steps % NUDGE_EVERY == 0:
-            self._draw_at(actor, (self._stand + (NUDGE if self._steps % (2 * NUDGE_EVERY) else 0.0)) % 1.0)
+        if self._steps % DRAW_EVERY == 0:
+            forth = self.guests and self._steps % (2 * DRAW_EVERY)
+            self._draw_at(actor, (self._stand + (HAIR if forth else 0.0)) % 1.0)
 
     def run_free(self) -> None:
         """The clock belongs to the game again."""

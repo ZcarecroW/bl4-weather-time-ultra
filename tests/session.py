@@ -12,6 +12,8 @@ The rules are those read in the game's code (docs/how-it-works.md):
 
 from __future__ import annotations
 
+import json
+import struct
 import sys
 import types
 from pathlib import Path
@@ -174,7 +176,10 @@ class Zone(standins.Thing):
         return getattr(self.sky, name)
 
     def __setattr__(self, name: str, value: Any) -> None:
-        if name in ("TimeOfDay", "bTimeOfDayPaused", "bEnableWeather"):
+        if name == "TimeOfDay":                   # a number of 32 bits in the game
+            assert 0.0 <= value <= 1.0, value
+            self.sky.TimeOfDay = struct.unpack("f", struct.pack("f", value))[0]
+        elif name in ("bTimeOfDayPaused", "bEnableWeather"):
             setattr(self.sky, name, value)
         else:
             super().__setattr__(name, value)
@@ -195,6 +200,8 @@ class Zone(standins.Thing):
         self.sky.draw()
 
     def TransitionWeatherLayer(self, forecast: Any) -> None:
+        for name in ("TransitionTime", "TransitionOutTime", "MinimumDuration", "MaxDuration"):
+            assert 0.0 <= getattr(forecast, name) <= 1.0e6, (name, getattr(forecast, name))
         self.sky.ask(self.base, forecast)
 
     def TransitionBaseLayer(self, base: str, _seconds: float) -> None:
@@ -216,6 +223,7 @@ class Library(standins.Library):
         return ..., [zone for zone in game.zones if zone.Class.Name == str(cls)]
 
     def SetTimeOfDay(self, _ctx: Any, time: float) -> None:
+        assert 0.0 <= time <= 1.0, time
         standins.CURRENT.game.sky.jump(time)
 
     def PauseTimeOfDay(self, _ctx: Any) -> None:
@@ -246,14 +254,7 @@ class Options:
 
     @staticmethod
     def save(_option: Any = None) -> None:
-        import json
-        package = standins.CURRENT.game.package
-        file = package.mod.settings_file
-        if file is None:                          # what the SDK does then: nothing
-            return
-        SAVED.clear()
-        SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(package)})))
-        file.write_text(json.dumps(SAVED), encoding="utf-8")
+        standins.CURRENT.game.package.mod.save_settings()
 
 
 def every_option(package: Any) -> list[Any]:
@@ -282,6 +283,8 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
     sdk.find_object = lambda _cls, path: ClassPath(path.rpartition(".")[2])
     sdk.make_struct = lambda _name, **fields: Struct(**fields)
     unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
+    base.Mod = SavedMod
+    base.build_mod = lambda cls=SavedMod, **named: cls(**named)
     base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
     base.command = lambda name, **_named: lambda function: Obj(name=name, run=lambda: function(None))
     base.deregister_mod = _deregister
@@ -316,6 +319,17 @@ class SavedMod(standins.Mod):
         self.is_enabled = False
         super().disable(hooks_first)
 
+    def save_settings(self) -> None:
+        """As the SDK does it (mods_base/settings.py): the file is emptied first and filled afterwards."""
+        if self.settings_file is None:
+            return
+        with self.settings_file.open("w", encoding="utf-8") as file:
+            if standins.CURRENT.game.dies_while_saving:
+                raise SystemExit("the game is gone")
+            SAVED.clear()
+            SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(Obj(mod=self))})))
+            file.write(json.dumps(SAVED))
+
 
 standins.Mod = SavedMod
 standins.Widget.IsChecked = lambda self: self.__dict__.get("checked", False)
@@ -340,6 +354,7 @@ class Session(standins.Game):
         self.lines: list[str] = []                # what the mod wrote to the log
         self.other_mods: list[Any] = []
         self.contexts: list[str] = []
+        self.dies_while_saving = False
         paks = tmp / "OakGame" / "Content" / "Paks"
         paks.mkdir(parents=True, exist_ok=True)
         pak = paks / "WeatherTimeUltra_999_P.pak"
@@ -410,7 +425,7 @@ class Session(standins.Game):
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
         found[0].widget().checked = True          # pressed and let go between two looks; IsHovered says nothing
         Focus.clicked(found[0].widget(), window.overlay.root)
-        self.run(0.1)
+        self.run(0.25)
 
     def tap(self, key: str, seconds: float = 0.1) -> None:
         self.held.add(key)
@@ -459,7 +474,11 @@ standins.Widget.SetFont = lambda self, font: setattr(self, "size_of_font", font.
 
 def drawn(game: Session) -> list[Any]:
     """The widgets on the screen, bottom first, with place, size, tint and text."""
-    found = [child for widget in game.widgets if widget.in_view for child in widget.WidgetTree.RootWidget.children]
+    def inside(panel: Any) -> list[Any]:
+        shown = sorted((c for c in panel.children if c.shown != 1), key=lambda c: getattr(c.Slot, "z", 0))       # 1: collapsed
+        return [w for child in shown for w in (inside(child) if str(child.Class.Name) == "CanvasPanel" else [child])]
+
+    found = [child for widget in game.widgets if widget.in_view for child in inside(widget.WidgetTree.RootWidget)]
     return [Obj(cls=str(w.Class.Name), x=w.Slot.place.X, y=w.Slot.place.Y, w=w.Slot.size.X, h=w.Slot.size.Y, z=getattr(w.Slot, "z", 0),
                 tint=getattr(w, "tint", None), text=w.Text, font=getattr(w, "size_of_font", 0)) for w in found]
 

@@ -10,7 +10,7 @@ import time
 from typing import Any
 
 import unrealsdk
-from mods_base import ButtonOption, EInputEvent, build_mod, command, deregister_mod, get_ordered_mod_list, get_pc, hook, keybind
+from mods_base import ButtonOption, EInputEvent, Mod, build_mod, command, deregister_mod, get_ordered_mod_list, get_pc, hook, keybind
 from unrealsdk import logging
 from unrealsdk.hooks import Type
 from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
@@ -23,7 +23,8 @@ from .texts import NAMES
 from .window import Window
 
 __version__: str
-FRAME = 1.0 / 60.0                                # the hook runs several times per frame
+LIVELY, CALM = 0.012, 0.03                       # seconds between two turns: with the window open or a hand on the clock, and else
+#                                                  a little less than one and two frames at 60 fps: exactly 1/60 would miss every other frame
 
 
 def notice(text: str) -> None:
@@ -45,7 +46,7 @@ class _Turn:
     key_was_down = True
     greeted = False
     gone_at = 0.0                                 # the mod has been taken out; at this moment its last words go too
-    frames, spent, worst = 0, 0.0, 0.0            # what the mod costs, in seconds
+    spent, worst, since = 0.0, 0.0, 0.0           # what the mod costs, in seconds
 
 
 # --- keys: only the window has one by default ----------------------------------------------------------------------------------------
@@ -67,8 +68,21 @@ def _wish(action: Any) -> Any:
     return lambda *_: director.wishes.append(action)
 
 
-def _held(pc: Any, key: str | None) -> bool:
-    return bool(key) and bool(pc.IsInputKeyDown(unrealsdk.make_struct("Key", KeyName=key)))
+_keys: dict[str, Any] = {}
+
+
+def _key(name: str) -> Any:
+    """The game's word for a key. Belongs to the mod, not to a map: it can be kept."""
+    if name not in _keys:
+        _keys[name] = unrealsdk.make_struct("Key", KeyName=name)
+    return _keys[name]
+
+
+def _reader(pc: Any) -> Any:
+    """Tells whether a key is down. Good for this turn only: finding the function costs the SDK a walk through 437 fields of the
+    controller, so it is done once and not for each key."""
+    is_down = pc.IsInputKeyDown
+    return lambda key: bool(key) and bool(is_down(_key(key)))
 
 
 def _scrub(way: int) -> Any:
@@ -179,7 +193,8 @@ def report() -> list[str]:
         f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
         f"weather: {director.status()}",
         f"weather file: {'found' if director.file else 'not found'}",
-        f"cost: {1000 * _Turn.spent / max(_Turn.frames, 1):.3f} ms per frame on average, {1000 * _Turn.worst:.1f} ms at worst",
+        f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "
+        "the worst frame",
     ]
     lines += [f"file of this mod: {file}" for file in leaving.traces(mod.settings_file, __file__, weather_files())]
     for region in attempt("read the regions", world.regions, otherwise=[]):
@@ -214,33 +229,38 @@ def _read_keys(pc: Any, now: float) -> None:
     """The SDK's keys can fail (its detour comes late, another mod swallows them), so the window's key is read here as well."""
     if now < _Turn.keys_at or window.is_open:
         return
-    _Turn.keys_at = now + 1.0 / 30.0
-    down = any(_held(pc, bind.key) for bind in OPENERS)
+    _Turn.keys_at = now + CALM * 0.9              # every calm turn, every other lively one
+    down = any(map(_reader(pc), [bind.key for bind in OPENERS]))
     if down and not _Turn.key_was_down and not pc.bShowMouseCursor:
         open_the_window()
     _Turn.key_was_down = down
 
 
 @hook("/Script/Engine.CameraModifier:BlueprintModifyCamera", Type.POST)
-@guarded
 def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
-    now = time.perf_counter()
-    if now < _Turn.next_at:
-        return
-    _Turn.next_at = now + FRAME
+    now = time.perf_counter()                     # the hook runs three to six times per frame: nothing before this line
+    if now >= _Turn.next_at:
+        _Turn.next_at = now + (LIVELY if window.is_open or director.clock.scrub else CALM)
+        _whole_turn(now)
+
+
+@guarded
+def _whole_turn(now: float) -> None:
     if _Turn.gone_at:
         if now > _Turn.gone_at:
             _say_goodbye()
         return
-    _turn(now)
-    spent = time.perf_counter() - now
-    _Turn.frames, _Turn.spent, _Turn.worst = _Turn.frames + 1, _Turn.spent + spent, max(_Turn.worst, spent)
+    try:
+        _turn(now)
+    finally:
+        spent = time.perf_counter() - now
+        _Turn.spent, _Turn.worst = _Turn.spent + spent, max(_Turn.worst, spent)
 
 
 def _turn(now: float) -> None:
     canvas.notice_tick()
     pc = get_pc(possibly_loading=True)
-    if director.clock.scrub and not window.is_open and (pc is None or not any(_held(pc, bind.key) for bind in SCRUB_KEYS)):
+    if director.clock.scrub and not window.is_open and (pc is None or not any(map(_reader(pc), [bind.key for bind in SCRUB_KEYS]))):
         director.clock.scrub = 0                  # a menu that opened meanwhile swallowed the release of the key
     director.tick(now)
     if pc is None:
@@ -249,12 +269,13 @@ def _turn(now: float) -> None:
         attempt("greet", greet)
     attempt("keys", _read_keys, pc, now)
     if window.is_open:
-        window.tick(pc, now, lambda key: _held(pc, key))
+        window.tick(pc, now, _reader(pc))
         _Turn.key_was_down = True                 # the key that closes the window does not open it again
 
 
 def on_enable() -> None:
     _Turn.greeted = False
+    _Turn.spent, _Turn.worst, _Turn.since = 0.0, 0.0, time.perf_counter()
     director.start()
 
 
@@ -265,10 +286,17 @@ def on_disable() -> None:
         director.stop()
 
 
-mod = build_mod(options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,
+class OwnMod(Mod):
+    """The SDK's mod, only with safer saving. A class, because the SDK saves for the first time while it loads the mod."""
+
+    def save_settings(self) -> None:
+        settings.save_in_one_piece(self, super().save_settings)
+
+
+mod = build_mod(cls=OwnMod, options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,
                 on_disable=on_disable)
 
 # New mods start switched off, and "nothing happens" is the most frequent complaint about mods for this game. Whoever puts the file into
-# the folder wants it: so it is on at the very first start. After that the settings file decides, that is, the player.
-if not mod.is_enabled and mod.settings_file is not None and not mod.settings_file.exists():
+# the folder wants it: so it is on at the very first start, and when the settings are damaged. Else they decide, that is, the player.
+if not mod.is_enabled and mod.settings_file is not None and not settings.readable(mod.settings_file):
     mod.enable()

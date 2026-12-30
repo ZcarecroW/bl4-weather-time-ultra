@@ -1,0 +1,21 @@
+# Security
+
+**Found something?** Please report it privately: [Security, Report a vulnerability](https://github.com/ZcarecroW/bl4-weather-time-ultra/security/advisories/new). Only the newest version is looked after.
+
+## What this mod is able to do
+
+A mod for the Python SDK is a program with your rights; the SDK has no sandbox. So this is what the code uses, and `tests/test_safety.py` checks it in the source of every version:
+
+- **No network**, no other programs, no code made from data, no packages of others, no native code.
+- **Files:** it writes `sdk_mods/settings/weather_time_ultra.json` (for a moment under the name `.new` beside it, so that a crash cannot damage it) and deletes only its own files, by their exact names, after you pressed REMOVE THE MOD twice.
+- **Memory:** one single direct write, a 0 or 1 into a switch of the game's weather, at the place the running game itself reports.
+- **Co-op:** it takes nothing from other players. As a guest it does nothing at all.
+- **Settings:** every number is checked for type and range before the game gets it.
+
+## Is my download the real one?
+
+Only from the [releases](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases) of this project. Each has a `SHA256SUMS.txt`. To compare a download with the source, file by file: `python -I pack/verify.py weather_time_ultra.sdkmod`. An `.exe`, a password or a "setup" never belongs to this mod.
+
+## The SDK below it
+
+This mod needs [oak2-mod-manager](https://github.com/bl-sdk/oak2-mod-manager). Its source was read for this project on 2026-12-30 (v0.3): nothing malicious found. Good to know: it asks GitHub once a day for a newer version, and **every** mod in `sdk_mods` runs its start code even when it is switched off. So remove mods you do not trust, switching them off is not enough.

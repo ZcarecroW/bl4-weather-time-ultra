@@ -230,7 +230,7 @@ class Teller:
         elif name == END:
             self.stop()
         elif not self._after and palette and self.rng.random() < INTERLUDE:
-            self._pause(self._draw(palette), name, now, 0.8)
+            self._pause(self._draw(self._calm(palette) or palette), name, now, 0.8)
         else:
             self._enter(name, now)
 

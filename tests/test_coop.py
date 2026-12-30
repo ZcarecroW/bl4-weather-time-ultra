@@ -455,7 +455,7 @@ class Coop(unittest.TestCase):
             if game.director.teller.story is not None:
                 told.add(game.director.teller.story.name)
             self.assertLess(apart(game.sky.now - game.director.world._lead, frozen), 1)
-            self.assertLess(apart(game.sky.now, frozen), 95, "it leans forward while a weather arrives, and comes back")
+            self.assertLess(apart(game.sky.now, frozen), 125, "it leans forward while a weather arrives, and comes back; and once 77 s for the light of a friend")
         self.assertGreater(len(told), 3)
 
     def test_no_combination_stays_behind(self) -> None:

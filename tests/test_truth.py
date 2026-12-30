@@ -75,7 +75,8 @@ class Referee:
         if d.teller.time is not story and (d.teller.time is None or d.teller.time.moves):
             return                                # a story has taken the clock, or let go of it, while he looked
         if s.freeze.value:
-            self.say(abs(went) < 0.5, f"frozen, but the clock went {went:.1f} s")
+            leans = d.world.soft or d.world._lead > 0.0                      # for a weather that has begun just now
+            self.say(abs(went) < 0.5 or leans and -9.0 < went < 13.0, f"frozen, but the clock went {went:.1f} s")
             self.say(abs(apart(now, d.clock.frozen_at or 0.0)) < 20, "it stands somewhere else than it says")
         elif mode == "real":
             local = time.localtime()

@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import math
 import random
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -63,6 +63,10 @@ class Story:
     def moves_time(self) -> bool:
         """Whether it does something with the clock. While the player holds the time these parts are left out."""
         return any(beat.time for beat in self.beats.values())
+
+    def fits(self, hour: float, climate: str) -> bool:
+        """Whether it may begin by itself at this time and place."""
+        return in_hours(hour, self.hours) and (not self.climates or climate in self.climates)
 
 
 def story_of(theme: str) -> Callable[..., Story]:
@@ -142,21 +146,15 @@ class Teller:
         weights = [weight * math.exp(0.6 * self.bold * nature) for _name, weight, nature in options]
         return self.rng.choices([name for name, *_rest in options], weights)[0]
 
-    def candidates(self, themes: set[str], hour: float, climate: str) -> list[tuple[Story, float]]:
-        found = []
-        for story in self.stories.values():
-            if story.theme not in themes or not in_hours(hour, story.hours) or (story.climates and climate not in story.climates):
-                continue
-            weight = story.weight
-            if story.name in self.recent[-1:]:
-                continue
-            if story.name in self.recent[-8:]:
-                weight *= 0.15                    # what was told lately stays quiet for a while
-            found.append((story, weight))
-        return found
+    def candidates(self, names: Collection[str], hour: float, climate: str, anywhere: bool = False) -> list[tuple[Story, float]]:
+        """Those of these stories that fit here and now, or, ``anywhere``, all of them, with their weights."""
+        found = [(story, story.weight * (0.15 if story.name in self.recent[-8:] else 1.0))                # what was told lately stays quiet for a while
+                 for story in self.stories.values() if story.name in names and (anywhere or story.fits(hour, climate))]
+        others = [(story, weight) for story, weight in found if story.name not in self.recent[-1:]]
+        return others or found                    # the same one twice in a row only when the player has left no other
 
-    def pick(self, themes: set[str], hour: float, climate: str) -> Story | None:
-        found = self.candidates(themes, hour, climate)
+    def pick(self, names: Collection[str], hour: float, climate: str, anywhere: bool = False) -> Story | None:
+        found = self.candidates(names, hour, climate, anywhere)
         return self.rng.choices([story for story, _w in found], [weight for _s, weight in found])[0] if found else None
 
     # --- telling -------------------------------------------------------------------------------------------------------------------

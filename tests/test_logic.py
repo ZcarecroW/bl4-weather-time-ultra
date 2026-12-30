@@ -16,7 +16,28 @@ package.__path__ = [str(ROOT / "src" / "weather_time_ultra")]
 sys.modules["weather_time_ultra"] = package
 catalog, daytime, letters, lottery, presets, stories, story_book, words = (importlib.import_module("weather_time_ultra." + name) for name in (
     "catalog", "daytime", "letters", "lottery", "presets", "stories", "story_book", "words"))
+import build_pack  # noqa: E402
 import recipes  # noqa: E402
+
+# Every sky under which a level of the game lies (build 26007962: all 23,502 levels were read), and what the mod takes it for.
+LEVELS = (
+    ("World_P", "tod_world_p", "Grasslands_Default_Cycle", "grass"), ("World_P", "tod_world_p", "Mountains_Default_Cycle", "snow"),
+    ("World_P", "tod_world_p", "Mountains_Fortress_Default_Cycle", "snow"), ("World_P", "tod_world_p", "Shattered_Lands_Default_Cycle", "desert"),
+    ("World_P", "tod_world_p", "Shattered_Lands_Crater_Default_Cycle", "crater"), ("Intro_P", "tod_world_p", "Prison_Intro", "grass"),
+    ("World_P", "tod_city", "City_Default_New EV", "bare"), ("Cowbell_P", "tod_cowbell_p", "VotD_Default_Cycle", "snow"),
+    ("VaultoftheDamned_P", "tod_cowbell_p", "VotD_Vault", "hall"), ("Harmonica_P", "tod_harmonica", "Harmonica_Solstice", "tropic"),
+    ("Harmonica_P", "tod_harmonica", "Harmonica_Night", "tropic"), ("VolcanoFortress_P", "tod_harmonica", "Harmonica_Boss_Phase1", "tropic"),
+    ("Banjo_P", "tod_banjo", "Banjo_Default_Cycle_Snow", "snow"), ("Banjo_P", "tod_banjo", "Banjo_Default_Cycle_NoSnow", "hall"),
+    ("Cello_P", "tod_cello_p", "Cello_Default_Cycle", "bare"), ("Mandolin1_P", "tod_mandolin_p", "Mandolin_Default_Cycle", "bare"),
+    ("Mandolin_CoS_P", "tod_mandolin_p", "CoS_Default_Cycle", "hall"), ("Harp_P", "tod_harp_p", "Harp_Default_Cycle", "desert"),
+    ("Tuba_P", "tod_tuba", "Tuba_Default_Cycle", "bare"), ("Raid1_P", "tod_raid1_p", "Raid1_Default_Cycle", "bare"),
+    ("Raid2_P", "tod_raid2", "Raid2_Default_Cycle_Base", "bare"), ("Viola_P", "tod_viola_p", "Viola_Cove_Sunrise", "grass"),
+    ("Viola_ElpisVile_P", "tod_viola_p", "Viola_Elpis_Dungeon", "hall"),
+    # skies the mod leaves alone: vaults, fortresses, the tower of the Timekeeper, Elpis
+    ("UpperCity_P", "tod_uppercity", "UpperCity_Sunset", ""), ("Vault_Grasslands_P", "vault_cycles_2", "Grasslands_Vault_Default_Cycle", ""),
+    ("Fortress_Grasslands_P", "bosses_cycle", "Fortress_Grasslands_Night", ""), ("Fortress_Mountains_P", "mountain_fortress_interior", "Mountain_Fortress_Interior_Base", ""),
+    ("Elpis_P", "tod_elpis_asteroid", "ToD_Elpis_Boss", ""), ("ElpisElevator_P", "tod_elpis_elevator", "ToD_Elpis_Elevator", ""),
+)
 
 
 class Clock(unittest.TestCase):
@@ -60,7 +81,7 @@ class Catalogue(unittest.TestCase):
     def test_whatever_is_asked_is_known_there(self) -> None:
         new = {recipe.name for recipe in recipes.ALL}
         for sky, layers in catalog.SKIES.items():
-            for climate in ("grass", "snow", "desert", "crater") if sky == catalog.WORLD else (catalog.climate_of(sky, ""),):
+            for climate in ("grass", "snow", "desert", "crater", "hall") if sky == catalog.WORLD else (catalog.climate_of(sky, ""), "hall"):
                 for name in (*catalog.LOOKS, *catalog.MOODS):
                     for logic in (True, False):
                         for file in (True, False):
@@ -70,6 +91,22 @@ class Catalogue(unittest.TestCase):
                                 self.assertTrue(not shown.plain or shown.plain in layers)
                             if file and sky in catalog.PACKED and not logic and not (name in catalog.LOOKS and catalog.LOOKS[name].base):
                                 self.assertIsNotNone(shown, "without world logic any weather is possible anywhere")
+
+    def test_the_levels_of_the_game(self) -> None:
+        for level, sky, base, climate in LEVELS:
+            with self.subTest(level=level, base=base):
+                self.assertEqual(sky in catalog.SKIES, bool(climate))
+                if climate:
+                    self.assertEqual(catalog.climate_of(sky, base), climate)
+                rain, aurora = (catalog.resolve(name, sky, climate, True, True) for name in ("rain", "aurora"))
+                if climate in ("", "hall"):
+                    self.assertEqual((rain, aurora), (None, None), "it does not rain in a room")
+                else:
+                    self.assertEqual(aurora.layer, "WTU_Aurora")
+        used = {sky for _level, sky, _base, climate in LEVELS if climate}
+        self.assertEqual(used, catalog.PACKED, "each of them gets the new weathers, and no other one")
+        self.assertEqual(catalog.PACKED, {cycle.casefold() for cycle in build_pack.CYCLES}, "the weather file and the mod know the same skies")
+        self.assertLessEqual({base for sky, base in catalog.DEFAULT_BASE.items() if sky in used}, {base for _level, _sky, base, _climate in LEVELS})
 
     def test_world_logic(self) -> None:
         for name in catalog.LOOKS:
@@ -290,7 +327,7 @@ class Stories(unittest.TestCase):
     def test_choice_of_stories(self) -> None:
         teller, seen = stories.Teller(story_book.BOOK, random.Random(5)), []
         for _ in range(300):
-            story = teller.pick({"nature", "cosmic"}, 22.0, "grass")
+            story = teller.pick({name for name, story in story_book.BOOK.items() if story.theme in ("nature", "cosmic")}, 22.0, "grass")
             self.assertTrue(stories.in_hours(22.0, story.hours) and story.theme in ("nature", "cosmic") and (not story.climates or "grass" in story.climates))
             teller.begin(story, 0)
             seen.append(story.name)

@@ -24,22 +24,26 @@ SKIES: dict[str, frozenset[str]] = {name: frozenset(layers.split()) for name, la
     "tod_city": "Skip Global_Dust Global_BLOODRAIN Global_Snow",
     "tod_intro_p": "G_Clear G_Rain_Heavy G_Rain_Medium G_Rain_Light G_Foggy M_Clear M_Snow_Heavy M_Snow_Medium M_Snow_Light S_Clear "
                    "S_Dust_Heavy S_Dust_Medium S_Dust_Light S_Foggy S_Poison",
-    "tod_cello_p": "", "tod_mandolin_p": "", "tod_tuba": "", "tod_raid1_p": "", "tod_raid2": "",
+    "tod_cello_p": "", "tod_mandolin_p": "", "tod_tuba": "", "tod_raid1_p": "", "tod_raid2": "", "tod_viola_p": "",
 }.items()}
-PACKED = frozenset(SKIES) - {"tod_intro_p"}       # skies the weather file adds to (the prologue's knows too few parameters)
+PACKED = frozenset(SKIES) - {"tod_intro_p"}       # skies the weather file adds to (no level uses the other one)
 DAY_SECONDS = {"tod_harmonica": 5730.0, "tod_city": 6740.0, "tod_intro_p": 6740.0}
 DEFAULT_BASE = {WORLD: "Grasslands_Default_Cycle", "tod_intro_p": "Grasslands_Default_Cycle", "tod_cowbell_p": "VotD_Default_Cycle", "tod_banjo": "Banjo_Default_Cycle_Snow",
                 "tod_harp_p": "Harp_Default_Cycle", "tod_harmonica": "Harmonica_Solstice", "tod_city": "City_Default_New EV",
                 "tod_cello_p": "Cello_Default_Cycle", "tod_mandolin_p": "Mandolin_Default_Cycle", "tod_tuba": "Tuba_Default_Cycle",
-                "tod_raid1_p": "Raid1_Default_Cycle", "tod_raid2": "Raid2_Default_Cycle_Base"}
+                "tod_raid1_p": "Raid1_Default_Cycle", "tod_raid2": "Raid2_Default_Cycle_Base", "tod_viola_p": "Viola_Cove_Sunrise"}
 
 # --- climates: what the sky of a region does by nature ------------------------------------------------------------------------------
-GRASS, SNOW, DESERT, CRATER, TROPIC, BARE = "grass", "snow", "desert", "crater", "tropic", "bare"
+GRASS, SNOW, DESERT, CRATER, TROPIC, BARE, HALL = "grass", "snow", "desert", "crater", "tropic", "bare", "hall"
 _BASES = {"grasslands_default_cycle": GRASS, "grasslands_start": GRASS, "prison_intro": GRASS, "return_from_elpis": GRASS,
           "mountains_default_cycle": SNOW, "mountains_fortress_default_cycle": SNOW, "shattered_lands_default_cycle": DESERT,
           "shattered_lands_crater_default_cycle": CRATER}
 WORLD_BASES = frozenset(_BASES)
-_SKY_CLIMATE = {"tod_cowbell_p": SNOW, "tod_banjo": SNOW, "tod_harp_p": DESERT, "tod_harmonica": TROPIC}
+_SKY_CLIMATE = {"tod_cowbell_p": SNOW, "tod_banjo": SNOW, "tod_harp_p": DESERT, "tod_harmonica": TROPIC, "tod_viola_p": GRASS}
+# Rooms: houses without snow, vaults, a club, a dungeon. All other base skies of all 23,502 levels are under the open sky, or no sky of ours.
+HALLS = frozenset({"banjo_default_cycle_nosnow", "votd_vault", "cos_default_cycle", "viola_elpis_dungeon", "viola_phase"})
+# The forecast of this map names the weathers of the grasslands, but its sky has none of them: the weather file brings them.
+FORECAST_ONLY = frozenset({"tod_viola_p"})
 OPEN_CLIMATES = (GRASS, SNOW, DESERT, CRATER)     # regions of the open world the player can set one by one
 
 # natural strength ladder per sky and climate: calm, haze, fog, fall1..fall3, wild
@@ -71,6 +75,8 @@ LEAVES_TRACES = frozenset("WTU_" + name for name in """
 
 
 def climate_of(sky: str, base: str) -> str:
+    if base.casefold() in HALLS:
+        return HALL
     return _BASES.get(base.casefold(), GRASS) if sky in (WORLD, "tod_intro_p") else _SKY_CLIMATE.get(sky, BARE)
 
 
@@ -318,10 +324,12 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
 
     ``name`` is a look or a mood of the ladder (stories speak in moods). ``file``: the weather file is installed."""
     file = file and sky in PACKED
+    if world_logic and climate == HALL:
+        return None                               # it does not rain in a room
     if name in MOODS:
         if (layer := natural(sky, climate, name)) is not None:
             return Shown(layer, layer)
-        return Shown(_CLASSIC[name]) if file and not world_logic and sky in SKIES else None
+        return Shown(_CLASSIC[name]) if file and (not world_logic or sky in FORECAST_ONLY) else None
     look = LOOKS.get(name)
     if look is None or sky not in SKIES:
         return None
@@ -342,8 +350,8 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
         return Shown(own, own, name)              # the DLC's own version of the same weather
     if look.name == "clear" and (own := natural(sky, climate, "calm")) is not None:
         return Shown(own, own, name)
+    if file and look.classic and (not world_logic or sky in FORECAST_ONLY):
+        return Shown(look.classic, _plain(sky, climate, look.mood), name)
     if world_logic:
         return resolve(look.mood, sky, climate, True, file)
-    if file and look.classic:
-        return Shown(look.classic, _plain(sky, climate, look.mood), name)
     return resolve(look.mood, sky, climate, False, file)

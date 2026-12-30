@@ -44,6 +44,7 @@ class RulesTest(unittest.TestCase):
         """Everything the player has set, and what he sees of it."""
         s, d = game.settings, game.director
         state = {name: getattr(s, name).value for name in SETTINGS} | {f"theme {theme}": option.value for theme, option in s.themes.items()}
+        state["stories off"] = s.silent()
         state |= {"weather": (d.mode, d.look, *s.region_looks().items()), "story": d.teller.story.name if d.teller.story else ""}
         state["stands at"] = round(d.clock.frozen_at or 0.0, 3) if s.freeze.value else None
         return state
@@ -56,6 +57,8 @@ class RulesTest(unittest.TestCase):
         s.tickets.value = rng.choice(({}, {"rain": 3, "clear": 1}, dict(game.part("presets").MIXES["winter"])))
         for option in s.themes.values():
             option.value = rng.random() < 0.6
+        everything = list(game.part("story_book").BOOK)
+        s.silence(rng.sample(everything, rng.choice((0, 0, 40, len(everything)))))
         steps = [lambda: d.choose(rng.choice(looks), rng.choice(("", "", "snow", "desert"))), lambda: d.freeze(rng.random() < 0.6),
                  lambda: d.set_clock(rng.choice(("game", "speed", "real", "loop"))), lambda: d.set_skip(rng.choice(("none", "night", "day"))),
                  lambda: s.put(s.lottery_on, rng.random() < 0.6), lambda: d.tell(rng.choice(list(game.part("story_book").BOOK))), d.let_go]
@@ -98,7 +101,8 @@ class RulesTest(unittest.TestCase):
             ("lottery on", rules.lottery(True), {"lottery_on"}, lambda: bool(d.lottery.current) or d.teller.telling),
             ("draw", rules.draw(), {"lottery_on", "weather"}, lambda: d.ruling == d.lottery.current != ""),
             (f"mix {mix}", rules.mix(mix), {"tickets"}, lambda: presets.mix_of(s.ticket_counts()) == mix),
-            (f"theme off {theme}", rules.theme(theme, False), {f"theme {theme}"}, lambda: not s.stories_on.value or bool(s.told_themes())),
+            (f"theme off {theme}", rules.theme(theme, False), {f"theme {theme}"}, lambda: not s.told_stories(theme)),
+            (f"story of its own {story}", rules.single(story, True), {"stories off"}, lambda: story in s.told_stories()),
             ("game decides", rules.free(), {"weather"}, lambda: d.ruling == "" or s.stories_on.value),
         ]
 
@@ -116,7 +120,7 @@ class RulesTest(unittest.TestCase):
 
     def try_wishes(self, seeds: range) -> None:
         for seed in seeds:
-            for place in range(12):
+            for place in range(13):
                 rng = random.Random(seed * 100 + place)
                 game = self.game()
                 self.shake(game, rng)

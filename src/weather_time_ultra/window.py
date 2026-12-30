@@ -31,7 +31,7 @@ from .canvas import BOLD, MEDIUM, Part, Stage, clear_notice, library, release_in
 from .daytime import clock_text, hour_of
 from .director import Director
 from .helpers import attempt
-from .pages import AMBER, AMBER_HOT, BAR_W, BAR_X, FIELD, FIELD_HOT, GREY, HELP_ROOM, INK, TABS, WHITE, About, Pages, Rgb
+from .pages import AMBER, AMBER_HOT, BAR_W, BAR_X, FIELD, FIELD_HOT, GREY, HELP_ROOM, INK, PANEL, TABS, WHITE, About, Pages, Rgb
 from .rules import Question
 
 IDLE_SECONDS = 300.0
@@ -443,6 +443,12 @@ class Window(Pages):
         hot = (AMBER_HOT if on else FIELD_HOT) if action is not None or hold else fill
         self.buttons.append(_Button(control, box, fill, hot, action, hold, label, (x + w / 2, y + h / 2), about))
 
+    def _tick(self, x: float, y: float, w: float, h: float, label: str, on: bool, action: Callable[[], None], about: About) -> None:
+        """A switch without words: a bright field is on, a dark one off. ``label`` is its name for whoever reads the list of buttons."""
+        box = self._box(x, y, w, h, FIELD)
+        self._box(x + (w - 18) / 2, y + (h - 18) / 2, 18, 18, AMBER if on else PANEL, 3)
+        self.buttons.append(_Button(self._add(Part("CheckBox", 5, x, y, w, h)), box, FIELD, FIELD_HOT, action, 0, label, (x + w / 2, y + h / 2), about))
+
     def _add(self, part: Part) -> Part:
         self._parts.append(part)
         return part
@@ -501,7 +507,7 @@ class Window(Pages):
         d = self.d
         return (d.ready, d.mode, d.look, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, *(option.value for option in s.SHOWN),
                 d.stands_at() if s.freeze.value else "", d.t.language, d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
-                d.minutes_left() if self.tab == "start" else 0)
+                d.minutes_left() if self.tab == "start" else 0, self.tab in ("start", "stories") and d.nothing_to_tell)
 
     def _status(self) -> str:
         return self._said if self._drawn_at < self._said_until else letters.plain(self.d.status())

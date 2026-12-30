@@ -15,7 +15,7 @@ from typing import Any
 
 from . import letters
 from . import settings as s
-from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve
+from .catalog import BARE, HALL, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
 from .game import World, file_installed, language
 from .helpers import attempt
@@ -30,6 +30,7 @@ SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at 
 PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
 SAVE_EVERY = 30.0
 SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
+LOOK_AGAIN = 60.0                                 # when no story fits the place and the time
 JOINED_WAIT = 12.0                                # a friend needs some seconds until his sky is there
 FREE, HOLD = "free", "hold"
 
@@ -307,7 +308,10 @@ class Director:
         self._last_time = now
         local = time.localtime()
         order = self.clock.step(now, dt, local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0)
-        if self.world.follow(order):
+        jumped = self.world.follow(order)
+        if self.world.leapt_to is not None:
+            self.natural = self.world.leapt_to    # a mission has set the clock: so it would stand without the mod, too
+        if jumped:
             self.keeper.again()                   # the jump made the game draw a new weather
             attempt("weather", self._weather)
 
@@ -415,14 +419,27 @@ class Director:
             self._plan_story()
         if not s.stories_on.value or self.mode == HOLD or self.played < self._story_at:
             return
-        if self.climate == BARE and s.world_logic.value and not self.file:
-            self._plan_story()                    # nothing to tell under a sky without weather
-            return
-        self.tell(None, asked=False)
+        story = None if self._no_sky_for_stories else self.teller.pick(s.told_stories(), self.hour, self.climate)
+        if story is None:
+            self._story_at = self.played + LOOK_AGAIN                        # none that is on fits now: soon after one does
+        else:
+            self.tell(story.name, asked=False)
+
+    @property
+    def _no_sky_for_stories(self) -> bool:
+        """In a room, or under a sky without weather, nobody would see anything of a story."""
+        return bool(s.world_logic.value) and (self.climate == HALL or self.climate == BARE and not self.file)
 
     def any_story(self) -> Story | None:
-        """One that fits the place and the time."""
-        return self.teller.pick(s.told_themes() or set(s.themes), self.hour, self.climate)
+        """One for somebody who asks: of those that are on, and if possible one that fits the place and the time."""
+        names = s.told_stories() or set(BOOK)
+        return self.teller.pick(names, self.hour, self.climate) or self.teller.pick(names, self.hour, self.climate, anywhere=True)
+
+    @property
+    def nothing_to_tell(self) -> bool:
+        """Stories may begin by themselves, but none of those that are on fits the place and the time."""
+        return bool(s.stories_on.value) and not self.teller.telling and (
+            self._no_sky_for_stories or not self.teller.candidates(s.told_stories(), self.hour, self.climate))
 
     def tell(self, name: str | None, asked: bool = True, hands_off: bool = False) -> None:
         """``hands_off``: without the parts that move the clock. So does one that begins by itself while a part of the day is left out."""
@@ -473,10 +490,10 @@ class Director:
         self._explain(look, climate)
 
     def _explain(self, look: str, climate: str) -> None:
-        sky = WORLD if climate else self.place[0]
-        shown = resolve(look, sky, climate or self.climate, bool(s.world_logic.value), self.file)
+        sky, here = (WORLD, climate) if climate else (self.place[0], self.climate)
+        shown = resolve(look, sky, here, bool(s.world_logic.value), self.file)
         if shown is None:
-            self.say(self.t("say.nothing"))
+            self.say(self.t("here.hall" if here == HALL else "say.nothing"))
         elif LOOKS[look].needs_file and not self.file:
             self.say(self.t("say.no_file", self.name(look), self.layer_name(shown.layer)))
         elif shown.look != look:
@@ -629,7 +646,8 @@ class Director:
     def who_weather(self) -> list[tuple[str, str]]:
         """Who can decide about the weather, the strongest first, and what he is doing. The first that is not idle decides."""
         t, story, held = self.t, self.teller.story, self.mode == HOLD
-        stories = self.title(story.name) if story is not None else t("who.off") if not s.stories_on.value else t("who.waits") if held else t("who.pause")
+        stories = self.title(story.name) if story is not None else t("who.off") if not s.stories_on.value else t("who.waits") if held \
+            else t("who.no_fit") if self.nothing_to_tell else t("who.pause")
         choice = t("who.none")
         if held:
             choice = self.chosen_names() + (", " + t("left", self.minutes_left()) if self.hold_until < math.inf else "")

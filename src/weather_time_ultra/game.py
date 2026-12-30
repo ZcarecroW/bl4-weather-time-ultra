@@ -16,6 +16,8 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
 - The photo mode has a slider for the time of day. It moves the sky alone, not the actor's number, and puts the time from its beginning
   back at the end. In co-op the world goes on meanwhile. A mod that draws the time it holds would take the photographer's light away.
 - Alone, the game is paused in each of its menus. Clock, weather and the list of weathers stand then, but the mod still gets its turns.
+- Some missions and boss fights set the clock, and one fight puts another base sky over its map (``WorldBaseLayerOverrides``, one entry
+  per zone). The weather then belongs to the forecast of that sky: _swapped. Such a jump counts like one of ours: _leapt.
 """
 
 from __future__ import annotations
@@ -48,6 +50,7 @@ LEAN = 30.0                                       # so many seconds a weather ma
 HASTE = 6.0                                       # so many times faster than usual the sky makes up for a rest
 NEW_HERE = 90.0                                   # so long a friend who has come may still see the light of another time
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
+LEAP, LEAPS_EVERY = 20.0 / DAY_SECONDS, 5.0       # see World._leapt: so far a clock never goes between two looks; seconds between two leaps
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 
 
@@ -133,6 +136,11 @@ class World:
         self.paused = False                       # the world stands, the mod gets its turns all the same
         self.photo = False                        # the host takes a photo
         self._photo_at = 0.0                      # the time his picture shows
+        self._swapped: dict[str, str] = {}        # zone -> base sky that the game itself has put over it
+        self._seen = 0.0                          # the actor's time at the last look
+        self._put: tuple[float, float] | None = None                         # where the clock was last, and when; None: nobody knows
+        self._leapt_at = -LEAPS_EVERY
+        self.leapt_to: float | None = None        # the game has set the clock itself, to this time, and it was noticed in the last step
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -164,7 +172,7 @@ class World:
             self._pushes, self._based = [], None
             self._stand, self._lit, self._goes = None, None, True
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
-            self._last, self._ours = {}, {}
+            self._last, self._ours, self._put = {}, {}, None
         if not self.host:
             return False
         state = ENGINE.GameViewport.World.GameState
@@ -181,7 +189,14 @@ class World:
     def _base_of(self, sky: str, zone: Any) -> str:
         if self.base and sky == catalog.WORLD:
             return self.base
+        if self._swapped and (other := self._swapped.get("worldtimeofdayactor" if zone is self._actor() else str(zone.Name).casefold())):
+            return other
         return _name(zone.StartLayer) or catalog.DEFAULT_BASE.get(sky, "")
+
+    def _look_for_swaps(self, actor: Any) -> None:
+        """Only outside of the open world: there nobody but the mod does that, and it knows what it has done."""
+        self._swapped = {} if self.sky == catalog.WORLD else \
+            {str(entry.ZoneId).casefold(): _name(entry.BaseLayerOverride) for entry in actor.WorldBaseLayerOverrides}
 
     def here(self) -> tuple[str, str]:
         """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none."""
@@ -278,6 +293,7 @@ class World:
         self._zones = {}
         if pc is None or actor is None:
             return
+        self._look_for_swaps(actor)
         for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
             sky = self._sky_of(zone)
             if self._based is not None and sky == catalog.WORLD and ((known := self._based.get(address := zone._get_address())) is None or known() is None):
@@ -363,8 +379,10 @@ class World:
     @property
     def time(self) -> float | None:
         """Where the clock is. The sky may be a little ahead of it, see _lean."""
-        actor = self._actor()
-        return (float(actor.TimeOfDay) - self._lead) % 1.0 if actor is not None else None
+        if (actor := self._actor()) is None:
+            return None
+        self._seen = float(actor.TimeOfDay)
+        return (self._seen - self._lead) % 1.0
 
     @property
     def day_length(self) -> float:
@@ -375,12 +393,16 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
+        before = self._put[0] if self._put is not None else self._seen
+        self.leapt_to = self._seen if self._leapt() else None
+        if self.leapt_to is not None and not order.by_hand and (order.do in (Do.RUN, Do.MOVE) or order.do is Do.HOLD and abs(distance(order.at, self.leapt_to)) < SAME):
+            order = Order(Do.JUMP, self.leapt_to, then_run=order.do is Do.RUN)       # not when frozen time brings the clock back anyway
         self._look_softly(actor, order.by_hand)
         goes = order.do in (Do.RUN, Do.MOVE) or order.on_the_way
         later = self.soft and self._run_past      # one step too far now, and a friend's game would begin the weather there
-        if self.guests and not later and (self._now < self._rest_until and order.do is Do.RUN and self._paused_by_us
-                            or self._now < self._hand_until and (order.do is Do.MOVE or order.do is Do.HOLD and self.soft) and not order.by_hand
-                            and self._lit is not None and abs(distance(self._lit, order.at)) < LIGHT_STEP):
+        near = self._lit is not None and abs(distance(self._lit, order.at)) < LIGHT_STEP
+        if self.guests and not later and (self._now < self._rest_until and (order.do is Do.RUN and self._paused_by_us or order.do is Do.HOLD and self.soft and near)
+                                          or self._now < self._hand_until and order.do is Do.MOVE and not order.by_hand and near):
             order, goes = Order(Do.HOLD, float(actor.TimeOfDay) if self._stand is None else self._stand, on_the_way=True), True
             self._late = self.soft
         elif order.do in (Do.HOLD, Do.MOVE) and not order.by_hand:
@@ -416,8 +438,8 @@ class World:
                 library.PauseTimeOfDay(pc)
                 self._paused_by_us, self._stopped = True, self._now
                 self.push()
-                if self._crawls or (jumped and self._settled > self._came > self._now - NEW_HERE):
-                    self._light_anew()            # nobody else will bring it for a long time
+                if self._crawls or (jumped and self._settled > self._came > self._now - NEW_HERE and abs(distance(before, order.at)) < 1.1 * LIGHT_RULE):
+                    self._light_anew()            # nobody else will bring it for a long time; a longer jump is a request by itself
             if order.do is Do.HOLD:
                 if self._goes and not (order.told or order.on_the_way):
                     self._light_anew()            # a clock that goes has light that is up to half an hour old, one that stands would keep it
@@ -429,12 +451,27 @@ class World:
         self._goes = goes
         if jumped:
             actor.TimeOfDay = order.at
+            self._put = order.at, self._went
             self.push()
         return jumped
+
+    def _leapt(self) -> bool:
+        """Whether the clock stands somewhere else than it can have come to: the game has set it, as some missions and boss fights do. It has
+        drawn a new weather then, and its light would come minutes late, as after every jump. So the same is done as after one of ours. Not
+        more often than every few seconds: another mod may set the clock all the time."""
+        before, self._put = self._put, (self._seen, self._went)
+        if before is None or self._now - self._leapt_at < LEAPS_EVERY:
+            return False
+        should = before[0] + (0.0 if self._paused_by_us else (self._went - before[1]) / self.day_length)
+        if abs(distance(should, self._seen)) <= LEAP:
+            return False
+        self._leapt_at, self._lead, self._late = self._now, 0.0, False
+        return True
 
     def _draw_at(self, actor: Any, at: float) -> None:
         """Draws the sky for this time, here and, with the next update, on every other machine. No new weather is drawn by lot."""
         actor.TimeOfDay = at
+        self._put = at, self._went
         actor.OnRep_TimeOfDay()
         if self.guests:
             actor.ForceNetUpdate()
@@ -501,6 +538,8 @@ class World:
         afterwards, here and at the guests."""
         was, actor = self._scene, self._actor()
         self._scene = actor is not None and (self.photo or bool(actor.bUseCinematicTimeOfDay))
+        if self._scene:
+            self._put = None                      # whatever happens to the clock meanwhile is no leap
         if self._scene and not was:
             self._left = max(0.0, self._light_until - self._now - SETTLES)
         if self._scene and self.photo:
@@ -575,7 +614,7 @@ class World:
         if pc is not None and self._actor() is not None and self._paused_by_us:
             _library("TimeOfDayBlueprintLibrary").StartTimeOfDay(pc)
             self.push_now()
-        self._paused_by_us, self._late = False, False
+        self._paused_by_us, self._late, self._put = False, False, None
         self.soft, self._broken, self._lead, self._stand = False, True, 0.0, None                  # it goes on from where the sky is
 
     # --- telling the guests --------------------------------------------------------------------------------------------------------

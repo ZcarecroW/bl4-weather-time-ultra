@@ -182,14 +182,48 @@ class Rules:
         changes = []
         if on:
             changes += self._weather_goes("change.weather_goes_story") if self.d.hold_until == math.inf else []
-            if not s.told_themes():
+            kinds = s.told_themes()
+            if not kinds:
                 changes.append(Change(self.d.t("change.themes_on"), lambda: [s.put(option, True) for option in s.themes.values()] and None))
+            changes += self._singles_there(kinds or set(THEMES))
         return Question(self.d.t("tab.stories"), lambda: s.put(s.stories_on, on), changes)
 
+    def _singles_there(self, kinds: set[str]) -> list[Change]:
+        """Kinds that are on, or will be in a moment, but every single story of them is off: nothing would begin."""
+        names, off = {name for name, story in BOOK.items() if story.theme in kinds}, s.silent()
+        if names - off:
+            return []
+        return [Change(self.d.t("change.singles_on", ", ".join(self.d.t("theme." + theme) for theme in THEMES if theme in kinds)), lambda: s.silence(off - names))]
+
     def theme(self, theme: str, on: bool) -> Question:
-        last = not on and s.stories_on.value and s.told_themes() == {theme}
-        changes = [Change(self.d.t("change.stories_off"), lambda: s.put(s.stories_on, False))] if last else []
-        return Question(self.d.t("theme." + theme), lambda: s.put(s.themes[theme], on), changes)
+        return Question(self.d.t("theme." + theme), lambda: s.put(s.themes[theme], on), self._singles_there({theme}) if on else [])
+
+    def single(self, name: str, on: bool) -> Question:
+        """Whether this story may begin by itself. In a kind that is off that means: the kind as well."""
+        d, off, theme = self.d, s.silent(), BOOK[name].theme
+        family = {other for other, story in BOOK.items() if story.theme == theme}
+        question = Question(d.title(name), lambda: s.silence(off - {name} if on else off | {name}))
+        if on and theme not in s.told_themes():
+            kind = Change(d.t("change.kind_on", d.t("theme." + theme), len(family - off | {name})), lambda: s.put(s.themes[theme], True))
+            question.changes.append(kind)
+            if family - off - {name}:
+                question.other = d.t("other.only_this"), lambda: (kind.do(), s.silence((off | family) - {name})) and None
+        return question
+
+    def singles(self, theme: str, on: bool) -> Question:
+        """All stories of one kind, or none of them: from there it is quicker to pick a few."""
+        family = {name for name, story in BOOK.items() if story.theme == theme}
+
+        def act() -> None:
+            s.silence(s.silent() - family if on else s.silent() | family)
+            if on:
+                s.put(s.themes[theme], True)
+        return Question(self.d.t("theme." + theme), act)
+
+    def every_story(self) -> None:
+        for option in s.themes.values():
+            s.put(option, True)
+        s.silence(())
 
     def lottery(self, on: bool) -> Question:
         changes = [*self._weather_goes(), *self._tickets_there()] if on else []
@@ -209,8 +243,8 @@ class Rules:
         return question
 
     # --- what waits ------------------------------------------------------------------------------------------------------------------
-    def waits(self, tab: str) -> list[tuple[str, str, Act]]:
-        """Things on this page that are switched on and yet do nothing now: why, and the button that ends it."""
+    def waits(self, tab: str) -> list[tuple[str, str, Callable[[], Question | None]]]:
+        """Things on this page that are switched on and yet do nothing now: why, and the button that ends it, sometimes with a question."""
         d, found = self.d, []
         if tab == "stories":
             if s.stories_on.value and d.mode == HOLD and not d.teller.telling:
@@ -218,6 +252,10 @@ class Rules:
                 found.append((text, d.t("wait.let_go"), d.let_go))
             if s.freeze.value and (s.stories_on.value or d.teller.telling):
                 found.append((d.t("wait.frozen_story"), d.t("wait.run"), lambda: d.freeze(False)))
+            if s.stories_on.value and not s.told_stories():
+                found.append((d.t("wait.none_on"), d.t("stories.all"), self.every_story))
+            elif d.nothing_to_tell and d.mode != HOLD:
+                found.append((d.t("wait.no_fit"), d.t("stories.now"), self.story))
         elif tab == "lottery" and s.lottery_on.value:
             if d.teller.story is not None:
                 found.append((d.t("wait.story", d.title(d.teller.story.name)), d.t("wait.end"), d.drop_story))

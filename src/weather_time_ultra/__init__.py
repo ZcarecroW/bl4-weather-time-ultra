@@ -19,6 +19,7 @@ from . import canvas, leaving, settings
 from .director import Director
 from .game import weather_files
 from .helpers import attempt, failed, guarded, problems
+from .story_book import BOOK
 from .window import Window
 
 __version__: str
@@ -216,6 +217,7 @@ def report() -> list[str]:
         f"sky: {world.sky or '-'}, here: {director.place[1] or '-'}, base sky: {world.base or 'the own one'}",
         f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
         f"weather: {director.status()}",
+        f"stories: {len(settings.told_stories())} of {len(BOOK)} may begin by themselves, {'on' if settings.stories_on.value else 'switched off'}",
         f"weather file: {'found' if director.file else 'not found'}",
         f"language: {director.t.language} (the game: {director.game_language}, setting: {settings.language.value})",
         f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "

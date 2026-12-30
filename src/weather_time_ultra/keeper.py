@@ -54,6 +54,7 @@ class _Slot:
     asked_at: float = 0.0
     fade: float = 20.0
     tries: int = 0
+    lost: int = 0                                 # so often the game has thrown out the closest vanilla weather before the new one followed
     was: str = ""                                 # the weather before the neutral one,
     clean_at: float = 0.0                         # and until when its colours are still on their way out
 
@@ -125,14 +126,13 @@ class Keeper:
         if slot.steps:
             if now < slot.next_at:
                 return
-            layer, fade, wait = slot.steps.pop(0)
-            sky.request(region, layer, fade)
-            if layer == RESET_LAYER:
-                slot.was, slot.clean_at = slot.asked if slot.asked in LEAVES_TRACES else "", now + RESET_WAIT
-            slot.asked, slot.asked_at, slot.next_at = layer, now, now + wait
+            if slot.want is not None and slot.asked == slot.want.plain and region.shown.casefold() != slot.asked.casefold() and slot.lost < TRIES:
+                slot.lost += 1                    # else a friend without the weather file would keep what the game has drawn
+                slot.steps = self._way(slot.asked, slot.want, slot.fade, True)
+            self._next_step(region, slot, now, sky)
             return
         if region.shown.casefold() == slot.asked.casefold():
-            slot.tries = 0
+            slot.tries = slot.lost = 0
             return
         if now - slot.asked_at < CHECK_AFTER:
             return
@@ -142,8 +142,18 @@ class Keeper:
             sky.give_back(region, slot.asked, 5.0)
             slot.want, slot.steps, slot.asked, slot.tries = None, [], "", 0
             return
-        sky.request(region, slot.asked, min(slot.fade, 5.0))
-        slot.asked_at = now
+        assert slot.want is not None
+        # the game has drawn another one. The whole way again: a friend without the weather file has that one now, too
+        slot.steps = self._way(slot.asked, slot.want, min(slot.fade, 5.0), True)
+        self._next_step(region, slot, now, sky)
+
+    @staticmethod
+    def _next_step(region: Region, slot: _Slot, now: float, sky: Sky) -> None:
+        layer, fade, wait = slot.steps.pop(0)
+        sky.request(region, layer, fade)
+        if layer == RESET_LAYER:
+            slot.was, slot.clean_at = slot.asked if slot.asked in LEAVES_TRACES else "", now + RESET_WAIT
+        slot.asked, slot.asked_at, slot.next_at = layer, now, now + wait
 
     def clean(self, now: float, regions: Iterable[Region], sky: Sky) -> bool:
         """Before another base sky comes: weathers that colour the world are followed by the neutral one, and that has to be seen first,

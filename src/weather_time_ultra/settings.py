@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
@@ -12,6 +12,7 @@ from mods_base import BoolOption, GroupedOption, HiddenOption, NestedOption, Sli
 
 from . import catalog, lottery
 from .stories import THEMES, finite
+from .story_book import BOOK
 from .words import LANGUAGES
 
 AUTO, REMOVE = "Auto", "Remove the mod"
@@ -58,11 +59,13 @@ state = HiddenOption("state", {})
 tickets = HiddenOption("lottery_tickets", dict(lottery.DEFAULT))
 favourites = HiddenOption("favourites", ["clear", "heavy_rain", "aurora", "golden_hour"])
 regions = HiddenOption("regions", {})             # climate -> look, for the open world
+stories_off = HiddenOption("stories_off", [])     # single stories that may not begin by themselves; so those of a later version are on
 greeted = HiddenOption("greeted", False)
 
-HIDDEN = (state, tickets, favourites, regions, greeted)
+HIDDEN = (state, tickets, favourites, regions, stories_off, greeted)
 SHOWN = (language, messages, ask_first, resume, carry, world_logic, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
-         loop_speed, scrub, stories_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites, regions)
+         loop_speed, scrub, stories_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites,
+         regions, stories_off)
 # option -> key of its words; its name in the menu, in the player's language, comes from there
 SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other settings change": "ask", "Continue after a restart": "resume"}
 
@@ -149,3 +152,20 @@ def region_looks() -> dict[str, str]:
 
 def told_themes() -> set[str]:
     return {theme for theme, option in themes.items() if option.value}
+
+
+def silent() -> set[str]:
+    """The stories the player has switched off one by one."""
+    saved = stories_off.value if isinstance(stories_off.value, list) else []
+    return {name for name in saved if isinstance(name, str) and name in BOOK}
+
+
+def silence(names: Iterable[str]) -> None:
+    """From now on exactly these are switched off."""
+    put(stories_off, sorted(names))
+
+
+def told_stories(theme: str = "") -> set[str]:
+    """Every story that may begin by itself, of this kind or of all: its kind is on, and so is the story."""
+    kinds, off = told_themes(), silent()
+    return {name for name, story in BOOK.items() if story.theme in kinds and name not in off and theme in ("", story.theme)}

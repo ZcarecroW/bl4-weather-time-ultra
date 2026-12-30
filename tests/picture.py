@@ -28,7 +28,8 @@ def scenes(game: Any) -> Any:
     yield "weather", lambda: vars(window).update(tab="weather", group="combo")
     yield "explained", lambda: vars(window).update(group="vanilla", _chosen=(515.0, 440.0))
     yield "storms", lambda: vars(window).update(group="storm", region="snow", _chosen=None)
-    yield "stories", lambda: vars(window).update(tab="stories", region="")
+    yield "stories", lambda: (vars(window).update(tab="stories", region=""),
+                              game.settings.silence({"morning_mist", "endless_drizzle", "wind_change", "heavy_season", "dry_spell", "sea_of_fog", "angry_sky"}))
     yield "madness", lambda: (vars(window).update(theme="madness"), d.freeze(True))
     yield "mixes", lambda: vars(window).update(tab="lottery")
     yield "tickets", lambda: vars(window).update(tickets_of="combo")

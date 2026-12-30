@@ -88,6 +88,26 @@ class WindowTest(unittest.TestCase):
                 self.assertTrue(title.seat.text and body.seat.text, (language, button.label))
                 self.assertLessEqual(title.y + (title.seat.text.count("\n") + 1) * 20 * 1.32, body.y + 1, (language, title.seat.text))
                 self.assertLessEqual(body.y + (body.seat.text.count("\n") + 1) * 16 * 1.32, body.y + body.h, (language, body.seat.text))
+        window.tab, book, s = "stories", game.part("story_book").BOOK, game.settings
+        for theme, silent, kinds in (("nature", set(book), True), ("nature", {"summer_storm", "first_snow"}, True), ("dread", {"white_silence"}, False)):
+            window.theme = theme                  # all lines that something waits, two numbers, a kind that is off
+            s.silence(silent)
+            for option in s.themes.values():
+                option.value = kinds
+            window._draw(game.pc)
+            game.run(0.6)
+            self.everything_fits(game, (language, "stories", theme, len(silent), kinds))
+            for button in window.buttons:
+                window._explain(button.about)
+                body = window._live["help"]
+                self.assertLessEqual(body.y + (body.seat.text.count("\n") + 1) * 16 * 1.32, body.y + body.h, (language, button.label, body.seat.text))
+            for question in (d.rules.single("white_silence", True), d.rules.stories(True)):
+                window.question = question
+                window._draw(game.pc)
+                game.run(0.4)
+                self.everything_fits(game, (language, question.title, theme))
+                window.question = None
+        s.silence(())
         window.tab = "time"
         for mode in ("game", "speed", "loop", "real"):
             d.set_clock(mode)
@@ -276,8 +296,9 @@ class WindowTest(unittest.TestCase):
         game.run(12)                              # some skies need a neutral one in between
         self.assertEqual((d.mode, d.teller.telling, game.settings.freeze.value, game.settings.stories_on.value), ("free", False, False, False))
         self.assertEqual(game.sky.held, set())
-        self.assertFalse(game.sky.bTimeOfDayPaused)
         self.assertEqual(game.settings.favourite(2), chosen, "what was collected stays")
+        game.run(45)                              # until the game's own weather has come softly the mod leads the clock
+        self.assertFalse(game.sky.bTimeOfDayPaused)
 
     def test_time_by_click(self) -> None:
         game = self.open("time", guests=1)

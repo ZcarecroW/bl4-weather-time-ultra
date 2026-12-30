@@ -23,9 +23,9 @@ import recipes  # noqa: E402
 
 LAYER = "oak2.proto_352400"
 BUILD = 26007962
-# Skies that know the precipitation parameters. Interiors, vaults and cutscene skies are left alone.
+# Every map that one plays under a sky. Vaults, fortresses and the skies of cutscenes are left alone.
 CYCLES = ("ToD_World_P", "ToD_Cowbell_P", "ToD_Harmonica", "ToD_Banjo", "ToD_Cello_P", "ToD_Mandolin_P", "ToD_Harp_P", "ToD_Tuba",
-          "ToD_Raid1_P", "ToD_Raid2", "ToD_City")
+          "ToD_Raid1_P", "ToD_Raid2", "ToD_City", "ToD_Viola_P")
 # Seconds of the game's day of 6730 s. Between DUSK and NIGHT the game swaps sun and moon in a dark gap (light colour 1,1,1).
 DAY_LENGTH = 6730.0
 DAY_FROM, DAY_TO, NIGHT_FROM, NIGHT_TO, MORNING = 1.0, 4800.0, 5235.0, 6544.0, 6700.0
@@ -73,15 +73,13 @@ def _property(short: str, value: object) -> dict:
 
 
 def _lists(values: dict, ids: dict[str, dict]) -> dict[str, list]:
-    """The three override lists of a layer or a key. Parameters the sky of this map does not know are left out."""
+    """The three override lists of a layer or a key."""
     out: dict[str, list] = {"overridescalarparameters": [], "overridevectorparameters": [], "overridepropertyparameters": []}
     for short, value in values.items():
         if (name := recipes.SCALARS.get(short)) is not None:
-            if name in ids:
-                out["overridescalarparameters"].append({"defaultvalue": number(value), "parametername": name, "id": ids[name]})
+            out["overridescalarparameters"].append({"defaultvalue": number(value), "parametername": name, "id": ids[name]})
         elif (name := recipes.VECTORS.get(short)) is not None:
-            if name in ids:
-                out["overridevectorparameters"].append({"defaultvalue": _colour((*value, 0.0)[:4]), "parametername": name, "id": ids[name]})
+            out["overridevectorparameters"].append({"defaultvalue": _colour((*value, 0.0)[:4]), "parametername": name, "id": ids[name]})
         else:
             out["overridepropertyparameters"].append(_property(short, value))
     return {key: items for key, items in out.items() if items}
@@ -119,9 +117,24 @@ def sky_record(toolkit: Path, cycle: str) -> dict:
     return json.loads(run.stdout[run.stdout.index("{"):])
 
 
-def edit(cycle: str, sky: dict) -> dict:
-    ids = {item["parametername"]: item["id"] for kind in ("allowedscalarparameters", "allowedvectorparameters")
-           for item in sky.get(kind) or [] if isinstance(item, dict)}
+def ids_of(world: dict, skies: dict[str, dict]) -> dict[str, dict]:
+    """Parameter -> its id, from the open world, whose list is complete. The lists of the other skies are shorter, but they are only there for
+    Gearbox's editor: Harmonica's own layers use 135 parameters that are missing in Harmonica's list (stars, aurora, moon). All skies write
+    into the same collection, so the ids are the same everywhere; that is checked here."""
+    found: dict[str, dict] = {}
+    for sky in (world, *skies.values()):
+        if sky.get("parametercollection") != world["parametercollection"]:
+            sys.exit(f"{sky.get('timeofdaycycle')}: another parameter collection than the open world")
+        for kind in ("allowedscalarparameters", "allowedvectorparameters"):
+            for item in sky.get(kind) or []:
+                if isinstance(item, dict) and found.setdefault(item["parametername"], item["id"]) != item["id"]:
+                    sys.exit(f"{sky.get('timeofdaycycle')}: {item['parametername']} has another id than in the open world")
+    if missing := sorted({*recipes.SCALARS.values(), *recipes.VECTORS.values()} - set(found)):
+        sys.exit(f"parameters the game does not know any more: {missing}")
+    return found
+
+
+def edit(cycle: str, sky: dict, ids: dict[str, dict]) -> dict:
     taken = {item["layername"] for item in sky.get("weatherlayers") or []}
     if clash := sorted(taken & {recipe.name for recipe in recipes.ALL}):
         sys.exit(f"{cycle}: the game has layers with our names: {clash}")
@@ -139,9 +152,10 @@ def main() -> int:
         parser.error("--toolkit or the environment variable BL4_TOOLKIT is needed")
     with ThreadPoolExecutor(6) as pool:
         skies = dict(zip(CYCLES, pool.map(lambda cycle: sky_record(Path(args.toolkit), cycle), CYCLES), strict=True))
+    ids = ids_of(skies[CYCLES[0]], skies)
     mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.9.0", "build": BUILD, "layer": LAYER,
            "notes": "Adds the WTU_ weathers to the skies of the open world and the DLC maps. Changes nothing the game has.",
-           "edits": [edit(cycle, sky) for cycle, sky in skies.items()]}
+           "edits": [edit(cycle, sky, ids) for cycle, sky in skies.items()]}
     args.out.mkdir(parents=True, exist_ok=True)
     source = args.out / "mod.json"
     source.write_text(json.dumps(mod, indent=1), encoding="utf-8")

@@ -66,6 +66,23 @@ class Pack(unittest.TestCase):
                         self.assertLess(float(item["data"]), 100, recipe.name)
         self.assertFalse(any("sun_colour" in recipe.values for recipe in recipes.ALL))
 
+    def test_one_list_of_ids_for_all_skies(self) -> None:
+        """Every weather is complete on every map, and nothing is guessed: another id or another collection stops the build."""
+        names = [*recipes.SCALARS.values(), *recipes.VECTORS.values()]
+        world = {"parametercollection": "MPC", "allowedscalarparameters": [{"parametername": name, "id": IDS[name]} for name in names]}
+        short = {"parametercollection": "MPC", "allowedscalarparameters": [{"parametername": names[0], "id": IDS[names[0]]}]}
+        self.assertEqual(build_pack.ids_of(world, {"DLC": short}), IDS)
+        other = {"parametercollection": "MPC", "allowedscalarparameters": [{"parametername": names[0], "id": {"a": "9"}}]}
+        for wrong in ({"DLC": {**short, "parametercollection": "another one"}}, {"DLC": other}):
+            with self.assertRaises(SystemExit):
+                build_pack.ids_of(world, wrong)
+        with self.assertRaises(SystemExit):
+            build_pack.ids_of(short, {})
+        for recipe in recipes.ALL:
+            stated = {p["parametername"] for key in ("overridescalarparameters", "overridevectorparameters") for p in build_pack.layer(recipe, IDS, 6730.0).get(key, [])}
+            values = recipes.values_of(recipe)
+            self.assertEqual(stated, {name for table in (recipes.SCALARS, recipes.VECTORS) for short, name in table.items() if short in values}, recipe.name)
+
     def test_only_assets_of_the_base_game(self) -> None:
         self.assertTrue(all(path.startswith("Asset'/Game/Common/Weather/") for path in recipes.CLOUDS.values()))
 

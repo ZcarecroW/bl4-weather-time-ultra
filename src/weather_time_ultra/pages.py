@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from . import letters, presets
 from . import settings as s
 from .canvas import BOLD, DESIGN_H, DESIGN_W, Part
-from .catalog import GROUPS, LOOKS, OPEN_CLIMATES, WORLD, Look, resolve
+from .catalog import GROUPS, HALL, LOOKS, OPEN_CLIMATES, WORLD, Look, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, hour_text, is_night
 from .lottery import MOST
 from .stories import THEMES, Story
@@ -104,7 +104,8 @@ class Pages:
             self._box(CX, y, 5, 46, AMBER, 3)
             lines = letters.wrap(text, CW - 270, 14)
             self._text(CX + 18, y + (46 - letters.height(lines, 14)) / 2, CW - 270, 44, lines, 14, AMBER)
-            self._button(CX + CW - 236, y + 5, 230, 36, words, act, lambda text=text, words=words: (words, text), size=15)
+            self._button(CX + CW - 236, y + 5, 230, 36, words, lambda act=act: self.ask(asked) if (asked := act()) is not None else None,
+                         lambda text=text, words=words: (words, text), size=15)
             y += 52
         return y
 
@@ -202,7 +203,7 @@ class Pages:
             if look.base and sky != WORLD:
                 note = t("here.world")
             elif shown is None:
-                note = t("here.nothing")
+                note = t("here.hall" if here == HALL else "here.nothing")
             elif look.needs_file and not d.file:
                 note = t("here.file", d.shown_name(shown))
             elif shown.look != look.name:
@@ -246,7 +247,9 @@ class Pages:
 
         def more() -> str:
             parts = [t("stories.again") + (" " + t("stories.moves") if story.moves_time else "")]
-            if story.hours is not None:
+            if story.name not in s.told_stories():
+                parts.append(t("stories.silent"))
+            elif story.hours is not None:
                 parts.append(t("stories.only", *(hour_text(hour) for hour in story.hours)))
             return "\n\n".join(parts)
         return self._about(f"story.{story.name}.say", self.d.title(story.name), more, lambda: self.d.rules.story(story.name))
@@ -260,19 +263,26 @@ class Pages:
         self._button(CX, CY + 92, 500, 40, t("stories.now"), lambda: self.ask(rules.story()), self._about("start.story.about", t("stories.now")))
         self._button(CX + 510, CY + 92, 500, 40, t("stories.end"), d.end_story if d.teller.telling else None, self._about("stories.end.about"),
                      faint=not d.teller.telling)
-        allowed = frozenset(s.told_themes())
+        told = s.told_stories()
+        allowed = frozenset(BOOK[name].theme for name in told)
         self._chips(CY + 144, [(theme, t("theme." + theme), THEME_TINT[theme]) for theme in THEMES], self.theme, "theme",
                     lambda theme: self._about(f"theme.{theme}.about"), allowed)
-        self._lines(CX, CY + 195, 640, t(f"theme.{self.theme}.about"))
-        on = self.theme in allowed
-        theme = self.theme
-        self._button(CX + 660, CY + 193, 350, 38, f"{t('stories.kind')}: {t('on' if on else 'off')}", lambda: self.ask(rules.theme(theme, not on)),
+        self._lines(CX, CY + 193, 470, t(f"theme.{self.theme}.about"), 14)
+        theme, on = self.theme, bool(s.themes[self.theme].value)
+        shown = [story for story in BOOK.values() if story.theme == theme]
+        many = sum(story.name in told for story in shown)
+        state = t("off") if not on else t("on") if many == len(shown) else f"{many}\xa0/\xa0{len(shown)}"
+        self._button(CX + 480, CY + 193, 250, 44, f"{t('stories.kind')}: {state}", lambda: self.ask(rules.theme(theme, not on)),
                      self._about("stories.kind.about", question=lambda: rules.theme(theme, not on)), on=on, size=15)
-        shown = [story for story in BOOK.values() if story.theme == self.theme]
+        for x, key, all_of_them in ((CX + 740, "stories.all", True), (CX + 880, "stories.none", False)):
+            self._button(x, CY + 193, 130, 44, t(key), lambda every=all_of_them: self.ask(rules.singles(theme, every)), self._about(key + ".about"), size=15)
         for i, story in enumerate(shown):
-            self._button(CX + i % 4 * 254, CY + 242 + i // 4 * 50, 246, 44, d.title(story.name), lambda name=story.name: self.ask(rules.story(name)),
-                         self._about_story(story), on=d.teller.story is story, size=16, stripe=THEME_TINT[story.theme])
-        self._waits("stories", CY + 250 + math.ceil(len(shown) / 4) * 50)
+            x, y, name, may = CX + i % 4 * 254, CY + 250 + i // 4 * 45, story.name, story.name in told
+            self._button(x, y, 204, 40, d.title(name), lambda name=name: self.ask(rules.story(name)), self._about_story(story), on=d.teller.story is story,
+                         size=16, stripe=THEME_TINT[theme], faint=not may)
+            self._tick(x + 206, y, 40, 40, f"{d.title(name)}: {t('on' if may else 'off')}", may, lambda name=name, may=may: self.ask(rules.single(name, not may)),
+                       self._about("stories.single.about", d.title(name), question=lambda name=name, may=may: rules.single(name, not may)))
+        self._waits("stories", CY + 255 + math.ceil(len(shown) / 4) * 45)
 
     # --- lottery -------------------------------------------------------------------------------------------------------------------
     def _page_lottery(self) -> None:

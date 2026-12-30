@@ -88,6 +88,7 @@ class Sky:
         self.CinematicTimeOfDay = 0.0
         self.weather: dict[str, str] = {}         # base sky -> layer on the screen
         self.bases: dict[str, str] = {}           # zone -> base sky put over it
+        self.names: dict[str, str] = {}           # zone -> its name in the list of those
         self.listed: dict[str, str] = {}          # WorldWeatherData of the actor
         self.held: set[str] = set()               # base skies whose list is held by a wish without an end
         self.dirty: set[str] = set()
@@ -302,6 +303,8 @@ class Zone(standins.Thing):
 
     def __init__(self, cls: str, sky: Sky, base: str, box: tuple[float, float] = (0.0, 0.0)) -> None:
         super().__init__(cls, sky=sky, StartLayer=base, TimeOfDayCycleDef=Obj(_name=sky.sky), Priority=1, box=box)
+        self.Name = f"{cls}_UAID_{self._number}"
+        sky.names[str(self._number)] = "WorldTimeOfDayActor" if cls == "WorldTimeOfDayActor" else self.Name
 
     def __getattr__(self, name: str) -> Any:
         if name in ("sky", "__setstate__"):
@@ -321,6 +324,11 @@ class Zone(standins.Thing):
     def WorldWeatherData(self) -> list[Any]:
         fades = {f"{self.sky.sky}_{base}_Forecast": fade for base, fade in self.sky.fades.items()}
         return [Obj(ForecastCurveId=curve, CurrentWeather=layer or "None", TransitionTime=fades.get(curve, 5.0)) for curve, layer in self.sky.listed.items()]
+
+    @property
+    def WorldBaseLayerOverrides(self) -> list[Any]:
+        """Every base sky that was put over a zone, by the mod or by the game: a boss fight does that [148607d00, 14571d786, 140d39748]."""
+        return [Obj(ZoneId=self.sky.names[number], BaseLayerOverride=base, TransitionTime=5.0) for number, base in self.sky.bases.items()]
 
     @property
     def SkyLightComponent(self) -> Any:
@@ -499,6 +507,7 @@ class Session(standins.Game):
         self.lines: list[str] = []                # what the mod wrote to the log
         self.other_mods: list[Any] = []
         self.contexts: list[str] = []
+        self.swapped: dict[str, str] = {}         # zone -> base sky that the game itself has put over it
         self.dies_while_saving = False
         paks = tmp / "OakGame" / "Content" / "Paks"
         paks.mkdir(parents=True, exist_ok=True)
@@ -572,6 +581,11 @@ class Session(standins.Game):
                 standins.call(standins.TICK, standins.Thing("CameraModifier"))
             self.sky.light.frame(self.sky.shown)
         self.paused = False
+
+    def swap(self, base: str) -> None:
+        """A script of the game puts another base sky over the map (TimeOfDayBlueprintLibrary.TransitionToLayer, 148601a78)."""
+        number = str(self.zones[0]._number)
+        self.sky.bases[number] = self.swapped[number] = base
 
     def hitch(self, seconds: float) -> None:
         """One single frame that takes so long, for example while the next part of the world is loaded."""

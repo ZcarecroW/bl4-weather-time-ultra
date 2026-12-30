@@ -49,7 +49,8 @@ class Referee:
         base = catalog.LOOKS[ruling].base if ruling in catalog.LOOKS and world else ""
         self.say(not (s.lottery_on.value and not story and not held and not d.lottery.current and any(s.ticket_counts().values())), "the lottery draws nothing")
         for zone in game.zones:
-            self.say(zone.base == (base or zone.StartLayer), f"base sky {zone.base}, wanted {base or zone.StartLayer}")
+            own = game.swapped.get(str(zone._number), zone.StartLayer)
+            self.say(zone.base == (base or own), f"base sky {zone.base}, wanted {base or own}")
         for shown_base in {zone.base for zone in game.zones}:
             climate = catalog.climate_of(game.sky.sky.casefold(), shown_base)
             look = s.region_looks().get(climate, ruling) if held and not story and world else ruling
@@ -127,7 +128,7 @@ class TruthTest(unittest.TestCase):
 
     def more(self, game: se.Session, rng: random.Random) -> str:
         """What the other monkey does not know."""
-        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene"))
+        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene", "mission", "boss"))
         if what == "pause" and not game.guests:
             game.pause(rng.uniform(1, 90), 0.1, rng.random() < 0.8)
             if rng.random() < 0.4:                # a key while the menu is open
@@ -151,6 +152,12 @@ class TruthTest(unittest.TestCase):
             game.mod.disable()
             game.run(rng.uniform(0.1, 20), 0.1)
             game.mod.enable()
+        elif what == "mission":                   # sets the clock, some of them twice
+            for _ in range(rng.randint(1, 2)):
+                game.sky.jump(rng.random())
+                game.run(rng.uniform(0.1, 6), 0.1)
+        elif what == "boss" and game.sky.sky != "ToD_World_P":
+            game.swap(rng.choice(("Phase_1", "Phase_2", "VotD_Vault")))
         elif what == "hitch":
             for _ in range(rng.randint(1, 4)):
                 game.hitch(rng.uniform(0.3, 4))

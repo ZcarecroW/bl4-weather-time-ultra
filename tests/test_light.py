@@ -1,0 +1,140 @@
+"""The world gets the light of the sky one sees. Without help of the mod the game leaves it behind (docs/how-it-works.md, "Light").
+
+    python -I tests/test_light.py
+"""
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from session import GRASS, Session, Sky, standins  # noqa: E402
+
+NOON, NIGHT = 0.387, 0.86
+
+
+class Rule(unittest.TestCase):
+    """The game alone: the mistake must exist in the simulation, or the tests below prove nothing."""
+
+    def test_a_jump_leaves_the_light_behind(self) -> None:
+        sky = Sky({"G_Clear"}, True, NOON)
+        sky.weather, sky.picture = {}, {}
+        sky.jump(NIGHT)
+        for _ in range(40 * 20):                  # forty seconds at 20 frames each
+            sky.tick(0.05)
+        self.assertGreater(sky.light.rounds, 0)   # the game did renew the light ...
+        self.assertAlmostEqual(sky.light.seen[0], NOON, 2)                   # ... with the sky of noon
+        self.assertFalse(sky.light_is_right)
+
+    def test_a_clock_that_stands_keeps_the_old_light_for_ever(self) -> None:
+        sky = Sky({"G_Clear"}, True, NOON)
+        sky.pause(True)
+        sky.jump(NIGHT)
+        for _ in range(600 * 20):
+            sky.tick(0.05)
+        self.assertAlmostEqual(sky.light.seen[0], NOON, 2)
+
+
+class Light(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="wtu_")
+        self.addCleanup(self._tmp.cleanup)
+
+    def tearDown(self) -> None:
+        self.assertEqual(standins.ERRORS, [])
+
+    def session(self, **named: object) -> Session:
+        game = Session(Path(self._tmp.name), **named)
+        game.settings.stories_on.value = False
+        game.run(3.0)
+        return game
+
+    def everybody_right(self, game: Session, when: str) -> None:
+        for number, sky in enumerate((game.sky, *game.guests)):
+            self.assertTrue(sky.light_is_right, (when, f"guest {number}" if number else "host", sky.light.seen, sky.shown))
+
+    def test_from_day_to_night_and_back(self) -> None:
+        for frozen in (False, True):
+            game = self.session(guests=2)
+            game.settings.freeze.value = frozen
+            game.run(1.0)
+            for hour in (23.0, 12.0, 2.0, 6.5, 20.1):
+                game.do(lambda hour=hour: game.director.set_hour(hour), 0.1)
+                game.run(30.0)                    # the weather that the jump has drawn is over too
+                self.everybody_right(game, f"{hour} o'clock, frozen: {frozen}")
+
+    def test_soon(self) -> None:
+        """Not after half a minute: two rounds of light, plus the wish itself."""
+        game = self.session(guests=1)
+        game.do(lambda: game.director.set_hour(23.0), 0.1)
+        game.run(3.0)
+        for sky in (game.sky, game.guests[0]):
+            self.assertAlmostEqual(sky.light.seen[0], sky.now, 2)
+
+    def test_the_sun_on_the_mouse(self) -> None:
+        for frozen in (False, True):
+            game = self.session(guests=1)
+            game.settings.freeze.value = frozen
+            game.run(1.0)
+            for step in range(12):                # from noon to midnight in a second
+                game.director.drag(12.0 + step)
+                game.run(0.1)
+            game.director.drag(None)
+            game.run(6.0)
+            self.everybody_right(game, f"frozen: {frozen}")
+
+    def test_a_storm_darkens_the_world(self) -> None:
+        for frozen in (False, True):
+            game = self.session(guests=1)
+            game.settings.freeze.value = frozen
+            game.do(lambda: game.director.choose("heavy_rain"))
+            game.run(30.0)
+            self.assertEqual(game.sky.picture[GRASS], "G_Rain_Heavy")
+            self.assertTrue(game.sky.light_is_right, frozen)
+            if frozen:                            # with a running clock a guest's light follows as slowly as in the game without the mod
+                self.assertTrue(game.guests[0].light_is_right)
+            game.do(game.director.free)
+            game.run(40.0)
+            self.assertTrue(game.sky.light_is_right, frozen)
+
+    def test_again_and_again_in_a_frozen_night(self) -> None:
+        """A guest's light needs a time that is lower than the last one. It may not climb back in between, and not run away."""
+        game = self.session(guests=1)
+        game.do(lambda: game.director.set_hour(23.0))
+        game.do(game.director.toggle_freeze)
+        stood = game.sky.now
+        for look in ("rain", "clear", "foggy", "heavy_rain") * 3:
+            game.do(lambda look=look: game.director.choose(look))
+            game.run(30.0)
+            self.everybody_right(game, look)
+        self.assertLess(abs(game.sky.now - stood), 1.0 / 1440.0)
+
+    def test_a_fast_clock(self) -> None:
+        game = self.session(guests=1)
+        options = game.settings
+        options.clock.value, options.day_speed.value, options.night_speed.value = "Own speed", 60.0, 60.0
+        game.run(20.0)
+        self.assertLess(abs(game.sky.light.seen[0] - game.sky.now), 0.03)
+
+    def test_it_ends(self) -> None:
+        """No light on demand when nothing changes: that is what the game saves its time with."""
+        game = self.session()
+        game.do(lambda: game.director.set_hour(23.0))
+        game.do(game.director.toggle_freeze)
+        game.run(60.0)
+        rounds = game.sky.light.rounds
+        game.run(60.0)
+        self.assertEqual(game.sky.light.rounds, rounds)
+
+    def test_the_mod_goes(self) -> None:
+        game = self.session(guests=1)
+        game.do(lambda: game.director.set_hour(23.0))
+        game.run(5.0)
+        game.package.take_out()
+        game.run(11.0)
+        self.assertAlmostEqual(game.sky.light.seen[0], game.sky.now, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

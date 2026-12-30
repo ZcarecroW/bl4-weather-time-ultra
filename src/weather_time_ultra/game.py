@@ -7,6 +7,10 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
 - A change of weather fades by a timer, but the sky is only drawn anew when the clock moves or a new time arrives. A clock that stands
   would show the new weather late or never, on every machine. So the sky of a standing clock is drawn anew five times a second.
 - The "cinematic" time of the same actor is not replicated at all and stops the host's clock without a word to the guests.
+- The light that the sky throws on the world is a picture of its own. The game renews it after 15 minutes of its day (70 seconds), in a
+  round of 17 frames, with the sky as it was at the end of the round before; what is asked for meanwhile is forgotten. Nobody notices
+  while the day goes its way. After a jump from noon to midnight the world stays as bright as at noon, for minutes, and for ever when
+  the clock stands. So whoever changes the sky has to ask for light again and again until two rounds are over: "the light" below.
 """
 
 from __future__ import annotations
@@ -26,6 +30,11 @@ from .keeper import Region
 HOLD_FOR = 1.0e6                                  # seconds: "until something else is asked"
 PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock into its property a frame later: send again
 HAIR, DRAW_EVERY = 1.2e-7, 2                      # see World._keep; at every second step of the clock
+SETTLES = 3.0                                     # seconds after the last change until the light is surely right: twice 17 frames at 12 fps
+LIGHT_EVERY, LIGHT_CALMLY = 0.1, 0.5              # seconds between two requests: after a change / while a weather is on its way
+LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
+LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
+SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 
 
@@ -78,7 +87,15 @@ class World:
         self.moved = False                        # whether the clock ever went another way than the game's own
         self._pushes: list[float] = []
         self._stand: float | None = None          # where the clock stands
+        self._sunk = 0.0                          # how far below that the time is that was sent last
         self._steps = 0
+        self._now = 0.0
+        self._change = 0.0                        # seconds that the change needs which was just begun
+        self._light_until = self._light_at = 0.0
+        self._lit: float | None = None            # the time of day whose light was asked for last
+        self._lit_when = 0.0
+        self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
+        self._run_past = False                    # it was moved fast: one step too far and back, see _keep
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -106,6 +123,7 @@ class World:
         if (address := actor._get_address()) != self._address:
             self._address, self.new_map, self.base, self._paused_by_us = address, True, "", False
             self._pushes, self._based = [], None
+            self._stand, self._lit = None, None
         if not self.host:
             return False
         state = ENGINE.GameViewport.World.GameState
@@ -170,6 +188,7 @@ class World:
         if not bool(actor.bEnableWeather):        # a map without weather: only then the list goes to the guests
             set_flag(actor, "bEnableWeather", True)
         zone.TransitionWeatherLayer(self._forecast(layer, fade, False))
+        self._sky_changes(fade)
         self.push()
         return True
 
@@ -178,6 +197,7 @@ class World:
         zone = self._zone(region)
         if zone is not None:
             zone.TransitionWeatherLayer(self._forecast(layer, fade, True))
+            self._sky_changes(fade + 1.0)
             self.push()
 
     def set_base(self, base: str, fade: float) -> bool:
@@ -202,6 +222,7 @@ class World:
             if self._based is not None and sky == catalog.WORLD and (address := zone._get_address()) not in self._based:
                 self._based.add(address)
                 zone.TransitionBaseLayer(self.base or _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky], float(fade))
+                self._sky_changes(fade)
             if sky in catalog.SKIES or zone is actor:
                 self._zones.setdefault((sky, self._base_of(sky, zone)), WeakPointer(zone))
 
@@ -220,14 +241,18 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
+        if order.do is Do.RUN and self._paused_by_us and self.guests and self._now < self._rest_until:
+            order = Order(Do.HOLD, order.at)
         if order.do is Do.RUN and not self._paused_by_us:
             return False
         library = _library("TimeOfDayBlueprintLibrary")
         self.moved = True
         jumped = order.do is Do.JUMP
+        if jumped or order.do is Do.MOVE:
+            self._light_for(order.at, jumped)
         if jumped:
             library.SetTimeOfDay(pc, order.at)    # the game's own way: also moves its events and forecasts
-        if order.do is Do.RUN or (jumped and order.then_run):
+        if order.do is Do.RUN or (jumped and order.then_run and not self.guests):
             if self._paused_by_us:
                 library.StartTimeOfDay(pc)
                 self._paused_by_us = False
@@ -260,13 +285,54 @@ class World:
 
         Here the same time is simply drawn again. A guest's game only draws when the number it gets has changed, so with guests it goes
         a hair forth and back: two steps of a 32 bit number, 0.0008 seconds of the game's day. Unreal ignores a turn of the sun that
-        small, so its light and the shadows in memory stay as they are."""
-        if self._stand is None or abs(distance(self._stand, at)) > SAME:
-            self._stand = at                      # never the moved time itself, or the clock would creep
+        small, so its light and the shadows in memory stay as they are.
+
+        And a guest's game only asks for new light when the time it gets is 15 minutes later than at its last request, or earlier, if
+        only by a hair. So while the light has to follow, the time sinks a little with each step, and does not climb back afterwards.
+        After a fast move the last request may be 14 minutes old: then the guests are sent once beyond the 15 minutes and back."""
+        if self._stand is None or abs(distance(self._stand, at)) > SAME + self._sunk:
+            self._stand, self._sunk = at, 0.0     # never the moved time itself, or the clock would creep
         self._steps += 1
-        if self._steps % DRAW_EVERY == 0:
-            forth = self.guests and self._steps % (2 * DRAW_EVERY)
-            self._draw_at(actor, (self._stand + (HAIR if forth else 0.0)) % 1.0)
+        if not self.guests:
+            if self._steps % DRAW_EVERY == 0:
+                self._draw_at(actor, self._stand)
+            return
+        if self._run_past:
+            self._run_past = False
+            self._draw_at(actor, self._stand)
+            actor.TimeOfDay = self._stand + 1.1 * LIGHT_RULE * (1 if self._stand < 0.9 else -1)      # only sent: here nobody sees it
+        elif self._now < self._rest_until:
+            self._sunk += SINK
+            self._draw_at(actor, (self._stand - self._sunk) % 1.0)
+        elif self._steps % DRAW_EVERY == 0:
+            forth = self._steps % (2 * DRAW_EVERY) != 0
+            self._draw_at(actor, (self._stand - self._sunk + (HAIR if forth else 0.0)) % 1.0)
+
+    # --- the light -----------------------------------------------------------------------------------------------------------------
+    def _sky_changes(self, seconds: float) -> None:
+        """The sky looks different from now on, or will within so many seconds."""
+        self._change = max(self._change, seconds + SETTLES)
+
+    def _light_for(self, at: float, jumped: bool) -> None:
+        """The clock goes to another time. A slow one gets new light every now and then, a jump until the light is right."""
+        if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
+            return
+        self._run_past = not jumped and self._lit is not None and self._now - self._lit_when < 1.0
+        if jumped or self._run_past:
+            self._rest_until = self._now + SETTLES
+        self._lit, self._lit_when = at, self._now
+        self._sky_changes(0.0)
+
+    def light(self, now: float) -> None:
+        """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it."""
+        self._now = now
+        if self._change:
+            self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
+        if now >= self._light_until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
+            return
+        self._light_at = now + (LIGHT_EVERY if self._light_until - now <= SETTLES else LIGHT_CALMLY)
+        if (sky := actor.SkyLightComponent) is not None:
+            sky.GbxTriggerSkyEnvMapUpdate()
 
     def run_free(self) -> None:
         """The clock belongs to the game again."""

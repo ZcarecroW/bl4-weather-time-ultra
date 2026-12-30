@@ -247,6 +247,7 @@ def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunc
 @guarded
 def _whole_turn(now: float) -> None:
     if _Turn.gone_at:
+        attempt("light", director.world.light, now)       # the world still gets the light of the time it was given back to
         if now > _Turn.gone_at:
             _say_goodbye()
         return

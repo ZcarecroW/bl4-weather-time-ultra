@@ -154,6 +154,7 @@ class Director:
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
             attempt("time", self._time, passed)
         self.world.push_due(now)
+        attempt("light", self.world.light, now)
         if now >= self._save_at:
             self._save_at = now + SAVE_EVERY
             self.save()

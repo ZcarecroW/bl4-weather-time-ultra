@@ -7,7 +7,8 @@ The rules are those read in the game's code (docs/how-it-works.md):
 - the actor sends when somebody calls ForceNetUpdate;
 - the "cinematic" time is known to nobody but the machine it is set on, and stops the clock there;
 - a jump of the clock draws a new weather; an unknown weather layer is ignored;
-- a change of weather fades by a timer, but the picture is only drawn anew when the clock moves or a new time arrives.
+- a change of weather fades by a timer, but the picture is only drawn anew when the clock moves or a new time arrives;
+- the light that the sky throws on the world is a picture of its own (class Light), renewed only on demand.
 """
 
 from __future__ import annotations
@@ -34,8 +35,28 @@ class Struct(Obj):
     _type = Obj(_find_prop=lambda _name: Obj(FieldMask=0))
 
 
+class Light:
+    """The light of the sky on the world, as the renderer of the game makes it (142f8f540): only while a request is open, spread over 17
+    frames. A request that comes meanwhile changes nothing and is gone with the end of the round. And the sky that a round uses was
+    looked at when the round before ended: the world is always one round behind."""
+    FRAMES = 17
+
+    def __init__(self, sky: Any) -> None:
+        self.seen = self._looked_at = sky             # what lights the world; what the next round will use
+        self.wanted, self._frame, self.rounds = False, 0, 0
+
+    def frame(self, sky: Any) -> None:
+        if not self.wanted:
+            return
+        self._frame += 1
+        if self._frame == self.FRAMES:
+            self.seen, self._looked_at, self.wanted, self._frame = self._looked_at, sky, False, 0
+            self.rounds += 1
+
+
 class Sky:
     """Subsystem and actor of one machine."""
+    LIGHT_AFTER = 15.0 / 1440.0                       # SkyLightEnvMapUpdateFrequency: 15 minutes of the game's day
 
     def __init__(self, layers: set[str], authority: bool, time: float = 0.3, sky: str = "ToD_World_P") -> None:
         self.layers, self.authority, self.sky = {name.casefold() for name in layers}, authority, sky
@@ -56,9 +77,26 @@ class Sky:
         self.picture: dict[str, str] = {}         # what the player really sees when a fade is over
         self.fading: dict[str, float] = {}        # base sky -> seconds left
         self.gap = self.longest_gap = 0.0         # seconds without a new picture during a fade
+        self.shown = self._look()                 # what the sky looks like on the screen
+        self.light, self._lit_at = Light(self.shown), time
+
+    def _look(self) -> tuple[Any, ...]:
+        return self.now, tuple(sorted((base, layer, round(max(self.fading.get(base, 0.0), 0.0), 2)) for base, layer in self.weather.items()))
+
+    @property
+    def light_is_right(self) -> bool:
+        """The world is lit by the sky one sees: the same weather, and the same time, as exactly as the game itself takes it."""
+        apart = abs((self.light.seen[0] - self.shown[0] + 0.5) % 1.0 - 0.5)
+        return apart < (1.0 if self.bTimeOfDayPaused else 16.0) / 1440.0 and self.light.seen[1] == self.shown[1]
 
     def tick(self, seconds: float) -> None:
-        self.fading = {base: left - seconds for base, left in self.fading.items()}
+        self._tick(seconds)
+        self.light.frame(self.shown)
+
+    def _tick(self, seconds: float) -> None:
+        before, self.fading = self.fading, {base: left - seconds for base, left in self.fading.items()}
+        if any(left > 0 >= self.fading[base] for base, left in before.items()):
+            self.ask_for_light(True)              # 143c26eb0: the new clouds have arrived, on every machine
         self.gap += seconds
         if any(left > 0 for left in self.fading.values()):
             self.longest_gap = max(self.longest_gap, self.gap)
@@ -75,6 +113,22 @@ class Sky:
         for base, layer in self.weather.items():
             if self.fading.get(base, 0.0) <= 0.0:
                 self.picture[base] = layer
+        if (look := self._look()) != self.shown:  # some value has changed: only then the game thinks of the light
+            values, self.shown = 20 if look[1] != self.shown[1] else 2, look
+            for _ in range(values):
+                self.ask_for_light(False)
+
+    def ask_for_light(self, force: bool) -> None:
+        """140fa3984. A forced request is repeated with every 64th value that changes, four times."""
+        if force:
+            self._repeat = 257
+        if self._repeat:
+            self._repeat -= 1
+            force = force or self._repeat % 64 == 0
+        if force or self.TimeOfDay - self._lit_at >= self.LIGHT_AFTER or self.TimeOfDay < self._lit_at:
+            self.light.wanted, self._lit_at = True, self.TimeOfDay
+
+    _repeat = 0
 
     @property
     def seen_time(self) -> float:
@@ -106,6 +160,7 @@ class Sky:
         if not self.authority or forecast.layer.casefold() not in self.layers:
             return
         self.log.append((base, forecast.layer))
+        self.ask_for_light(True)                  # 1418431ec
         self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
         self.ForceNetUpdate()
 
@@ -187,6 +242,10 @@ class Zone(standins.Thing):
     @property
     def WorldWeatherData(self) -> list[Any]:
         return [Obj(ForecastCurveId=curve, CurrentWeather=layer or "None") for curve, layer in self.sky.listed.items()]
+
+    @property
+    def SkyLightComponent(self) -> Any:
+        return Obj(GbxTriggerSkyEnvMapUpdate=lambda: setattr(self.sky.light, "wanted", True))
 
     @property
     def base(self) -> str:

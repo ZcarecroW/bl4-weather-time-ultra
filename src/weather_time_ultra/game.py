@@ -76,14 +76,13 @@ class World:
     def __init__(self) -> None:
         self._pc = WeakPointer()
         self._actor = WeakPointer()
-        self._address = 0
         self.new_map = False
         self.host = False
         self.guests = 0
         self.sky = ""
         self.base = ""                            # base sky of a combination, empty = the game's own
         self._zones: dict[tuple[str, str], WeakPointer] = {}                 # the world drops zones while you travel
-        self._based: set[int] | None = None       # zones that got their base sky from us; None: we never changed one on this map
+        self._based: dict[int, WeakPointer] | None = None                    # zones that got their base sky from us; None: none ever on this map
         self._paused_by_us = False
         self.moved = False                        # whether the clock ever went another way than the game's own
         self._pushes: list[float] = []
@@ -96,8 +95,10 @@ class World:
         self._lit: float | None = None            # the time of day whose light was asked for last
         self._lit_when = 0.0
         self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
+        self._hand_until = 0.0                    # the same for a clock that the mod moves: only after a jump or a hand on the sun
         self._run_past = False                    # it was moved fast: one step too far and back, see _keep
         self._strolls = False                     # it is being moved slowly: the light follows in steps
+        self._scene = False                       # a cutscene has the light
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -121,9 +122,10 @@ class World:
         self.sky = self._sky_of(actor)
         if self.sky.startswith("tod_cycle_mainmenu"):
             return False
+        before = self._actor()                    # None when that map is gone: the new actor may lie at the same address
         self._pc, self._actor = WeakPointer(pc), WeakPointer(actor)
-        if (address := actor._get_address()) != self._address:
-            self._address, self.new_map, self.base, self._paused_by_us = address, True, "", False
+        if before is None or before._get_address() != actor._get_address():
+            self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
             self._pushes, self._based = [], None
             self._stand, self._lit = None, None
         if not self.host:
@@ -208,7 +210,7 @@ class World:
             return False
         if self._pc() is None or self._actor() is None:
             return False
-        self.base, self._based = base, set()
+        self.base, self._based = base, {}
         self.refresh_zones(fade)
         self.push()
         return True
@@ -221,8 +223,8 @@ class World:
             return
         for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
             sky = self._sky_of(zone)
-            if self._based is not None and sky == catalog.WORLD and (address := zone._get_address()) not in self._based:
-                self._based.add(address)
+            if self._based is not None and sky == catalog.WORLD and ((known := self._based.get(address := zone._get_address())) is None or known() is None):
+                self._based[address] = WeakPointer(zone)                     # a new zone may lie where a dropped one was
                 zone.TransitionBaseLayer(self.base or _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky], float(fade))
                 self._sky_changes(fade)
             if sky in catalog.SKIES or zone is actor:
@@ -243,16 +245,18 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
-        if order.do is Do.RUN and self._paused_by_us and self.guests and self._now < self._rest_until:
-            order = Order(Do.HOLD, order.at)
+        if self.guests and (self._now < self._rest_until and order.do is Do.RUN and self._paused_by_us
+                            or self._now < self._hand_until and order.do is Do.MOVE and not order.by_hand
+                            and self._lit is not None and abs(distance(self._lit, order.at)) < LIGHT_STEP):
+            order = Order(Do.HOLD, order.at if self._stand is None else self._stand)
         if order.do is Do.RUN and not self._paused_by_us:
             return False
         library = _library("TimeOfDayBlueprintLibrary")
         self.moved = True
         jumped = order.do is Do.JUMP
         if jumped or order.do is Do.MOVE:
-            self._light_for(order.at, jumped)
-        elif self._strolls:                       # the slow way is over: now the light has to be right
+            self._light_for(order.at, jumped, order.by_hand)
+        elif self._strolls and not order.on_the_way:                         # the slow way is over: now the light has to be right
             self._strolls = False
             self._sky_changes(0.0)
         if jumped:
@@ -278,12 +282,12 @@ class World:
             self.push()
         return jumped
 
-    @staticmethod
-    def _draw_at(actor: Any, at: float) -> None:
+    def _draw_at(self, actor: Any, at: float) -> None:
         """Draws the sky for this time, here and, with the next update, on every other machine. No new weather is drawn by lot."""
         actor.TimeOfDay = at
         actor.OnRep_TimeOfDay()
-        actor.ForceNetUpdate()
+        if self.guests:
+            actor.ForceNetUpdate()
 
     def _keep(self, actor: Any, at: float) -> None:
         """The clock stands, the sky lives: weather, fog and the way from one region to the next go on fading.
@@ -318,7 +322,21 @@ class World:
         """The sky looks different from now on, or will within so many seconds."""
         self._change = max(self._change, seconds + SETTLES)
 
-    def _light_for(self, at: float, jumped: bool) -> None:
+    def settle(self) -> None:
+        """A friend has arrived. His sky began at another time, and his world has the light of that: the clock rests until it is right."""
+        self._rest_until = self._now + SETTLES
+        if self._strolls:                         # a faster clock brings him new light by itself
+            self._hand_until = self._rest_until
+
+    def in_a_scene(self) -> bool:
+        """Whether a cutscene has sky and clock. It has a light of its own, too, so the world needs new one afterwards."""
+        was, actor = self._scene, self._actor()
+        self._scene = actor is not None and bool(actor.bUseCinematicTimeOfDay)
+        if was and not self._scene:
+            self._sky_changes(0.0)
+        return self._scene
+
+    def _light_for(self, at: float, jumped: bool, by_hand: bool) -> None:
         """The clock goes to another time. A slow one gets one round of light every now and then, a jump until the light is right."""
         if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
             return
@@ -326,6 +344,8 @@ class World:
         self._run_past = self.guests > 0 and not jumped and self._lit is not None and not self._strolls
         if jumped or self._run_past:
             self._rest_until = self._now + SETTLES
+        if jumped or by_hand:                     # not for a fast clock: it would stop for this again and again
+            self._hand_until = self._now + SETTLES
         self._lit, self._lit_when = at, self._now
         if self._strolls:
             self._change = max(self._change, LIGHT_EVERY / 2)                 # one request

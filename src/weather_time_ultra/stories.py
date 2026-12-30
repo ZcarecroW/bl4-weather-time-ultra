@@ -239,7 +239,7 @@ class Teller:
     def save(self, now: float) -> dict[str, Any]:
         data: dict[str, Any] = {"recent": list(self.recent)}
         if self.story is not None:
-            data |= {"story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
+            data |= {"clock": self.time is not None, "story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
                      "pace": round(self.pace, 3), "bold": round(self.bold, 3), "hands_off": self.hands_off}
         return data
 
@@ -249,21 +249,21 @@ class Teller:
         if not isinstance(data, dict):
             return
         recent = data.get("recent")
-        self.recent = [name for name in recent if name in self.stories][-12:] if isinstance(recent, list) else []
-        name = data.get("story")
+        self.recent = [name for name in recent if isinstance(name, str) and name in self.stories][-12:] if isinstance(recent, list) else []
+        name, beat = data.get("story"), data.get("beat")
         story = self.stories.get(name) if isinstance(name, str) else None
-        if story is None or data.get("beat") not in story.beats:
+        if story is None or not isinstance(beat, str) or beat not in story.beats:
             return
         self.story, self._since, self._told, self._encore = story, now, [], True
         self.hands_off = data.get("hands_off") is True
         self.pace, self.bold = _number(data.get("pace"), 0.55, 1.8, 1.0), _number(data.get("bold"), -2.0, 2.0, 0.0)
-        self._enter(data["beat"], now)
+        self._enter(beat, now)
         look = data.get("look")
         if isinstance(look, str) and look in self._possible(story, self.beat):
             self.look = look
-        self.time = None                          # a jump is not made twice
+        if self.time is not None and (self.time.goal is not None or data.get("clock") is False):
+            self.time = None                      # a jump is not made twice; a clock that stands or crawls goes on doing so
         self._until = now + _number(data.get("left"), 5.0, 7200.0, 60.0)
-
 
     def _possible(self, story: Story, beat: str) -> set[str]:
         own = {name for name, *_rest in parse(story.beats[beat].looks)}
@@ -271,7 +271,16 @@ class Teller:
         return own | palette | set(_BREATHING) | {name for look in own for name in self.relatives.get(look, ())}
 
 
+def finite(value: Any) -> float | None:
+    """The number, or None. The settings file can be edited by hand: there may be a word, nan, or a whole number with 400 digits."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    try:
+        return float(value) if math.isfinite(value) else None
+    except OverflowError:
+        return None
+
+
 def _number(value: Any, low: float, high: float, default: float) -> float:
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        return default
-    return min(high, max(low, float(value)))
+    found = finite(value)
+    return default if found is None else min(high, max(low, found))

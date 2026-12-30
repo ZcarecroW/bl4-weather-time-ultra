@@ -109,6 +109,8 @@ class Rules:
             climate = ""
         if not climate:
             changes += self._regions_go()
+        elif d.mode == HOLD and d.look and LOOKS[d.look].base:                    # under its sky there is only one region
+            changes.append(Change(d.t("change.weather_goes", d.name(d.look))))
         if not s.number(s.minutes):
             changes += self._lottery_goes("change.lottery_off")
         if info.hour is not None and d.world.sky == WORLD:
@@ -133,14 +135,21 @@ class Rules:
 
     def logic(self, on: bool) -> Question:
         d, changes = self.d, []
-        if on and d.mode == HOLD and d.look:
-            shown = resolve(d.look, d.place[0], d.climate, True, d.file)
-            if shown is not None and shown.look != d.look and LOOKS[d.look].needs_file <= d.file:
-                changes.append(Change(d.t("change.logic_look", d.name(d.look), d.shown_name(shown))))
+        held = [(d.look, d.place[0], d.climate), *((look, WORLD, climate) for climate, look in s.region_looks().items())]
+        for look, sky, climate in held if on and d.mode == HOLD else ():
+            shown = resolve(look, sky, climate, True, d.file) if look else None
+            if shown is not None and shown.look != look and LOOKS[look].needs_file <= d.file:
+                changes.append(Change(d.t("change.logic_look", d.name(look), d.shown_name(shown))))
         return Question(d.t("logic"), lambda: s.put(s.world_logic, on), changes)
 
     def time(self, hour: float) -> Question:
         return Question(hour_text(hour), lambda: self.d.set_hour(hour), [*self._hour(hour), *([] if s.freeze.value else self._story_lets_the_clock())])
+
+    def let_go_of_time(self) -> Question | None:
+        """Rewind or forward has just ended, and the clock is where the player wants it. None when it stays there by itself."""
+        question = self.time(self.d.hour)
+        question.act = _nothing
+        return question if question.changes else None
 
     def clock(self, mode: str) -> Question:
         changes = [*self._unfreeze(), *(self._skip_off() if mode in ("real", "loop") else self._story_lets_the_clock())]
@@ -164,9 +173,9 @@ class Rules:
             return None
         changes, other = self._story_ends(), None
         way = self._unfreeze() if s.freeze.value else self._clock_game() if s.clock_mode() in ("real", "loop") else []
-        if way and story.moves_time:
-            other = (d.t("other.story" if s.freeze.value else "other.clock"), lambda: d.tell(story.name))
+        if story.moves_time and (way := [*way, *self._skip_off()]):
             changes += way
+            other = (d.t("other.story" if s.freeze.value else "other.clock"), lambda: d.tell(story.name, hands_off=True))
         return Question(d.title(story.name), lambda: d.tell(story.name), changes, other)
 
     def stories(self, on: bool) -> Question:

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import os
 from collections.abc import Callable
 from pathlib import Path
@@ -12,10 +11,10 @@ from typing import Any
 from mods_base import BoolOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
 
 from . import catalog, lottery
-from .stories import THEMES
+from .stories import THEMES, finite
 from .words import LANGUAGES
 
-AUTO = "Auto"
+AUTO, REMOVE = "Auto", "Remove the mod"
 MESSAGES = ["My own actions", "Also stories", "None"]
 CLOCKS = {"The game's clock": "game", "Own speed": "speed", "Real clock of this PC": "real", "Loop between two times": "loop"}
 SKIPS = {"Nothing": "none", "The night": "night", "The day": "day"}
@@ -70,8 +69,8 @@ def groups(buttons: dict[str, Any]) -> list[Any]:
         GroupedOption("Time", [freeze, carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub], is_hidden=True),
         GroupedOption("Stories", [stories_on, quiet, *themes.values()], is_hidden=True),
         GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to], is_hidden=True),
-        GroupedOption("General", [buttons["where"], language, messages, ask_first, resume, buttons["reset"]]),
-        NestedOption("Remove the mod", [buttons["remove"]]),
+        GroupedOption("General", [buttons["where"], language, messages, ask_first, resume, buttons["reset"]], display_name="Weather & Time Ultra"),
+        NestedOption(REMOVE, [buttons["remove"]]),
         *HIDDEN,
     ]
 
@@ -103,7 +102,7 @@ def save_in_one_piece(mod: Any, plain: Callable[[], None]) -> None:
     """The SDK empties the settings file and then fills it again (``plain``): a game that dies in this moment takes all settings along.
     So it gets a new file to write to, and the finished one takes the place of the old one in a single step."""
     file = mod.settings_file
-    if file is None:
+    if file is None or file.suffix == ".new":     # the second: it is being written right now
         return
     fresh = file.with_suffix(".new")
     mod.settings_file = fresh
@@ -115,21 +114,22 @@ def save_in_one_piece(mod: Any, plain: Callable[[], None]) -> None:
         plain()
     finally:
         mod.settings_file = file
-        fresh.unlink(missing_ok=True)
+        try:
+            fresh.unlink(missing_ok=True)
+        except OSError:
+            pass                                  # it goes with the mod (leaving.py)
 
 
 def number(option: Any) -> float:
     """A slider's value inside its limits: the settings file can be edited by hand."""
-    value = option.value
-    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
-        value = option.default_value
-    return min(max(float(value), float(option.min_value)), float(option.max_value))
+    value = finite(option.value)
+    return min(max(float(option.default_value) if value is None else value, float(option.min_value)), float(option.max_value))
 
 
 def ticket_counts() -> dict[str, int]:
     saved = tickets.value if isinstance(tickets.value, dict) else {}
-    return {name: min(lottery.MOST, max(0, int(count))) for name, count in saved.items()
-            if name in catalog.LOOKS and isinstance(count, (int, float)) and not isinstance(count, bool) and math.isfinite(count)}
+    return {name: min(lottery.MOST, max(0, int(number))) for name, count in saved.items()
+            if name in catalog.LOOKS and (number := finite(count)) is not None}
 
 
 def favourite(place: int) -> str:

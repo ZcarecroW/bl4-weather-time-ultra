@@ -67,10 +67,17 @@ class MonkeyTest(unittest.TestCase):
         elif what == "hold" and window.is_open:
             held = [b for b in window.buttons if b.hold and b.widget() is not None]
             if held:
-                widget = rng.choice(held).widget()
-                widget.pressed = True
-                game.run(rng.uniform(0.1, 2))
-                widget.pressed = False
+                button = rng.choice(held)
+                if rng.random() < 0.5:            # with the mouse, or with the key while other keys are tapped
+                    button.widget().pressed = True
+                    game.run(rng.uniform(0.1, 2))
+                    button.widget().pressed = False
+                else:
+                    window._chosen = button.centre
+                    game.held.add("Enter")
+                    game.run(rng.uniform(0.1, 1))
+                    game.tap(rng.choice(("Down", "Left", "Gamepad_RightShoulder", "Escape")), 0.05)
+                    game.held.discard("Enter")
         elif what == "friend":
             if game.guests and rng.random() < 0.5:
                 game.guests.pop()
@@ -103,11 +110,13 @@ class MonkeyTest(unittest.TestCase):
             last = (seed, done[-12:])
             self.assertEqual(standins.ERRORS, [], last)
             self.assertTrue(0.0 <= game.sky.now <= 1.0, last)
+            game.run(0.5)
+            self.assertEqual(game.director.clock.scrub, 0, last)             # nobody holds anything
+            self.assertTrue(game.director.clock.drag is None or window.question is not None, last)
             if window.is_open:
                 self.assertEqual((game.pc.ignored_look, game.pc.ignored_move), (1, 1), last)
             else:
                 self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False), last)
-                self.assertEqual(game.director.clock.scrub, 0, last)
         # and now everything back to normal
         if not window.is_open:
             game.tap("F2")

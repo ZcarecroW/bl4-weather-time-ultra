@@ -6,7 +6,8 @@ Knows no game functions, only a ``Sky`` that can be asked. What it takes care of
   out first and the new one a moment later: he stays on the first, everybody else moves on to the second;
 - some new weathers colour the snow or take the colours out of the picture. Before a vanilla weather follows, a neutral one sets
   everything back;
-- a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever.
+- a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever, and so is the closest
+  vanilla weather that stood in for it.
 """
 
 from __future__ import annotations
@@ -59,7 +60,7 @@ class Keeper:
     guests: bool = False
     slots: dict[tuple[str, str], _Slot] = field(default_factory=dict)
     refused: set[tuple[str, str]] = field(default_factory=set)               # (sky, layer) the game does not know
-    notes: list[str] = field(default_factory=list)
+    here: set[tuple[str, str]] = field(default_factory=set)                  # regions that are loaded now
     clean_at: float = 0.0                         # until then the neutral sky stays, see clean()
 
     def forget(self) -> None:
@@ -83,10 +84,12 @@ class Keeper:
         return steps
 
     def step(self, now: float, wanted: Iterable[tuple[Region, Shown | None]], fade: float, sky: Sky) -> None:
+        wanted = list(wanted)
+        self.here = {region.key for region, _want in wanted}
         for region, want in wanted:
             slot = self.slots.setdefault(region.key, _Slot())
             if want is not None and (region.sky, want.layer) in self.refused:
-                want = Shown(want.plain, want.plain) if want.plain else None
+                want = Shown(want.plain, want.plain) if want.plain and (region.sky, want.plain) not in self.refused else None
             if want is None:
                 if slot.want is not None:
                     self._let_go(region, slot, fade, sky, now)
@@ -125,7 +128,6 @@ class Keeper:
         slot.tries += 1
         if slot.tries >= TRIES:
             self.refused.add((region.sky, slot.asked))
-            self.notes.append(f"the sky {region.sky} never showed {slot.asked}: left out until the game is started again")
             sky.give_back(region, slot.asked, 5.0)
             slot.want, slot.steps, slot.asked, slot.tries = None, [], "", 0
             return
@@ -145,8 +147,8 @@ class Keeper:
 
     @property
     def busy(self) -> bool:
-        """Something is due before the next slow turn."""
-        return any(slot.steps for slot in self.slots.values())
+        """Something is due before the next slow turn. A region that is not loaded any more has to wait until it comes back."""
+        return any(slot.steps for key, slot in self.slots.items() if key in self.here)
 
     def give_all_back(self, regions: Iterable[Region], sky: Sky) -> None:
         """The mod is switched off: no time for a slow way back."""

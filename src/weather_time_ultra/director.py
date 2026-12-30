@@ -56,6 +56,7 @@ class Director:
         self._told: list[str] | None = None       # while a wish is carried out: what was said about it
         self._loaded = False
         self.natural: float | None = None         # where the game's clock would stand without the mod
+        self._off_at: float | None = None         # since then the mod is switched off, and that clock goes on
         self._last_time: float | None = None      # where it stood last, to go on there
         self._go_on: float | None = None
         self._time_saved_at = 0.0
@@ -126,16 +127,18 @@ class Director:
     def start(self) -> None:
         self._loaded, self.ready = False, False
         self._last = self._slow_at = 0.0
+        self.wishes.clear()                       # a key pressed while the mod was off
 
     def _load(self) -> None:
         """First turn in a world: what was going on when the game was left."""
         self._loaded = True
-        self.speak()
+        self._plan_story()                        # first: whatever follows, a story does not begin at once
+        attempt("language", self.speak)
         self.file = file_installed()
         self.keeper.refused.clear()
         saved = s.state.value if isinstance(s.state.value, dict) else {}
         if not s.resume.value:
-            saved = {}
+            saved = {key: value for key, value in saved.items() if key == "time"}     # "The day goes on" has a switch of its own
             s.freeze.value, s.lottery_on.value, s.regions.value = False, False, {}
             s.clock.value, s.skip.value = s.clock.default_value, s.skip.default_value
         look = saved.get("look")
@@ -152,11 +155,11 @@ class Director:
         if s.freeze.value and self.clock.frozen_at is not None:
             self.clock.freeze(self.clock.frozen_at)
         self.teller.load(saved.get("story"), self.played)
-        self._plan_story()
 
-    def save(self, time_too: bool = False) -> None:
+    def save(self, time_too: bool = False) -> bool:
+        """True when the settings file was written."""
         if not self._loaded:
-            return
+            return False
         old = s.state.value if isinstance(s.state.value, dict) else {}
         data: dict[str, Any] = {"story": self.teller.save(self.played), "held": self.mode == HOLD}
         if self.mode == HOLD:
@@ -169,17 +172,26 @@ class Director:
         same = data == {key: value for key, value in old.items() if key != "time"}
         if s.carry.value and self._last_time is not None:
             data["time"] = round(self._last_time, 4)
-        if not same or (data != old and (time_too or self.played >= self._time_saved_at)):
-            self._time_saved_at = self.played + SAVE_TIME_EVERY
-            s.state.value = data
-            s.state.save()
+        if same and (data == old or not time_too and self.played < self._time_saved_at):
+            return False
+        self._time_saved_at = self.played + SAVE_TIME_EVERY
+        s.state.value = data
+        s.state.save()
+        return True
 
-    def leave(self) -> None:
-        """The mod is taken out for good: the clock goes to where it would stand if the mod had never been here."""
-        if self.ready and self.world.moved and self.natural is not None:
-            attempt("give back the time", self.world.follow, Order(Do.JUMP, self.natural, then_run=True))
+    def leave(self, now: float) -> None:
+        """The mod is taken out for good: the clock goes to where it would stand if the mod had never been here. Also when it was only
+        switched off until now: the game's clock went on from where the mod had put it."""
+        if self.world.moved and self.natural is not None and (self.ready or attempt("look at the world", self.world.refresh, otherwise=False)):
+            attempt("give back the time", self.world.follow, Order(Do.JUMP, self._natural_now(now), then_run=True))
         self._loaded = False                      # nothing to remember any more
         self.stop()
+
+    def _natural_now(self, now: float) -> float:
+        """``natural``, together with the time the mod was switched off."""
+        gone, self._off_at = now - self._off_at if self._off_at is not None else 0.0, None
+        self.natural = ((self.natural or 0.0) + max(gone, 0.0) / self.world.day_length) % 1.0
+        return self.natural
 
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
@@ -189,7 +201,7 @@ class Director:
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
             attempt("give back the base sky", self.world.set_base, "", 5.0)
-        self.ready = False
+        self.ready, self._off_at = False, self._last or None
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
     def tick(self, now: float) -> None:
@@ -223,7 +235,7 @@ class Director:
                 self.save(True)                   # the way to another map, to the title screen or out of the game
             return
         if not self._loaded:
-            self._load()
+            attempt("remember", self._load)
         if self.world.new_map:
             self._go_on = self._last_time
             self.keeper.forget()
@@ -253,9 +265,9 @@ class Director:
         clock.story = self.teller.time if self.teller.telling else None
 
     def _time(self, dt: float) -> None:
-        if (now := self.world.time) is None:
-            return
-        self.natural = now if self.natural is None or not self.world.moved else (self.natural + dt / self.world.day_length) % 1.0
+        if self.world.in_a_scene() or (now := self.world.time) is None:
+            return                                # a cutscene: whatever is wished for waits until it is over
+        self.natural = now if self.natural is None or not self.world.moved else (self._natural_now(self._last) + dt / self.world.day_length) % 1.0
         self._options_to_clock(now)
         if self._go_on is not None:
             before, self._go_on = self._go_on, None
@@ -303,6 +315,7 @@ class Director:
         if self.played >= self._again_at:
             self._again_at = math.inf             # a friend has arrived
             self.keeper.again()
+            self.world.settle()
             self.world.push()
         self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world)
 
@@ -348,12 +361,15 @@ class Director:
         """One that fits the place and the time."""
         return self.teller.pick(s.told_themes() or set(s.themes), self.hour, self.climate)
 
-    def tell(self, name: str | None, asked: bool = True) -> None:
+    def tell(self, name: str | None, asked: bool = True, hands_off: bool = False) -> None:
+        """``hands_off``: without the parts that move the clock. So does one that begins by itself while a part of the day is left out."""
         story = BOOK.get(name) if name else self.any_story()
         if story is None:
             self._plan_story()
             return
         self.teller.begin(story, self.played)
+        if hands_off or not asked and s.skip_part() != "none":
+            self.teller.leave_the_clock()
         whisper = self.t(f"story.{story.name}.say")
         self.say(f"{self.title(story.name)}: {whisper}" if asked else whisper, story=not asked)
 
@@ -377,7 +393,7 @@ class Director:
         if climate and not combo:
             s.regions.value = {**s.region_looks(), climate: look}
             s.regions.save()
-            if self.mode != HOLD:
+            if self.mode != HOLD or self.look and LOOKS[self.look].base:              # a combination is one sky for all regions
                 self.look = ""
         else:
             if s.region_looks():
@@ -416,7 +432,8 @@ class Director:
         self.mode, self.look, self.hold_until = FREE, "", math.inf
         if s.region_looks():
             s.regions.value = {}
-        s.state.save()
+        if not self.save():
+            s.state.save()
 
     def free(self) -> None:
         """The game decides again."""
@@ -430,6 +447,8 @@ class Director:
         self.drop_story()
         s.lottery_on.value, s.stories_on.value, s.freeze.value = False, False, False
         s.clock.value, s.skip.value = s.clock.default_value, s.skip.default_value
+        if not self._loaded:                      # from the menu, before any world was there: nothing of it is remembered then
+            s.state.value = {"held": False}
         self.let_go()
         self.say(self.t("say.reset"))
 
@@ -458,8 +477,8 @@ class Director:
 
     def draw(self) -> None:
         self.drop_story()
-        self.let_go()
         s.lottery_on.value = self._lottery_was_on = True
+        self.let_go()
         if name := self.lottery.draw(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played,
                                      bool(s.lottery_order.value)):
             self.say(self.t("say.lottery", self.name(name)))
@@ -506,6 +525,12 @@ class Director:
         """The player pulls the sun along the time bar; None: he let go."""
         self.clock.drag = fraction_of(min(hour, 23.99)) if hour is not None else None
 
+    def scrub(self, way: int) -> None:
+        """Rewind (-1), forward (1), or let go of it (0) with a key of the player's own: nobody is asked then, only told."""
+        ended, self.clock.scrub = self.clock.scrub and not way, way
+        if ended:
+            self.wishes.append(lambda: self.wish(question) if (question := self.rules.let_go_of_time()) is not None else None)
+
     def other_half(self) -> float:
         """Day, when it is night, and the other way round."""
         return 22.0 if 6.0 <= self.hour < 20.0 else 8.0
@@ -526,8 +551,13 @@ class Director:
         guests = f"   |   {t('guests', self._guests)}" if self._guests else ""
         return f"{t('now')}: {text}{guests}"
 
+    def at_once(self) -> None:
+        """After a click: the world is looked at in the next turn, not in the next second."""
+        self._slow_at = 0.0
+
     def minutes_left(self) -> int:
-        return math.ceil((self.hold_until - self.played) / 60.0)
+        """Until a chosen weather is over; 0: it stays."""
+        return math.ceil((self.hold_until - self.played) / 60.0) if self.mode == HOLD and self.hold_until < math.inf else 0
 
     def lottery_left(self) -> int:
         return max(0, math.ceil((self.lottery.until - self.played) / 60.0))

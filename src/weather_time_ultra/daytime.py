@@ -18,6 +18,7 @@ MOMENTS = {"midnight": 0.0, "small_hours": 1.5, "witching": 3.0, "before_dawn": 
            "forenoon": 10.0, "noon": 12.0, "early_afternoon": 14.0, "afternoon": 16.0, "late_afternoon": 17.5, "golden": 19.0, "sunset": 19.7,
            "dusk": 20.1, "nightfall": 20.7, "night": 22.0, "late_night": 23.2}
 SAME = 2e-4                                      # about one second of the game's day
+STEP_BACK = 1.0 / DAY_SECONDS                    # 0.05 degrees of sun
 _PHASES = ((400.0, "Day"), (4800.0, "Evening"), (5220.0, "Night"), (6580.0, "Morning"))     # when the game's own states begin
 
 
@@ -87,6 +88,8 @@ class Order:
     do: Do
     at: float
     then_run: bool = False                        # after a jump the clock goes on by itself
+    by_hand: bool = False                         # the player pulls the sun, or holds rewind or forward
+    on_the_way: bool = False                      # the clock only stands until its next step
 
 
 @dataclass
@@ -117,6 +120,7 @@ class Clock:
     drag: float | None = None                     # the sun hangs on the player's mouse
     _way: int = field(default=1, repr=False)
     _was_scrubbing: bool = field(default=False, repr=False)
+    _owed: float = field(default=0.0, repr=False)                            # seconds that the way back of a loop has not gone yet
 
     def freeze(self, at: float) -> None:
         self.mode, self.frozen_at = "freeze", at % 1.0
@@ -132,11 +136,11 @@ class Clock:
         now %= 1.0
         if self.drag is not None:
             self._was_scrubbing, self.jump_to = True, None
-            return Order(Do.MOVE, self.drag % 1.0)
+            return Order(Do.MOVE, self.drag % 1.0, by_hand=True)
         if self.scrub:
             self._was_scrubbing, self.jump_to = True, None
             target = fraction_of(hour_of(now) + self.scrub * self.scrub_hours * dt)
-            return Order(Do.MOVE, target)
+            return Order(Do.MOVE, target, by_hand=True)
         if self._was_scrubbing:
             self._was_scrubbing = False
             if self.mode == "freeze":
@@ -150,15 +154,14 @@ class Clock:
                 self.frozen_at = now
             return self._to(now, self.frozen_at, Do.HOLD)
         if self.mode == "real":
-            return self._to(now, fraction_of(real_hour), Do.MOVE)
+            target = fraction_of(real_hour)       # it knows whole seconds: in between there is nothing to move
+            return Order(Do.HOLD, now, on_the_way=True) if abs(distance(now, target)) < 1e-6 else self._to(now, target, Do.MOVE)
         if self.mode == "loop":
             return self._loop(now, dt)
         if self.story is not None and (order := self._tell(now, dt)) is not None:
             return order
-        if self.skip == "night" and is_night(now):
-            return Order(Do.JUMP, DAWN, then_run=True)
-        if self.skip == "day" and not is_night(now):
-            return Order(Do.JUMP, NIGHTFALL, then_run=True)
+        if self.story is None and self.skip != "none" and is_night(now) == (self.skip == "night"):
+            return Order(Do.JUMP, DAWN if self.skip == "night" else NIGHTFALL, then_run=True)
         return self._run(now, dt, 1.0)
 
     # --- the parts
@@ -176,7 +179,8 @@ class Clock:
         return Order(Do.MOVE, (now + dt * speed / self.day_length) % 1.0)
 
     def _loop(self, now: float, dt: float) -> Order:
-        """Back and forth between two times, so nothing ever jumps in the sky."""
+        """Back and forth between two times, so nothing ever jumps in the sky. The way back goes in steps of STEP_BACK: with every time
+        that is earlier than the last one the game makes new light, on every PC, and ten times a second is ten times more than one sees."""
         start, end = fraction_of(self.loop_from), fraction_of(self.loop_to)
         span = (end - start) % 1.0
         if span < SAME:
@@ -187,7 +191,12 @@ class Clock:
             return Order(Do.JUMP, start)
         if place > 0.5 + span / 2:
             place = 0.0                           # a hair before the start
-        place += self._way * dt * max(self.loop_speed, 0.01) / self.day_length
+        self._owed += dt
+        step = self._owed * max(self.loop_speed, 0.01) / self.day_length
+        if self._way < 0 and step < min(STEP_BACK, place):
+            return Order(Do.HOLD, now, on_the_way=True)
+        self._owed = 0.0
+        place += self._way * step
         if place >= span:
             place, self._way = span, -1
         elif place <= 0.0:

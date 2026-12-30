@@ -52,6 +52,11 @@ def run(*command: object, cwd: Path = ROOT) -> str:
     return done.stdout.strip()
 
 
+def gh(*command: object) -> str:
+    """Always this repository, whatever the remotes of the folder are called."""
+    return run("gh", "release", *command, "-R", REPO)
+
+
 def newest() -> tuple[str, str]:
     """Name and text of the first entry of the changelog."""
     found = re.search(r"^## (\S+) [^\n]*\n(.*?)(?=^## |\Z)", (ROOT / "CHANGELOG.md").read_text(encoding="utf-8"), re.M | re.S)
@@ -90,23 +95,27 @@ def publish(version: str, news: str, files: list[Path]) -> None:
     head = run("git", "rev-parse", "HEAD")
     if run("git", "status", "--porcelain") or head != run("git", "rev-parse", "origin/main"):
         sys.exit("commit and push to main first")
-    known = {r["tagName"]: r["isDraft"] for r in json.loads(run("gh", "release", "list", "--json", "tagName,isDraft"))}
+    known = {r["tagName"]: r["isDraft"] for r in json.loads(gh("list", "--json", "tagName,isDraft"))}
     if known.get(tag) is False:
         sys.exit(f"{tag} is already published: raise the version")
+    if run("git", "ls-remote", "--tags", REPO, tag):              # GitHub would take it as it is, and lock the release to another commit
+        sys.exit(f"the tag {tag} exists already without a release: look what it is, then delete it")
     with tempfile.TemporaryDirectory() as tmp:
         notes = Path(tmp) / "notes.md"
         notes.write_text(NOTES.format(status=ALPHA if alpha else "Tried in the running game.", sdkmod=SDKMOD, both=BOTH, pak=PAK.name,
                                       repo=REPO, changes="## What is new\n\n" + news), encoding="utf-8")
         # a draft of this version may be left from a run that stopped
-        run("gh", "release", "edit" if tag in known else "create", tag, "--draft", "--target", head, "--title",
+        gh("edit" if tag in known else "create", tag, "--draft", "--target", head, "--title",
             version.replace("-", " "), "--notes-file", notes, f"--prerelease={str(alpha).lower()}")
-        run("gh", "release", "upload", tag, *files, "--clobber")
-        run("gh", "release", "download", tag, "-D", Path(tmp) / "again")
-        for file in files:
-            if checksum(Path(tmp) / "again" / file.name) != checksum(file):
-                sys.exit(f"{file.name} arrived damaged; the release stays a draft")
-    run("gh", "release", "edit", tag, "--draft=false", *([] if alpha else ["--latest"]))
-    locked = run("gh", "release", "view", tag, "--json", "isImmutable", "--jq", ".isImmutable") == "true"
+        gh("upload", tag, *files, "--clobber")
+        gh("download", tag, "-D", Path(tmp) / "again")
+        again = {file.name: checksum(file) for file in (Path(tmp) / "again").iterdir()}
+        if again != {file.name: checksum(file) for file in files}:
+            sys.exit(f"what GitHub has is not what was built; the release stays a draft: {sorted(again)}")
+    gh("edit", tag, "--draft=false", *([] if alpha else ["--latest"]))
+    if run("git", "ls-remote", "--tags", REPO, tag).split()[:1] != [head]:
+        sys.exit(f"{tag} is published, but does not point to {head}: tell the owner")
+    locked = gh("view", tag, "--json", "isImmutable", "--jq", ".isImmutable") == "true"
     print(f"published: {REPO}/releases/tag/{tag} ({'locked: its files can never be changed' if locked else 'NOT LOCKED, see NOTES.md'})")
 
 

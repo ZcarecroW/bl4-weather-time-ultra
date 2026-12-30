@@ -60,7 +60,7 @@ def typeface() -> Any | None:
     try:
         unrealsdk.load_package(FONT)
         return unrealsdk.find_object("Font", f"{FONT}.Industry")
-    except (ValueError, RuntimeError):
+    except Exception:  # noqa: BLE001 - whatever the game answers: the window comes with the engine's font then
         return None
 
 
@@ -150,6 +150,7 @@ class _Seat:
         self.tint: Rgb = ()
         self.text: str | None = None
         self.size, self.face, self.shown = 0, "", True
+        self.means = ""                                  # what a click on it does, in words
 
 
 @dataclass(eq=False)

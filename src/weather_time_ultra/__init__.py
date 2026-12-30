@@ -18,7 +18,7 @@ from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
 from . import canvas, leaving, settings
 from .director import Director
 from .game import weather_files
-from .helpers import attempt, guarded, problems
+from .helpers import attempt, failed, guarded, problems
 from .window import Window
 
 __version__: str
@@ -69,6 +69,11 @@ def _wish(action: Any) -> Any:
     return lambda *_: director.wishes.append(action)
 
 
+def _reset() -> None:
+    """From the SDK's menu: there may be no world to look at first, or the mod is switched off. Then it counts at once, for the next start."""
+    director.wishes.append(director.reset) if director.ready else attempt("back to normal", director.reset)
+
+
 def _rule(question: Any) -> Any:
     """A wish that may push something else aside. A key is no place for a question: the message says what gave way."""
     return _wish(lambda: director.wish(question(director.rules)))
@@ -98,9 +103,9 @@ def _reader(pc: Any) -> Any:
 def _scrub(way: int) -> Any:
     def change(event: EInputEvent) -> None:
         if event == EInputEvent.IE_Pressed:
-            director.clock.scrub = way
+            director.scrub(way)
         elif event == EInputEvent.IE_Released:
-            director.clock.scrub = 0
+            director.scrub(0)
     return change
 
 
@@ -128,9 +133,15 @@ KEY_WORDS = ("open", "open_pad", "freeze", "rewind", "forward", "day_night", "ne
 # --- the SDK's mod menu --------------------------------------------------------------------------------------------------------------
 BUTTONS = {
     "where": ButtonOption("Everything else", description="Everything is in the mod's own window: press its key while you play (F2)."),
-    "reset": ButtonOption("Everything back to normal", on_press=_wish(lambda: director.reset())),
+    "reset": ButtonOption("Everything back to normal", on_press=lambda *_: _reset()),
     "remove": ButtonOption("Yes, delete everything of this mod", on_press=lambda *_: take_out()),
 }
+
+
+def _call(shown: Any, name: str, about: str | None = None) -> None:
+    shown.display_name = shown.description_title = name
+    if about is not None:
+        shown.description = about
 
 
 def translate_the_menu() -> None:
@@ -138,13 +149,15 @@ def translate_the_menu() -> None:
     t = director.t
     for option in (settings.language, settings.messages, settings.ask_first, settings.resume):
         key = settings.SPOKEN[option.identifier]
-        option.display_name, option.description = t(key), t(key + ".about")
-    for button, key in (("where", "tab.settings"), ("reset", "menu.reset"), ("remove", "menu.remove")):
-        BUTTONS[button].display_name = t(key)
-    BUTTONS["where"].description, BUTTONS["reset"].description = t("menu.about"), t("start.reset.about")
-    BUTTONS["remove"].description = t("remove.about")
+        _call(option, t(key), t(key + ".about"))
+    _call(BUTTONS["where"], t("tab.settings"), t("menu.about"))
+    _call(BUTTONS["reset"], t("menu.reset"), t("start.reset.about"))
+    _call(BUTTONS["remove"], t("menu.remove"), t("remove.about"))
+    for option in mod.options:
+        if option.identifier == settings.REMOVE:
+            _call(option, t("remove"), t("remove.about"))
     for i, (bind, key) in enumerate(zip(KEYS, KEY_WORDS, strict=True)):
-        bind.display_name = t("key." + key, (i - len(KEYS)) % 4 + 1) if key in ("favourite", "keep") else t("key." + key)
+        _call(bind, t("key." + key, (i - len(KEYS)) % 4 + 1) if key in ("favourite", "keep") else t("key." + key))
 
 
 # --- taking the mod out ----------------------------------------------------------------------------------------------------------------
@@ -154,7 +167,7 @@ def take_out() -> None:
         return
     _Turn.gone_at = time.perf_counter() + 12.0
     attempt("close the window", window.close)
-    attempt("leave the game as it was", director.leave)
+    attempt("leave the game as it was", director.leave, time.perf_counter())
     settings_file, mod.settings_file = mod.settings_file, None       # from here on nobody writes it again
     files = leaving.traces(settings_file, __file__, weather_files())
     left = leaving.delete(files)
@@ -270,7 +283,7 @@ def _turn(now: float) -> None:
     canvas.notice_tick()
     pc = get_pc(possibly_loading=True)
     if director.clock.scrub and not window.is_open and (pc is None or not any(map(_reader(pc), [bind.key for bind in SCRUB_KEYS]))):
-        director.clock.scrub = 0                  # a menu that opened meanwhile swallowed the release of the key
+        director.scrub(0)                         # a menu that opened meanwhile swallowed the release of the key
     director.tick(now)
     if pc is None:
         return
@@ -301,8 +314,19 @@ def on_disable() -> None:
 class OwnMod(Mod):
     """The SDK's mod, only with safer saving. A class, because the SDK saves for the first time while it loads the mod."""
 
+    damaged = False
+
     def save_settings(self) -> None:
-        settings.save_in_one_piece(self, super().save_settings)
+        """Never raises: else a wish would be carried out by half when the file cannot be written."""
+        attempt("save the settings", settings.save_in_one_piece, self, super().save_settings)
+
+    def load_settings(self) -> None:
+        """The SDK stops at the first impossible value of a file that was edited by hand, and the whole mod with it."""
+        try:
+            super().load_settings()
+        except Exception as error:  # noqa: BLE001 - the rest keeps its defaults
+            failed("read the settings", error)
+            self.damaged = True
 
 
 mod = build_mod(cls=OwnMod, options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,
@@ -310,5 +334,5 @@ mod = build_mod(cls=OwnMod, options=settings.groups(BUTTONS), keybinds=KEYS, hoo
 
 # New mods start switched off, and "nothing happens" is the most frequent complaint about mods for this game. Whoever puts the file into
 # the folder wants it: so it is on at the very first start, and when the settings are damaged. Else they decide, that is, the player.
-if not mod.is_enabled and mod.settings_file is not None and not settings.readable(mod.settings_file):
+if not mod.is_enabled and mod.settings_file is not None and (mod.damaged or not settings.readable(mod.settings_file)):
     mod.enable()

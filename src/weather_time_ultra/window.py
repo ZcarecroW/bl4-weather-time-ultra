@@ -95,6 +95,9 @@ class Window(Pages):
         self.pc = WeakPointer()
         self.had_cursor = False
         self._pressed: _Button | None = None
+        self._key_holds = 0                       # -1, 1: rewind or forward, held with Enter or A
+        self._place: tuple[Any, ...] = ()         # which page, and what of it, was shown last
+        self._sweep: list[_Button] = []           # their ticks were meant for what stood there before
         self._hot: _Button | None = None
         self._chosen: tuple[float, float] | None = None              # place of the button chosen by arrow keys or controller
         self._down: set[str] = set()
@@ -125,7 +128,8 @@ class Window(Pages):
             return
         attempt("language", self.d.speak)
         self.pc, self.had_cursor, self.question = WeakPointer(pc), bool(pc.bShowMouseCursor), None
-        self._used_at, self._chosen, self._down = now, None, set(ARROWS) | set(PRESS) | set(TAB_KEYS)
+        self._used_at = self._last = now
+        self._chosen, self._down = None, set(ARROWS) | set(PRESS) | set(TAB_KEYS)
         self._closers = {key: _LetGo() for key in (*keys, *CLOSE_KEYS) if key}
         clear_notice()
         try:
@@ -162,7 +166,7 @@ class Window(Pages):
 
     def _forget(self) -> None:
         self.overlay, self.buttons, self._pressed, self._hot, self._live, self.question = None, [], None, None, {}, None
-        self._dragged_at = None
+        self._dragged_at, self._key_holds, self._place, self._sweep = None, 0, (), []
         self.d.clock.scrub = 0
         self.d.drag(None)
 
@@ -190,7 +194,7 @@ class Window(Pages):
 
     def say(self, text: str) -> None:
         """A message while the window is open: it takes the place of the status line for a moment."""
-        self._said, self._said_until = letters.plain(text.replace("\n", "  ")), self._used_at + 5.0
+        self._said, self._said_until = letters.plain(text.replace("\n", "  ")), self._last + 5.0
 
     # --- asking first -----------------------------------------------------------------------------------------------------------------
     def ask(self, question: Question | None) -> None:
@@ -206,6 +210,7 @@ class Window(Pages):
         question, self.question = self.question, None
         if question is None:
             return
+        self.d.drag(None)                         # after a rewind the clock has waited for the answer
         if how == "other" and question.other is not None:
             question.other[1]()
         elif how in ("yes", "always"):
@@ -218,7 +223,10 @@ class Window(Pages):
         """``held(key)``: whether the key is down now."""
         if self.overlay is None:
             return
-        if (owner := self.pc()) is None or owner._get_address() != pc._get_address() or self.overlay.root is None:
+        if (owner := self.pc()) is not None and owner._get_address() == pc._get_address() and self.overlay.root is None:
+            self.close()                          # only the widgets are gone: the player still needs his input back
+            return
+        if owner is None or owner._get_address() != pc._get_address():
             self._forget()                        # new map: the widgets went with the old controller
             self._keys = WeakPointer()
             release_input(pc, bool(pc.bShowMouseCursor))
@@ -241,6 +249,10 @@ class Window(Pages):
                 self.close()
                 raise
             return
+        for button in self._sweep:                # a click on a page that was about to go: it must not press what stands there now
+            if (widget := button.widget()) is not None and widget.IsChecked():
+                widget.SetIsChecked(False)
+        self._sweep = []
         if look and self._listen(pc, now, held) or self._mouse(pc, now, passed):
             return
         self._sun(pc, now)
@@ -255,6 +267,7 @@ class Window(Pages):
         asked, self._sure = self._sure, False     # any other click takes the question back
         self._asked = asked
         attempt("a click", action)
+        self.d.at_once()
         if self.is_open:
             self._draw(pc)
 
@@ -282,10 +295,21 @@ class Window(Pages):
         pressed = next((b for b in self.buttons if b.hold and (w := b.widget()) is not None and w.IsPressed()), None)
         if pressed is not self._pressed:
             self._pressed, self._used_at = pressed, now
-            self.d.clock.scrub = pressed.hold if pressed is not None else 0
+            if self._wind(pc, pressed.hold if pressed is not None else 0, now):
+                return True
         if self._chosen is None:                  # a button that lost the mouse goes dark; the next one is lit when its turn comes
             self._light(below, now)
         return False
+
+    def _wind(self, pc: Any, way: int, now: float) -> bool:
+        """Rewind, forward, or let go. Then a clock that would not stay here waits until the player has decided. True: he is being asked."""
+        self.d.clock.scrub = way
+        if way or (question := self.d.rules.let_go_of_time()) is None:
+            return False
+        if s.ask_first.value:
+            self.d.drag(self.d.hour)
+        self._do(pc, lambda: self.ask(question), now)
+        return True
 
     def _light(self, hot: _Button | None, now: float) -> None:
         if hot is self._hot or self.overlay is None:
@@ -318,12 +342,14 @@ class Window(Pages):
         for key in new_keys & set(ARROWS):
             self._move(*ARROWS[key], now)
         chosen = self._at_choice()
-        if chosen is None:
+        holds = chosen.hold if chosen is not None and down & set(PRESS) else 0                   # in every look: the key or the choice may have gone
+        if holds != self._key_holds:
+            self._key_holds = holds
+            if self._pressed is None and self._wind(pc, holds, now):
+                return True
+        if chosen is None or chosen.hold:
             return False
-        if chosen.hold:
-            if self._pressed is None:
-                self.d.clock.scrub = chosen.hold if down & set(PRESS) else 0
-        elif new_keys & set(PRESS) and chosen.action is not None:
+        if new_keys & set(PRESS) and chosen.action is not None:
             self._do(pc, chosen.action, now)
             return True
         return False
@@ -364,11 +390,13 @@ class Window(Pages):
         value = float(slider.GetValue())
         if abs(value - self._shown_hour) > 0.02:
             self._shown_hour, self._used_at = value, now
-            if self._dragged_at is None and (question := self.d.rules.time(value)).changes and s.ask_first.value:
+            question = self.d.rules.time(value)   # at every place: the way may lead past the end of a loop, or into the night
+            if question.changes and s.ask_first.value:
+                self._dragged_at = None
+                self.d.drag(None)
                 self._do(pc, lambda: self.ask(question), now)                  # a clock that would not stay there: ask before it moves
                 return
-            if self._dragged_at is None:
-                self.d.wish_quietly(self.d.rules.time(value))
+            self.d.wish_quietly(question)
             self._dragged_at = now
             self.d.drag(value)
         elif self._dragged_at is not None and now - self._dragged_at > LET_GO:
@@ -442,7 +470,8 @@ class Window(Pages):
             self.overlay, self._shown_hour = Stage(pc, 1000), 0.0            # a new slider stands at 0
         self.overlay.begun = time.perf_counter()
         lit, self._drawn_state = self._hot.centre if self._hot is not None else None, self._state()
-        self.buttons, self._pressed, self._hot, self._asked_up_to = [], None, None, 0
+        held = self._pressed.hold if self._pressed is not None else 0
+        self.buttons, self._hot, self._asked_up_to = [], None, 0
         self._parts = frame = []
         self._frame()
         self._parts = content = []
@@ -452,6 +481,14 @@ class Window(Pages):
             self.buttons = []                     # what lies below the question cannot be clicked
             self._page_question(self.question)
         self.overlay.present(frame, self.tab, content, top)
+        self._pressed = next((b for b in self.buttons if held and b.hold == held), None)         # the hand is still on it
+        if held and self._pressed is None:
+            self.d.clock.scrub = 0
+        place = self.tab, self.question, self.group, self.theme, self.tickets_of, self.region
+        self._sweep = [b for b in self.buttons if not b.hold and (was := b.widget.seat.means) and (place != self._place or was != b.label)]
+        for button in self.buttons:
+            button.widget.seat.means = button.label
+        self._place = place
         self._refresh()
         chosen = self._at_choice() or next((b for b in self.buttons if b.centre == lit), None)
         self._light(chosen, self._used_at)
@@ -462,7 +499,8 @@ class Window(Pages):
         """What the tiles show and what changes without a click: a story begins, the lottery draws, the host walks into another region."""
         d = self.d
         return (d.ready, d.mode, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, s.freeze.value, s.lottery_on.value,
-                d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0)
+                d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
+                d.minutes_left() if self.tab == "start" else 0)
 
     def _status(self) -> str:
         return self._said if self._drawn_at < self._said_until else letters.plain(self.d.status())

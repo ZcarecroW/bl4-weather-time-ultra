@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING, Any
 
 from . import letters, presets
 from . import settings as s
-from .canvas import BOLD, Part
+from .canvas import BOLD, DESIGN_H, DESIGN_W, Part
 from .catalog import GROUPS, LOOKS, OPEN_CLIMATES, WORLD, Look, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, hour_text, is_night
 from .lottery import MOST
@@ -396,6 +396,7 @@ class Pages:
         third = question.other is not None
         h = letters.height(title, 24) + sum(letters.height(line, 18) + 10 for line in lines) + (274 if third else 222)
         y = Y + (HEIGHT - h) / 2
+        self._add(Part("Button", 0, 0, 0, DESIGN_W, DESIGN_H))                # drawn boxes let the mouse through: this one catches it
         self._box(X, Y, WIDTH, HEIGHT, (0.0, 0.0, 0.0, 0.72), 1)
         self._box(x, y, w, h, COLUMN, 1)
         self._box(x, y, w, 6, AMBER)

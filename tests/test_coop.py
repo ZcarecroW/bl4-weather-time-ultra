@@ -542,7 +542,7 @@ class Coop(unittest.TestCase):
         for guests in (0, 1):
             with self.subTest(guests=guests):
                 game = self.game(guests=guests, time=0.4)
-                game.do(game.director.toggle_freeze, 5)
+                game.do(game.director.toggle_freeze, 20)                     # a friend who has just come gets his light first
                 seen: set[float] = set()
                 drawn = []
                 draw = game.sky.draw

@@ -65,9 +65,9 @@ class Catalogue(unittest.TestCase):
                         for file in (True, False):
                             shown = catalog.resolve(name, sky, climate, logic, file)
                             if shown is not None:
-                                self.assertIn(shown.layer, layers | (new if file else set()), (sky, climate, name, logic, file))
+                                self.assertIn(shown.layer, layers | (new if file and sky in catalog.PACKED else set()), (sky, climate, name, logic, file))
                                 self.assertTrue(not shown.plain or shown.plain in layers)
-                            if file and not logic and not (name in catalog.LOOKS and catalog.LOOKS[name].base):
+                            if file and sky in catalog.PACKED and not logic and not (name in catalog.LOOKS and catalog.LOOKS[name].base):
                                 self.assertIsNotNone(shown, "without world logic any weather is possible anywhere")
 
     def test_world_logic(self) -> None:

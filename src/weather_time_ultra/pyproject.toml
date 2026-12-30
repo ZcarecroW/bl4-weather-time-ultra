@@ -1,6 +1,6 @@
 [project]
 name = "weather_time_ultra"
-version = "0.9.0"
+version = "0.10.0"
 description = "Weather and time of day for the whole co-op session: freeze, speed up or rewind time, new weathers, weather stories, weather lottery. Only the host needs it."
 authors = [{ name = "ZcarecroW" }]
 dependencies = ["oak2_mod_manager >= 0.3"]

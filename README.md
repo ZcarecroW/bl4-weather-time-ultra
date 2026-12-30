@@ -4,7 +4,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 [Deutsch weiter unten](#deutsch)
 
-> **Status: 0.9.0, not yet tried in the running game.** Everything was built from the game's own code and data (build 26007962, v1.11) and tested in a simulated co-op session. The first live test is still to come; what it has to prove is in [docs/live-test.md](docs/live-test.md).
+> **Status: 0.10.0, not yet tried in the running game.** Everything was built from the game's own code and data (build 26007962, v1.11) and tested in a simulated co-op session. The first live test is still to come; what it has to prove is in [docs/live-test.md](docs/live-test.md).
 
 ![The window](docs/window.png)
 *Drawn from the layout by the tests, not a screenshot from the game.*
@@ -13,7 +13,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 **Time, the same for everybody**
 - Freeze time at any moment. It stands for every player, also for friends who join later.
-- Choose any time, rewind or fast forward while you hold a key, own speed for day and night (0 to 60x).
+- Choose any time, pull the sun along the time bar, rewind or fast forward while you hold a key, own speed for day and night (0 to 60x).
 - Real clock of your PC, a loop between two times, or leave out the night (or the day).
 
 **56 weathers**
@@ -43,16 +43,25 @@ The window marks every tile: green = everyone sees it, purple = with the file, b
 1. Install the [Borderlands 4 Python SDK](https://bl-sdk.github.io/oak2-mod-db/) (oak2-mod-manager 0.3 or newer).
 2. Put `weather_time_ultra.sdkmod` into `Borderlands 4/sdk_mods/`.
 3. Optional, for the new weathers: put `WeatherTimeUltra_999_P.pak` into `Borderlands 4/OakGame/Content/Paks/`. Friends who want to see them too only need this one file, no SDK.
-4. Start the game, open the SDK console, type `mods` and enable **Weather & Time Ultra** once.
-5. Press **F7** in the world.
+4. Start the game and press **F2** in the world. The mod is on from the first start; switch it off and on in the SDK's mod menu (`mods` in the console).
 
-All other keys are unbound; you find them in the SDK's mod menu: freeze, rewind, fast forward, day/night, next weather, surprise, tell a story, four favourites.
+The window works with the mouse, the arrow keys and a controller (D-pad, A, B, shoulder buttons for the tabs; choose a button that opens it in the mod menu). All other keys are unbound; you find them in the same place: freeze, rewind, fast forward, day/night, next weather, surprise, tell a story, four favourites.
 
 **Remove:** switch the mod off in the menu (sky and clock go back to the game), then delete the two files. Nothing is written into your saves.
 
+## It does not work?
+
+Type `wtu` into the SDK console. The mod then says what it sees: host or guest, the sky of the map, whether the weather file was found, which other mods use the same keys, and what went wrong. The same text is in `OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `[wtu]`. Please add it to every report.
+
+| | |
+|---|---|
+| Nothing happens on F2 | another mod may use F2: `wtu` names it. Choose another key in the mod menu |
+| New weathers look like normal ones | the weather file is missing or lies in the wrong folder: `OakGame/Content/Paks/`, not `~mods` |
+| "Only the host controls weather and time" | you are a guest in this session |
+
 ## Good to know
 
-- Do not run it together with another mod that controls weather or time. Two hands on one clock do not work.
+- Do not run it together with another mod that controls weather or time (for example Nexus 352). Two hands on one clock do not work. Less Fog (Nexus 336) fits: it changes other values of the same table.
 - Dense weather is dense: fog, ash and whiteouts do hide enemies.
 - After a game update wait for a new weather file, or take the old one out. The mod itself only uses names, no addresses.
 - For you and your friends. Not meant for public matchmaking.
@@ -71,7 +80,7 @@ Made with the help of AI (Claude). MIT licence. Not affiliated with Gearbox or 2
 
 Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop. **Nur der Host installiert die Mod.**
 
-> **Stand: 0.9.0, noch nicht im laufenden Spiel ausprobiert.** Alles entstand aus dem Code und den Daten des Spiels (Build 26007962, v1.11) und wurde in einer simulierten Koop-Sitzung getestet. Der erste Live-Test steht noch aus: [docs/live-test.md](docs/live-test.md).
+> **Stand: 0.10.0, noch nicht im laufenden Spiel ausprobiert.** Alles entstand aus dem Code und den Daten des Spiels (Build 26007962, v1.11) und wurde in einer simulierten Koop-Sitzung getestet. Der erste Live-Test steht noch aus: [docs/live-test.md](docs/live-test.md).
 
 - **Zeit, für alle gleich:** anhalten, frei wählen, vor- und zurückspulen, eigenes Tempo für Tag und Nacht, echte Uhr, Schleife zwischen zwei Zeiten, Nacht oder Tag auslassen. Auch wer später beitritt, sieht die angehaltene Zeit.
 - **56 Wetter:** 16 Originalwetter und 14 Kombinationen sehen alle ohne Datei. 22 ganz neue brauchen die Wetterdatei, dazu kommen 4 aus DLC-Karten.
@@ -83,7 +92,10 @@ Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop.
 1. [Python-SDK für Borderlands 4](https://bl-sdk.github.io/oak2-mod-db/) installieren.
 2. `weather_time_ultra.sdkmod` nach `Borderlands 4/sdk_mods/` legen.
 3. Für die neuen Wetter: `WeatherTimeUltra_999_P.pak` nach `Borderlands 4/OakGame/Content/Paks/` legen. Freunde, die sie auch sehen möchten, brauchen nur diese eine Datei, kein SDK. Ohne Datei sehen sie das ähnlichste Originalwetter.
-4. Spiel starten, SDK-Konsole öffnen, `mods` eingeben, **Weather & Time Ultra** einmal einschalten.
-5. In der Welt **F7** drücken.
+4. Spiel starten und in der Welt **F2** drücken. Die Mod ist ab dem ersten Start eingeschaltet; aus und an geht es im Mod-Menü des SDK (`mods` in der Konsole).
+
+Das Fenster lässt sich mit Maus, Pfeiltasten und Controller bedienen. Die Sonne kannst du auf der Zeitleiste ziehen.
+
+**Etwas geht nicht?** `wtu` in die SDK-Konsole eingeben: Die Mod sagt dann, was sie sieht und was schiefging, auch welche andere Mod dieselbe Taste benutzt.
 
 **Entfernen:** Mod im Menü ausschalten, dann beide Dateien löschen. In deine Spielstände wird nichts geschrieben.

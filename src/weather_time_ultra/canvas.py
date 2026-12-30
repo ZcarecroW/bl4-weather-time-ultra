@@ -35,7 +35,11 @@ class Overlay:
     def __init__(self, pc: Any, z: int) -> None:
         layout = library("WidgetLayoutLibrary")
         size, dpi = layout.GetViewportSize(pc), float(layout.GetViewportScale(pc)) or 1.0
-        self.sx, self.sy = (size.X / dpi / DESIGN_W, size.Y / dpi / DESIGN_H) if size.X > 100 else (1.0, 1.0)
+        width, height = (size.X / dpi, size.Y / dpi) if size.X > 100 else (DESIGN_W, DESIGN_H)
+        # one scale for both directions, in the middle: nothing is stretched on wide or tall screens
+        self.scale = min(width / DESIGN_W, height / DESIGN_H)
+        self.left, self.top = (width - DESIGN_W * self.scale) / 2, (height - DESIGN_H * self.scale) / 2
+        self.width, self.height = width, height
         # a fresh name each time: a removed, uncollected widget of the same name would be recycled in place
         root = new("/Script/UMG.UserWidget", pc, f"{__package__}_{time.monotonic_ns() % 10**12}")
         root.WidgetTree = new("/Script/UMG.WidgetTree", root)
@@ -49,9 +53,19 @@ class Overlay:
     def place(self, widget: Any, x: float, y: float, w: float, h: float, z: int = 0) -> Any:
         self.root.WidgetTree.RootWidget.AddChild(widget)
         slot = widget.Slot
-        slot.SetPosition(vec(x * self.sx, y * self.sy))
-        slot.SetSize(vec(w * self.sx, h * self.sy))
+        slot.SetPosition(self.point(x, y))
+        slot.SetSize(vec(w * self.scale, h * self.scale))
         slot.SetZOrder(z)
+        return widget
+
+    def point(self, x: float, y: float) -> Any: return vec(self.left + x * self.scale, self.top + y * self.scale)
+
+    def fill(self, widget: Any, z: int = 0) -> Any:
+        """Over the whole screen, whatever its shape."""
+        self.root.WidgetTree.RootWidget.AddChild(widget)
+        widget.Slot.SetPosition(vec(0, 0))
+        widget.Slot.SetSize(vec(self.width, self.height))
+        widget.Slot.SetZOrder(z)
         return widget
 
     def anchored(self, widget: Any, ax: float, ay: float, dx: float = 0, dy: float = 0, w: float | None = None, h: float | None = None) -> Any:
@@ -78,7 +92,7 @@ class Overlay:
     def text(self, x: float, y: float, w: float, h: float, value: str, size: int = 22, tint: Any = None, z: int = 1) -> Any:
         block = new("/Script/UMG.TextBlock", self.root.WidgetTree)
         font = block.Font
-        font.Size = max(6.0, size * 0.75 * self.sy)       # size in pixels of the design; the engine counts points, 4/3 pixels each
+        font.Size = max(6.0, size * 0.75 * self.scale)       # size in pixels of the design; the engine counts points, 4/3 pixels each
         block.SetFont(font)
         block.SetColorAndOpacity(unrealsdk.make_struct("SlateColor", SpecifiedColor=tint or colour(1, 1, 1)))
         block.SetText(value)

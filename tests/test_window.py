@@ -30,10 +30,14 @@ class WindowTest(unittest.TestCase):
         game = se.Session(self.tmp, **named)
         game.settings.stories_on.value = False
         game.run(1.5)
-        game.press("F7")
+        game.press("F2")
         game.run(0.1)
         self.assertTrue(game.package.window.is_open)
         return game
+
+    def input_is_back(self, game: se.Session) -> None:
+        self.assertFalse(game.package.window.is_open)
+        self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False))
 
     def test_texts_fit_and_nothing_overlaps(self) -> None:
         for language, tabs in TABS.items():
@@ -47,7 +51,7 @@ class WindowTest(unittest.TestCase):
                         self.assertLessEqual(item.y + item.h, 1080, (tab, item.text))
                         if item.text:
                             self.assertLessEqual(width(item.text, item.font * 4 / 3), item.w, (language, tab, item.text))
-                    inside = [i for i in items if i.cls == "Button" and i.w < 1900]
+                    inside = [i for i in items if i.cls in ("Button", "CheckBox") and i.w < 1900]
                     for n, a in enumerate(inside):
                         self.assertLessEqual(a.x + a.w, 260 + 1400, tab)
                         self.assertLessEqual(a.y + a.h, 84 + 912 - 36, tab)
@@ -78,11 +82,10 @@ class WindowTest(unittest.TestCase):
         self.assertFalse(game.settings.freeze.value)
         before = game.director.hour
         rewind = next(b for b in game.package.window.buttons if b.hold == -1).widget()
-        rewind.hovered = rewind.pressed = True
+        rewind.pressed = True
         game.run(2)
         rewind.pressed = False
         game.run(1)
-        rewind.hovered = False
         self.assertAlmostEqual(before - game.director.hour, 3, delta=0.5)
         game.click("TIME")
         game.click("Midnight")
@@ -104,9 +107,7 @@ class WindowTest(unittest.TestCase):
         game.click("All to 0")
         self.assertEqual(game.settings.ticket_counts(), {})
         plus = [b for b in game.package.window.buttons if b.label == "+"][2]
-        plus.widget().hovered = plus.widget().pressed = True
-        game.run(0.1)
-        plus.widget().pressed = False
+        plus.widget().checked = True
         game.run(0.1)
         self.assertEqual(game.settings.ticket_counts(), {"clear": 1})
         game.click("SETTINGS")
@@ -116,7 +117,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(se.SAVED["Language"], "Deutsch")
 
     def test_input_goes_back(self) -> None:
-        for way in ("button", "key", "escape", "idle", "disable"):
+        for way in ("button", "F2", "Escape", "Gamepad_FaceButton_Right", "idle", "disable"):
             with self.subTest(way=way):
                 game = self.open()
                 self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (1, 1, True))
@@ -127,13 +128,164 @@ class WindowTest(unittest.TestCase):
                 elif way == "disable":
                     game.mod.disable()
                 else:
-                    game.held.clear()
-                    game.run(0.2)
-                    game.held.add({"key": "F7", "escape": "Escape"}[way])
-                    game.run(0.2)
-                self.assertFalse(game.package.window.is_open)
-                self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False))
+                    game.tap(way)
+                self.input_is_back(game)
                 self.assertEqual(game.contexts, ["AddMappingContext", "RemoveMappingContext"])
+
+    def test_closes_only_after_the_key_was_let_go(self) -> None:
+        """Else the game sees the same Escape and opens its pause menu."""
+        for key in ("Escape", "F2"):
+            game = self.open()
+            game.run(0.2)
+            game.held.add(key)
+            game.run(1.0)
+            self.assertTrue(game.package.window.is_open)
+            self.assertEqual(game.contexts, ["AddMappingContext"])
+            game.held.clear()
+            game.run(0.2)
+            self.input_is_back(game)
+            game.run(1.0)
+            self.assertFalse(game.package.window.is_open, "and it stays closed")
+
+    def test_the_key_that_opened_it_may_still_be_down(self) -> None:
+        game = se.Session(self.tmp)
+        game.run(1.5)
+        game.held.add("F2")
+        game.press("F2")
+        game.run(1.0)
+        self.assertTrue(game.package.window.is_open)
+        game.held.clear()
+        game.run(1.0)
+        self.assertTrue(game.package.window.is_open)
+
+    def test_opens_even_when_the_keybinds_of_the_sdk_are_dead(self) -> None:
+        game = se.Session(self.tmp)
+        game.run(1.5)
+        game.tap("F2")
+        self.assertTrue(game.package.window.is_open)
+        game.tap("F2")
+        self.input_is_back(game)
+        game.pc.bShowMouseCursor = True           # a menu of the game is open
+        game.tap("F2")
+        self.assertFalse(game.package.window.is_open)
+
+    def test_a_refusing_game_does_not_trap_the_player(self) -> None:
+        """One step of closing fails: everything else is given back all the same."""
+        game = self.open()
+
+        def refuse(*_args) -> None:
+            raise RuntimeError("no")
+
+        game.package.window._block = refuse
+        game.click("CLOSE")
+        self.input_is_back(game)
+        self.assertIn("free the keys", game.part("helpers").problems)
+        self.assertEqual(len(standins.ERRORS), 1)
+        standins.ERRORS.clear()
+
+    def test_drag_the_sun(self) -> None:
+        for frozen in (False, True):
+            with self.subTest(frozen=frozen):
+                game = self.open(guests=1, time=0.4)
+                game.do(lambda: game.director.choose("rain"), 3)
+                if frozen:
+                    game.click("FREEZE")
+                draws = game.sky.draws
+                for step in range(40):
+                    game.package.window._live["slider"]().value = 12 + step * 0.2
+                    game.run(0.05)
+                game.run(0.15)
+                self.assertAlmostEqual(game.director.hour, 19.8, delta=0.1)
+                self.assertAlmostEqual(game.guests[0].now, game.sky.now, delta=0.01)
+                game.run(1)
+                hour = game.director.hour
+                game.run(60)
+                self.assertEqual(game.sky.draws, draws, "pulling the sun draws no new weather")
+                self.assertEqual(game.sky.bTimeOfDayPaused, frozen)
+                self.assertAlmostEqual(game.director.hour - hour, 0 if frozen else 0.17, delta=0.08)
+
+    def test_controller_and_arrow_keys(self) -> None:
+        game = self.open(guests=1)
+        window = game.package.window
+        for key in ("Gamepad_DPad_Down", "Down", "Gamepad_DPad_Down"):
+            game.tap(key)
+        chosen = window._at_choice()
+        self.assertIn(chosen.label, {game.director.name(look) for look in game.part("catalog").LOOKS})
+        game.tap("Gamepad_FaceButton_Bottom")
+        game.run(1)
+        self.assertEqual(game.director.name(game.director.look), chosen.label)
+        game.tap("Gamepad_RightShoulder")
+        self.assertEqual(window.tab, "stories")
+        game.tap("Gamepad_LeftShoulder")
+        game.tap("Gamepad_LeftShoulder")
+        self.assertEqual(window.tab, "settings")
+        # every button of every tab can be reached
+        for tab in ("weather", "stories", "lottery", "time", "settings"):
+            window.tab = tab
+            window._draw(game.pc)
+            window._chosen = None
+            game.tap("Down", 0.05)
+            seen, waiting = set(), [window._at_choice().centre]
+            while waiting:
+                place = waiting.pop()
+                if place in seen:
+                    continue
+                seen.add(place)
+                for dx, dy in ((0, 1), (0, -1), (1, 0), (-1, 0)):
+                    window._chosen = place
+                    window._move(dx, dy, 0.0)
+                    waiting.append(window._chosen)
+            missing = [b.label for b in window.buttons if b.centre not in seen]
+            self.assertEqual(missing, [], tab)
+
+    def test_hold_with_the_controller(self) -> None:
+        game = self.open(time=0.4)
+        window = game.package.window
+        window._chosen = next(b.centre for b in window.buttons if b.hold == 1)
+        before = game.director.hour
+        game.tap("Gamepad_FaceButton_Bottom", 2.0)
+        self.assertGreater(game.director.hour - before, 2)
+        self.assertEqual(game.director.clock.scrub, 0)
+
+    def test_the_cursor_comes_back_after_another_program(self) -> None:
+        game = self.open()
+        game.pc.bShowMouseCursor = False
+        game.run(0.5)
+        self.assertTrue(game.pc.bShowMouseCursor)
+
+    def test_no_stretching(self) -> None:
+        for width, height in ((3440, 1440), (1920, 1200), (5120, 1440), (1280, 720)):
+            standins.Library.ANSWERS["GetViewportSize"] = se.Obj(X=float(width), Y=float(height))
+            try:
+                game = self.open()
+                scale = min(width / 1920, height / 1080)
+                boxes = [i for i in se.drawn(game) if i.cls == "Border"]
+                panel = max(boxes, key=lambda i: i.w)
+                self.assertAlmostEqual(panel.w / panel.h, 1400 / 912, places=3)
+                self.assertAlmostEqual(panel.x + panel.w / 2, width / 2, places=1)
+                self.assertAlmostEqual(panel.w, 1400 * scale, places=1)
+                shield = max((i for i in se.drawn(game) if i.cls == "Button"), key=lambda i: i.w)
+                self.assertEqual((shield.x, shield.y, shield.w, shield.h), (0, 0, width, height))
+            finally:
+                standins.Library.ANSWERS["GetViewportSize"] = se.Obj(X=1920.0, Y=1080.0)
+
+    def test_first_start_and_report(self) -> None:
+        game = se.Session(self.tmp, has_settings=False)
+        self.assertTrue(game.mod.by_itself, "on without a visit to the mod menu")
+        self.assertFalse(se.Session(self.tmp, has_settings=True).mod.by_itself, "later the player decides")
+        game = se.Session(self.tmp, has_settings=False)
+        game.run(2)
+        shown = [i.text for i in se.drawn(game) if i.text]
+        self.assertTrue(any("F2" in text for text in shown), shown)
+        self.assertTrue(game.settings.greeted.value)
+        rival = standins.keybind("their key", "F2", lambda: None)
+        game.other_mods = [game.mod, se.Obj(name="Other Mod", is_enabled=True, keybinds=[rival]), se.Obj(name="Off", is_enabled=False, keybinds=[rival])]
+        game.lines.clear()
+        game.mod.commands[0].run()
+        text = "\n".join(game.lines)
+        for expected in ("host", "tod_world_p", "weather file: found", "key F2 is also used by: Other Mod", "no problems"):
+            self.assertIn(expected, text)
+        self.assertNotIn("Off", text.replace("Office", ""))
 
     def test_new_map_while_open(self) -> None:
         game = self.open()
@@ -146,7 +298,7 @@ class WindowTest(unittest.TestCase):
         game = se.Session(self.tmp)
         game.sky.authority = False
         game.run(2)
-        game.press("F7")
+        game.press("F2")
         game.run(0.2)
         self.assertFalse(game.package.window.is_open)
 
@@ -159,7 +311,7 @@ class WindowTest(unittest.TestCase):
                 bind.callback(0)
                 game.run(0.5)
                 bind.callback(1)
-            elif bind.identifier != "Open the window":
+            elif not bind.identifier.startswith("Open the window"):
                 bind()
             game.run(1)
         self.assertEqual([b.identifier for b in game.mod.keybinds if b.key], ["Open the window"])

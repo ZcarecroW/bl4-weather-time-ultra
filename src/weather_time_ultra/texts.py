@@ -66,6 +66,7 @@ T: dict[str, tuple[str, str]] = {
     "now_story": ("Story: {0}", "Geschichte: {0}"), "now_lottery": ("Lottery: {0}", "Lotterie: {0}"), "guests": ("{0} guests", "{0} Mitspieler"),
     "not_host": ("Only the host controls weather and time.", "Nur der Host steuert Wetter und Zeit."),
     "not_here": ("There is no sky to control here.", "Hier gibt es keinen Himmel zu steuern."),
+    "m_hello": ("Weather & Time Ultra is ready: {0} opens the window", "Weather & Time Ultra ist bereit: {0} öffnet das Fenster"),
     "m_weather": ("Weather: {0}", "Wetter: {0}"), "m_free": ("The game decides about the weather", "Das Spiel entscheidet über das Wetter"),
     "m_frozen": ("Time frozen: {0}", "Zeit angehalten: {0}"), "m_running": ("Time runs again", "Die Zeit läuft wieder"),
     "m_time": ("Time: {0}", "Zeit: {0}"), "m_instead": ("{0}: here it becomes {1} (world logic)", "{0}: wird hier zu {1} (Weltlogik)"),

@@ -17,6 +17,7 @@ from . import settings as s
 from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, resolve
 from .daytime import Clock, clock_text, fraction_of, hour_of
 from .game import World, file_installed, language
+from .helpers import attempt
 from .keeper import Keeper, Region
 from .lottery import Lottery
 from .stories import Teller, _number
@@ -108,10 +109,10 @@ class Director:
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
         self.save()
-        if self.world.refresh():
-            self.world.set_base("", 5.0)
-            self.keeper.give_all_back(self.world.regions(), self.world)
-        self.world.run_free()                     # also while the player is down and has no body
+        attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
+        if attempt("look at the world", self.world.refresh, otherwise=False):
+            attempt("give back the base sky", self.world.set_base, "", 5.0)
+            attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
         self.ready = False
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
@@ -124,15 +125,15 @@ class Director:
             self._look_around()
             if self.ready:
                 for wish in wishes:
-                    wish()
-                self._weather()
+                    attempt("a wish", wish)
+                attempt("weather", self._weather)
         if not self.ready:
             return
         self.played += dt
         if now >= self._step_at:
             passed = min(now - self._step_at + (STEP_SCRUB if self.clock.scrub else STEP), 0.5) if self._step_at else 0.0
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
-            self._time(passed)
+            attempt("time", self._time, passed)
         self.world.push_due(now)
         if now >= self._save_at:
             self._save_at = now + SAVE_EVERY
@@ -154,7 +155,7 @@ class Director:
                 self._again_at = self.played + JOINED_WAIT
             self._guests = self.world.guests
         self.keeper.guests = self._guests > 0
-        self.place = self.world.here()
+        self.place = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
 
     # --- time -------------------------------------------------------------------------------------------------------------------------
     def _options_to_clock(self, now: float) -> None:
@@ -179,7 +180,7 @@ class Director:
         order = self.clock.step(now, dt, local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0)
         if self.world.follow(order):
             self.keeper.again()                   # the jump made the game draw a new weather
-            self._weather()
+            attempt("weather", self._weather)
 
     # --- weather ----------------------------------------------------------------------------------------------------------------------
     @property
@@ -209,7 +210,7 @@ class Director:
         if self.world.set_base(base, fade):
             self.keeper.forget()                  # other zones, other lists: ask afresh
         if self.played >= self._again_at:
-            self._again_at = math.inf
+            self._again_at = math.inf             # a friend has arrived
             self.keeper.again()
             self.world.push()
         self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world)
@@ -361,6 +362,15 @@ class Director:
             self.clock.mode = "game"
         self.clock.go(fraction_of(hour))
         self.say(self.t("m_time", clock_text(fraction_of(hour))))
+
+    def drag(self, hour: float | None) -> None:
+        """The player pulls the sun along the time bar; None: he let go."""
+        if hour is None:
+            self.clock.drag = None
+            return
+        if self.clock.mode in ("real", "loop"):
+            s.clock.value, self.clock.mode = s.clock.default_value, "game"
+        self.clock.drag = fraction_of(min(hour, 23.99))
 
     def day_or_night(self) -> None:
         self.set_hour(22.0 if 6.0 <= self.hour < 20.0 else 8.0)

@@ -6,10 +6,11 @@ What only the running game can show, most important first. Solo first, then with
 
 | # | Do | Expected | If not |
 |---|---|---|---|
-| 1 | Enable the mod, press F7 in the open world | window opens, mouse works, F7 and Escape close it, the character moves again | note what stays blocked; switching the mod off gives everything back |
+| 0 | Load into the open world | a short message names the key F2; `wtu` in the console says "no problems so far" | send the lines with `[wtu]` |
+| 1 | Press F2 | window opens, a quick click works, F2 and Escape close it **without** opening the pause menu, the character moves again | note what stays blocked; switching the mod off gives everything back |
 | 2 | TIME, Midnight, then FREEZE. Wait 5 minutes | stays midnight | log |
 | 3 | Clock frozen: WEATHER, Heavy rain | rain fades in within about 20 seconds, without a jump | the nudge does not draw: note whether it comes at all |
-| 4 | Forward and rewind buttons, then Own speed, Day 30x | sun moves smoothly, weather stays | note jerks |
+| 4 | Pull the sun along the time bar, forward and rewind buttons, then Own speed, Day 30x | sun moves smoothly, weather stays | note jerks |
 | 5 | All purple tiles, one after the other | each looks like its name | note name + what is wrong: too bright, too dark, nothing falls |
 | 6 | Noir, then Heavy rain. Volcanic ash, then world logic off, Snow | colours come back, snow is white again | the neutral layer is not enough |
 | 7 | Combination "Frozen desert", then "Game's own weather" | whole world changes and comes back | note regions that stay |
@@ -21,4 +22,6 @@ What only the running game can show, most important first. Solo first, then with
 | 13 | Friend with the weather file | sees golden rain | |
 | 14 | Go to different regions, both frozen | each one's sky fades normally | |
 | 15 | Switch the mod off | both clocks run again, weather goes back | |
-| 16 | A DLC map, world logic off, Rain | rain | note the map |
+| 16 | Controller: choose a button in the mod menu, open the window, D-pad and A | every tile can be reached and pressed | |
+| 17 | Switch to another program and back while the window is open | mouse and buttons still work | |
+| 18 | A DLC map, world logic off, Rain | rain | note the map |

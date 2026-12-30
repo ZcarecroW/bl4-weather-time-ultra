@@ -90,6 +90,7 @@ class Clock:
     day_length: float = DAY_SECONDS
     story: StoryTime | None = None
     jump_to: float | None = None                  # a wish of the player, done once
+    drag: float | None = None                     # the sun hangs on the player's mouse
     _way: int = field(default=1, repr=False)
     _was_scrubbing: bool = field(default=False, repr=False)
 
@@ -105,6 +106,9 @@ class Clock:
     def step(self, now: float, dt: float, real_hour: float) -> Order:
         """now: the fraction the game shows; dt: real seconds since the last call."""
         now %= 1.0
+        if self.drag is not None:
+            self._was_scrubbing, self.jump_to = True, None
+            return Order(Do.MOVE, self.drag % 1.0)
         if self.scrub:
             self._was_scrubbing, self.jump_to = True, None
             target = fraction_of(hour_of(now) + self.scrub * self.scrub_hours * dt)

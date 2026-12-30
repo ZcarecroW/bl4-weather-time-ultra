@@ -10,13 +10,14 @@ import time
 from typing import Any
 
 import unrealsdk
-from mods_base import ButtonOption, EInputEvent, build_mod, get_pc, hook, keybind
+from mods_base import ButtonOption, EInputEvent, build_mod, command, get_ordered_mod_list, get_pc, hook, keybind
+from unrealsdk import logging
 from unrealsdk.hooks import Type
 from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
 
 from . import canvas, settings
 from .director import Director
-from .helpers import guarded
+from .helpers import attempt, guarded, problems
 from .texts import NAMES
 from .window import Window
 
@@ -39,17 +40,23 @@ window = Window(director)
 
 class _Turn:
     next_at = 0.0
-    key_was_down = True                           # a key that is still held from opening does not close the window
+    keys_at = 0.0
+    key_was_down = True
+    greeted = False
 
 
 # --- keys: only the window has one by default ----------------------------------------------------------------------------------------
-@keybind("Open the window", "F7", description="Weather, stories, lottery and time.")
-def open_window() -> None:
+def open_the_window() -> None:
     if director.ready:
-        _Turn.key_was_down = True
-        window.open(get_pc(), time.perf_counter())
+        window.open(get_pc(), time.perf_counter(), tuple(bind.key for bind in OPENERS))
     else:
         notice(director.status())
+
+
+OPENERS = [
+    keybind("Open the window", "F2", open_the_window, description="Weather, stories, lottery and time."),
+    keybind("Open the window (controller)", None, open_the_window, description="For example Gamepad_Special_Left."),
+]
 
 
 def _wish(action: Any) -> Any:
@@ -75,7 +82,7 @@ SCRUB_KEYS = [
     keybind("Fast forward time (hold)", None, _scrub(1), event_filter=None),
 ]
 KEYS = [
-    open_window,
+    *OPENERS,
     keybind("Freeze time / let it run", None, _wish(lambda: director.toggle_freeze())),
     *SCRUB_KEYS,
     keybind("Day / night", None, _wish(lambda: director.day_or_night())),
@@ -115,7 +122,72 @@ BUTTONS = {
 }
 
 
+# --- "it does not work": what the mod knows about itself ------------------------------------------------------------------------------
+def rivals() -> dict[str, list[str]]:
+    """Other enabled mods that use the same keys: the usual reason why a key seems dead."""
+    ours = {bind.key for bind in KEYS if bind.key}
+    found: dict[str, list[str]] = {}
+    for other in get_ordered_mod_list():
+        if other is mod or not other.is_enabled:
+            continue
+        for bind in other.keybinds:
+            if bind.key in ours:
+                found.setdefault(str(bind.key), []).append(str(other.name))
+    return found
+
+
+def report() -> list[str]:
+    world, clock = director.world, director.clock
+    where = f"{'host' if world.host else 'guest: only the host controls weather and time'}, {director.world.guests} guests"
+    now = attempt("read the clock", lambda: world.time)
+    lines = [
+        f"Weather & Time Ultra {mod.version}, {'on' if mod.is_enabled else 'SWITCHED OFF in the mod menu'}",
+        f"key for the window: {', '.join(str(bind.key) for bind in OPENERS if bind.key) or 'none'}",
+        f"world: {where if director.ready or world.sky else 'none yet (title screen, loading, or no body)'}",
+        f"sky: {world.sky or '-'}, here: {director.place[1] or '-'}, base sky: {world.base or 'the own one'}",
+        f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
+        f"weather: {director.status()}",
+        f"weather file: {'found' if director.file else 'not found'}",
+    ]
+    for region in attempt("read the regions", world.regions, otherwise=[]):
+        slot = director.keeper.slots.get(region.key)
+        lines.append(f"  {region.base}: shows {region.shown or '-'}, asked for {slot.asked if slot is not None and slot.asked else '-'}")
+    lines += [f"key {key} is also used by: {', '.join(names)}" for key, names in attempt("compare keys", rivals, otherwise={}).items()]
+    lines += [f"never shown by the game: {layer} ({sky})" for sky, layer in sorted(director.keeper.refused)]
+    lines += [f"PROBLEM {text}" for text in problems.values()] or ["no problems so far"]
+    return lines
+
+
+@command("wtu", description="Weather & Time Ultra: shows what the mod sees and what went wrong.")
+def show_report(_args: Any) -> None:
+    for line in report():
+        logging.info(f"[wtu] {line}")
+
+
+def greet() -> None:
+    """Once per game start in the log, once ever on the screen."""
+    _Turn.greeted = True
+    for line in report():
+        logging.info(f"[wtu] {line}")
+    key = next((bind.key for bind in OPENERS if bind.key), None)
+    if key and not settings.greeted.value:
+        settings.greeted.value = True
+        settings.greeted.save()
+        notice(director.t("m_hello", key))
+
+
 # --- the turn ------------------------------------------------------------------------------------------------------------------------
+def _read_keys(pc: Any, now: float) -> None:
+    """The SDK's keys can fail (its detour comes late, another mod swallows them), so the window's key is read here as well."""
+    if now < _Turn.keys_at or window.is_open:
+        return
+    _Turn.keys_at = now + 1.0 / 30.0
+    down = any(_held(pc, bind.key) for bind in OPENERS)
+    if down and not _Turn.key_was_down and not pc.bShowMouseCursor:
+        open_the_window()
+    _Turn.key_was_down = down
+
+
 @hook("/Script/Engine.CameraModifier:BlueprintModifyCamera", Type.POST)
 @guarded
 def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
@@ -124,30 +196,35 @@ def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunc
         return
     _Turn.next_at = now + FRAME
     canvas.notice_tick()
-    if director.clock.scrub and not window.is_open:
-        # a menu that opens meanwhile swallows the release of the key: look whether it is still held
-        pc = get_pc(possibly_loading=True)
-        if pc is None or not any(_held(pc, bind.key) for bind in SCRUB_KEYS):
-            director.clock.scrub = 0
+    pc = get_pc(possibly_loading=True)
+    if director.clock.scrub and not window.is_open and (pc is None or not any(_held(pc, bind.key) for bind in SCRUB_KEYS)):
+        director.clock.scrub = 0                  # a menu that opened meanwhile swallowed the release of the key
     director.tick(now)
+    if pc is None:
+        return
+    if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
+        attempt("greet", greet)
+    attempt("keys", _read_keys, pc, now)
     if window.is_open:
-        pc = get_pc(possibly_loading=True)
-        if pc is None:
-            return
-        # the SDK's own keys rest while the mouse cursor shows, so the window reads its key itself
-        down = _held(pc, open_window.key) or _held(pc, "Escape")
-        window.tick(pc, now, down and not _Turn.key_was_down)
-        _Turn.key_was_down = down
+        window.tick(pc, now, lambda key: _held(pc, key))
+        _Turn.key_was_down = True                 # the key that closes the window does not open it again
 
 
 def on_enable() -> None:
+    _Turn.greeted = False
     director.start()
 
 
 def on_disable() -> None:
-    window.close()
-    canvas.clear_notice()
+    attempt("close the window", window.close)
+    attempt("clear the notice", canvas.clear_notice)
     director.stop()
 
 
-mod = build_mod(options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[], on_enable=on_enable, on_disable=on_disable)
+mod = build_mod(options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,
+                on_disable=on_disable)
+
+# New mods start switched off, and "nothing happens" is the most frequent complaint about mods for this game. Whoever puts the file into
+# the folder wants it: so it is on at the very first start. After that the settings file decides, that is, the player.
+if not mod.is_enabled and mod.settings_file is not None and not mod.settings_file.exists():
+    mod.enable()

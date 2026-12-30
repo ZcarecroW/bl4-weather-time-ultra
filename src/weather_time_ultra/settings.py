@@ -51,7 +51,9 @@ tickets = HiddenOption("lottery_tickets", dict(lottery.DEFAULT))
 favourites = HiddenOption("favourites", ["clear", "heavy_rain", "aurora", "golden_hour"])
 regions = HiddenOption("regions", {})             # climate -> look, for the open world
 
-HIDDEN = (state, tickets, favourites, regions)
+greeted = HiddenOption("greeted", False)
+
+HIDDEN = (state, tickets, favourites, regions, greeted)
 
 
 def groups(buttons: dict[str, Any]) -> list[Any]:

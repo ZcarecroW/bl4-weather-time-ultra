@@ -22,10 +22,13 @@ SKIES: dict[str, frozenset[str]] = {name: frozenset(layers.split()) for name, la
     "tod_banjo": "DisableWeather B_Snow",
     "tod_harp_p": "H_Clear Harp_Dust_Heavy",
     "tod_city": "Skip Global_Dust Global_BLOODRAIN Global_Snow",
+    "tod_intro_p": "G_Clear G_Rain_Heavy G_Rain_Medium G_Rain_Light G_Foggy M_Clear M_Snow_Heavy M_Snow_Medium M_Snow_Light S_Clear "
+                   "S_Dust_Heavy S_Dust_Medium S_Dust_Light S_Foggy S_Poison",
     "tod_cello_p": "", "tod_mandolin_p": "", "tod_tuba": "", "tod_raid1_p": "", "tod_raid2": "",
 }.items()}
-DAY_SECONDS = {"tod_harmonica": 5730.0, "tod_city": 6740.0}
-DEFAULT_BASE = {WORLD: "Grasslands_Default_Cycle", "tod_cowbell_p": "VotD_Default_Cycle", "tod_banjo": "Banjo_Default_Cycle_Snow",
+PACKED = frozenset(SKIES) - {"tod_intro_p"}       # skies the weather file adds to (the prologue's knows too few parameters)
+DAY_SECONDS = {"tod_harmonica": 5730.0, "tod_city": 6740.0, "tod_intro_p": 6740.0}
+DEFAULT_BASE = {WORLD: "Grasslands_Default_Cycle", "tod_intro_p": "Grasslands_Default_Cycle", "tod_cowbell_p": "VotD_Default_Cycle", "tod_banjo": "Banjo_Default_Cycle_Snow",
                 "tod_harp_p": "Harp_Default_Cycle", "tod_harmonica": "Harmonica_Solstice", "tod_city": "City_Default_New EV",
                 "tod_cello_p": "Cello_Default_Cycle", "tod_mandolin_p": "Mandolin_Default_Cycle", "tod_tuba": "Tuba_Default_Cycle",
                 "tod_raid1_p": "Raid1_Default_Cycle", "tod_raid2": "Raid2_Default_Cycle_Base"}
@@ -46,6 +49,9 @@ _NATURE: dict[tuple[str, str], tuple[str, ...]] = {
     (WORLD, SNOW): ("M_Clear", "M_Snow_Light", "M_Snow_Light", "M_Snow_Light", "M_Snow_Medium", "M_Snow_Heavy", "M_Snow_Heavy"),
     (WORLD, DESERT): ("S_Clear", "S_Dust_Light", "S_Foggy", "S_Dust_Light", "S_Dust_Medium", "S_Dust_Heavy", "S_Poison"),
     (WORLD, CRATER): ("S_Clear", "S_Dust_Light", "S_Foggy", "S_Dust_Medium", "S_Dust_Heavy", "S_Crater", "S_Crater"),
+    ("tod_intro_p", GRASS): ("G_Clear", "G_Clear", "G_Foggy", "G_Rain_Light", "G_Rain_Medium", "G_Rain_Heavy", "G_Rain_Heavy"),
+    ("tod_intro_p", SNOW): ("M_Clear", "M_Snow_Light", "M_Snow_Light", "M_Snow_Light", "M_Snow_Medium", "M_Snow_Heavy", "M_Snow_Heavy"),
+    ("tod_intro_p", DESERT): ("S_Clear", "S_Dust_Light", "S_Foggy", "S_Dust_Light", "S_Dust_Medium", "S_Dust_Heavy", "S_Poison"),
     ("tod_cowbell_p", SNOW): ("M_Clear", "V_Snow_Light", "V_Snow_Light", "V_Snow_Light", "V_Snow_Medium", "V_Snow_Heavy", "V_Snow_Blizzard"),
     ("tod_banjo", SNOW): ("DisableWeather", "DisableWeather", "B_Snow", "B_Snow", "B_Snow", "B_Snow", "B_Snow"),
     ("tod_harp_p", DESERT): ("H_Clear", "H_Clear", "Harp_Dust_Heavy", "Harp_Dust_Heavy", "Harp_Dust_Heavy", "Harp_Dust_Heavy", "Harp_Dust_Heavy"),
@@ -61,7 +67,7 @@ LEAVES_TRACES = frozenset({"WTU_ThunderFury", "WTU_EmberStorm", "WTU_VolcanicAsh
 
 
 def climate_of(sky: str, base: str) -> str:
-    return _BASES.get(base.casefold(), GRASS) if sky == WORLD else _SKY_CLIMATE.get(sky, BARE)
+    return _BASES.get(base.casefold(), GRASS) if sky in (WORLD, "tod_intro_p") else _SKY_CLIMATE.get(sky, BARE)
 
 
 def natural(sky: str, climate: str, mood: str) -> str | None:
@@ -180,6 +186,7 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
     """The layer for this look here. None: this place has no weather for it, the sky stays the game's own.
 
     ``name`` is a look or a mood of the ladder (stories speak in moods). ``file``: the weather file is installed."""
+    file = file and sky in PACKED
     if name in MOODS:
         if (layer := natural(sky, climate, name)) is not None:
             return Shown(layer, layer)

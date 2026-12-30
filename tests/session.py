@@ -274,6 +274,9 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
     sdk.make_struct = lambda _name, **fields: Struct(**fields)
     unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
     base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
+    base.command = lambda name, **_named: lambda function: Obj(name=name, run=lambda: function(None))
+    base.get_ordered_mod_list = lambda: standins.CURRENT.game.other_mods
+    sdk.logging = Obj(error=standins.ERRORS.append, warning=print, info=lambda text: standins.CURRENT.game.lines.append(text))
     base.MODS_DIR = standins.CURRENT.game.folder / "sdk_mods"
     base.ENGINE = Obj(GameViewport=Obj(World=Obj(GameState=standins.CURRENT.game.state)))
     standins.Option.save = Options.save
@@ -281,6 +284,34 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
 
 
 standins._modules = _modules
+
+
+class SavedMod(standins.Mod):
+    """Mod with what the SDK adds: a name, a version, whether it is on, and a settings file that may not exist yet."""
+
+    def __init__(self, **named: Any) -> None:
+        super().__init__(**named)
+        self.name, self.version, self.is_enabled = "Weather & Time Ultra", "test", False
+        self.settings_file = Obj(exists=lambda: standins.CURRENT.game.has_settings)
+
+    def enable(self) -> None:
+        self.by_itself = self.by_itself or not hasattr(standins.CURRENT.game, "mod")      # nobody has switched it on yet
+        if not self.is_enabled:
+            self.is_enabled = True
+            super().enable()
+
+    by_itself = False
+
+    def disable(self, hooks_first: bool = True) -> None:
+        self.is_enabled = False
+        super().disable(hooks_first)
+
+
+standins.Mod = SavedMod
+standins.Widget.IsChecked = lambda self: self.__dict__.get("checked", False)
+standins.Widget.SetIsChecked = lambda self, on: setattr(self, "checked", on)
+standins.Widget.GetValue = lambda self: self.__dict__.get("value", 0.0)
+standins.Widget.SetValue = lambda self, value: setattr(self, "value", value)
 standins.Widget.MapKey = lambda *_args: None
 standins.Widget.SetPosition = lambda self, place: setattr(self, "place", place)
 standins.Widget.SetSize = lambda self, size: setattr(self, "size", size)
@@ -290,8 +321,10 @@ class Session(standins.Game):
     """The host's game with the mod. ``run`` lets seconds pass for everybody."""
 
     def __init__(self, tmp: Path, file: bool = True, guests: int = 0, guest_file: bool = False, sky: str = "ToD_World_P",
-                 saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en") -> None:
-        self.folder, self.language = tmp, language
+                 saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en", has_settings: bool = True) -> None:
+        self.folder, self.language, self.has_settings = tmp, language, has_settings
+        self.lines: list[str] = []                # what the mod wrote to the log
+        self.other_mods: list[Any] = []
         self.contexts: list[str] = []
         paks = tmp / "OakGame" / "Content" / "Paks"
         paks.mkdir(parents=True, exist_ok=True)
@@ -360,11 +393,14 @@ class Session(standins.Game):
         window = self.package.window
         found = [b for b in window.buttons if b.label == label or b.label.startswith(label + ":")]
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
-        widget = found[0].widget()
-        widget.hovered = widget.pressed = True
+        found[0].widget().checked = True          # pressed and let go between two looks; IsHovered says nothing
         self.run(0.1)
-        widget.pressed = False
-        self.run(0.1)
+
+    def tap(self, key: str, seconds: float = 0.1) -> None:
+        self.held.add(key)
+        self.run(seconds)
+        self.held.discard(key)
+        self.run(0.2)
 
 
 standins.Widget.SetBrushColor = lambda self, tint: setattr(self, "tint", tint)

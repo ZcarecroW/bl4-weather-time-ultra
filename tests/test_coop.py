@@ -290,6 +290,27 @@ class Coop(unittest.TestCase):
                 game.do(lambda look=look: game.director.choose(look), 4)
                 self.assertEqual(game.sky.weather.get("Own_Cycle"), layer)
 
+    def test_the_prologue(self) -> None:
+        game = self.game(sky="ToD_Intro_P")
+        game.do(lambda: game.director.choose("heavy_rain"), 3)
+        self.assertEqual(game.sky.weather["Own_Cycle"], "G_Rain_Heavy")
+        game.do(lambda: game.director.choose("golden_rain"), 3)              # the file has nothing for this map
+        self.assertEqual(game.sky.weather["Own_Cycle"], "G_Rain_Light")
+
+    def test_a_broken_weather_does_not_stop_the_clock(self) -> None:
+        game = self.game(guests=1, time=0.85)
+
+        def broken() -> None:
+            raise RuntimeError("renamed by a patch")
+
+        game.director.world.regions = broken
+        game.do(game.director.toggle_freeze, 60)
+        self.assertLess(apart(game.guests[0].now, 0.85), 5)
+        self.assertTrue(game.guests[0].bTimeOfDayPaused)
+        self.assertIn("weather", game.part("helpers").problems)
+        self.assertEqual(len(standins.ERRORS), 1, "said once, not every second")
+        standins.ERRORS.clear()
+
     # --- who rules
     def test_a_guest_changes_nothing(self) -> None:
         game = self.game()

@@ -1,0 +1,76 @@
+---
+/** The controls of a living sky, built like the mod's own window: clock, time bar, buttons. ``for``: the id of the stage. */
+import Icon from './Icon.astro';
+import { look, setting, type Lang } from '../lib/data.ts';
+import { paint } from '../lib/sky.ts';
+interface Props { for: string; lang: Lang; chips?: string[]; freeze?: boolean; surprise?: boolean }
+const { for: target, lang, chips = [], freeze = true, surprise = false } = Astro.props;
+const t = { en: { bar: 'Pull the sun: time of day', freeze: 'Freeze', run: 'Let it move', surprise: 'Surprise me', group: 'Weather' }, de: { bar: 'Zieh die Sonne: Tageszeit', freeze: 'Anhalten', run: 'Weiter', surprise: 'Überrasch mich', group: 'Wetter' } }[lang];
+const clear = setting(look('clear'));
+const day = Array.from({ length: 25 }, (_, i) => { const { vars } = paint(clear.sky, i, 'grass'); return `${vars.s4} ${((i / 24) * 100).toFixed(1)}%`; }).join(',');
+---
+<sky-dock data-for={target} class="dock">
+  <div class="bar">
+    <output class="clock" aria-hidden="true">--:--</output>
+    <label>
+      <span class="sr-only">{t.bar}</span>
+      <input type="range" min="0" max="24" step="0.05" value="12" style={`--day:${day}`} />
+      <span class="hours" aria-hidden="true">{[0, 6, 12, 18, 24].map((h) => <span>{String(h).padStart(2, '0')}:00</span>)}</span>
+    </label>
+    {freeze && <button type="button" class="freeze" aria-pressed="false" data-run={t.run} data-freeze={t.freeze}><Icon name="media-pause" size={18} /><span>{t.freeze}</span></button>}
+  </div>
+  {chips.length > 0 && <div class="chips" role="group" aria-label={t.group}>
+    {chips.map((id) => { const one = look(id); return <button type="button" class:list={['chip', one.who]} data-look={id} aria-pressed="false">{one.name[lang]}</button>; })}
+    {surprise && <button type="button" class="chip surprise" data-surprise>{t.surprise}</button>}
+  </div>}
+  <slot />
+</sky-dock>
+<style>
+  .dock { display: block; background: #0c121b; color: #edf2f7; border: 3px solid #05070f; border-radius: 0.45rem; padding: 0.9rem 1rem 1rem; font-family: var(--title); font-stretch: 88%; }
+  .bar { display: grid; grid-template-columns: auto 1fr auto; gap: 1.1rem; align-items: center; }
+  .clock { font-size: 2.3rem; font-weight: 850; line-height: 1; color: #f2a92b; font-variant-numeric: tabular-nums; min-inline-size: 2.75em; }
+  label { display: block; }
+  .hours { display: flex; justify-content: space-between; font-size: 0.72rem; color: #9eadbd; margin-top: 0.2rem; }
+  input { appearance: none; inline-size: 100%; block-size: 1.9rem; margin: 0; cursor: ew-resize; background: repeating-linear-gradient(90deg, transparent 0 calc(100% / 48 - 2px), #0c121b calc(100% / 48 - 2px) calc(100% / 48)), linear-gradient(90deg, var(--day)); display: block; }
+  input::-webkit-slider-thumb { appearance: none; inline-size: 0.6rem; block-size: 2.7rem; background: #f2a92b; border: 2px solid #05070f; border-radius: 2px; }
+  input::-moz-range-thumb { inline-size: 0.5rem; block-size: 2.5rem; background: #f2a92b; border: 2px solid #05070f; border-radius: 2px; }
+  button { font: inherit; font-weight: 650; color: inherit; background: #1a2430; border: 0; border-radius: 0.2rem; padding: 0.55rem 0.8rem; cursor: pointer; min-block-size: 2.4rem; }
+  button:hover { background: #30425a; }
+  button[aria-pressed='true'] { background: #f2a92b; color: #0d0a05; }
+  .freeze { display: inline-flex; align-items: center; gap: 0.5rem; }
+  .chips { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.85rem; }
+  .chip { border-inline-start: 5px solid var(--mark); font-size: 0.98rem; }
+  .chip.all { --mark: #33c7ad; } .chip.file { --mark: #a870fa; } .chip.dlc { --mark: #739ef2; } .chip.surprise { --mark: #f2a92b; }
+  @media (max-width: 40rem) {
+    .bar { grid-template-columns: 1fr auto; gap: 0.6rem; } label { grid-column: 1 / -1; grid-row: 2; } .clock { font-size: 1.9rem; }
+    .chips { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; scrollbar-width: none; } .chip { flex: none; }
+  }
+</style>
+<script>
+  import { allLooks, type SkyStage } from './stage.ts';
+  import { clockText } from '../lib/clock.ts';
+  class SkyDock extends HTMLElement {
+    connectedCallback() {
+      const stage = document.getElementById(this.dataset.for!) as SkyStage;
+      const clock = this.querySelector('.clock')!, bar = this.querySelector('input')!, freeze = this.querySelector<HTMLButtonElement>('.freeze');
+      const chips = [...this.querySelectorAll<HTMLButtonElement>('[data-look]')];
+      stage.addEventListener('sky', (event) => {
+        const { hour, look, frozen } = (event as CustomEvent).detail;
+        clock.textContent = clockText(hour);
+        if (document.activeElement !== bar || Math.abs(bar.valueAsNumber - hour) > 0.1) bar.value = String(hour);
+        bar.setAttribute('aria-valuetext', clockText(hour));
+        for (const chip of chips) chip.setAttribute('aria-pressed', String(chip.dataset.look === look));
+        if (freeze) { freeze.setAttribute('aria-pressed', String(frozen)); freeze.lastElementChild!.textContent = (frozen ? freeze.dataset.run : freeze.dataset.freeze)!; }
+      });
+      bar.addEventListener('input', () => { stage.pull(bar.valueAsNumber); this.said('time'); });
+      freeze?.addEventListener('click', () => stage.freeze(!stage.frozen));
+      for (const chip of chips) chip.addEventListener('click', () => { void stage.show({ look: chip.dataset.look }); this.said('look'); });
+      this.querySelector('[data-surprise]')?.addEventListener('click', async () => {
+        const all = [...(await allLooks()).values()], one = all[Math.floor(Math.random() * all.length)];
+        void stage.show({ look: one.id, hour: one.hour, region: one.region, seconds: 1.6 }); this.said('look');
+      });
+    }
+    private said(what: string) { this.dispatchEvent(new CustomEvent('wish', { detail: what, bubbles: true })); }
+  }
+  if (!customElements.get('sky-dock')) customElements.define('sky-dock', SkyDock);
+</script>

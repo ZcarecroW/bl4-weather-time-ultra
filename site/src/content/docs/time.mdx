@@ -1,0 +1,45 @@
+---
+title: Time of day
+description: Freeze time, jump to any hour, rewind, run your own speed for day and night or loop a sunset in Borderlands 4, for everyone in the session.
+lead: The clock belongs to you now. Whatever you do with it, everybody in the session sees the same sun.
+sky: { look: clear, hour: 19.7, region: snow }
+skies: true
+---
+import { Aside } from '@astrojs/starlight/components';
+import Times from '../../components/Times.astro';
+import Shot from '../../components/Shot.astro';
+
+<Times />
+
+All 18 times and 9 loops of the mod are here to try. The loops run faster on this page than in the game.
+
+## Freeze it
+
+**Freeze time** stops the sun for everyone, also for friends who join later. The weather goes on: rain falls, clouds pass, fog comes and goes. Click again, and time runs on from there.
+
+## Jump, pull, rewind
+
+- **Go to a time:** 18 ready-made hours, from the witching hour to the golden light of the evening.
+- **Pull the sun:** drag the mark on the bar at the top of the window. The light in the world follows.
+- **Rewind and forward:** hold the button, or a key of your choice, and time races as long as you press.
+
+## Choose how the clock runs
+
+| Clock | What it does |
+|---|---|
+| **As in the game** | A whole day lasts 112 minutes, about 73 of them bright. |
+| **Own speed** | One speed for the day, one for the night, from 0 to 60x. Long days and short nights, for example. |
+| **Loop** | Time goes to and fro between two hours and never leaves them. An evening that does not end, without a jump in the sky. |
+| **Real clock** | The game shows the time of your PC. If it is evening at your place, it is evening on Kairos. |
+
+**Leave out** jumps over a part of the day: as soon as it gets dark, the sun rises again, or the other way round.
+
+<Shot name="loop" alt="The page Time with ready-made times, the kinds of clocks and the ready-made loops">The page Time.</Shot>
+
+## The day goes on
+
+Left to itself, the game begins the same part of the day anew at every start and on every map. Whoever plays for less than an hour never sees a night. With this mod the clock goes on where it stood. You can switch that off on the same page.
+
+<Aside type="note" title="Bright ground under a black sky?">
+That is what happens in the plain game after a sudden jump, and what other time mods leave behind. The game renews the light of the sky only every 15 minutes of its day. This mod asks for new light after each jump, for your friends as well. [How that works](https://github.com/ZcarecroW/bl4-weather-time-ultra/blob/main/docs/how-it-works.md#the-light-of-the-world), for the curious.
+</Aside>

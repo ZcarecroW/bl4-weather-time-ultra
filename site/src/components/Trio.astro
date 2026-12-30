@@ -1,0 +1,15 @@
+---
+/** Three skies side by side, each with a line below it. */
+import SkyPicture from './SkyPicture.astro';
+import type { Region } from '../lib/sky.ts';
+interface Props { of: { look: string; hour?: number; region?: Region; title: string; text?: string; who?: 'all' | 'file' | 'dlc' }[]; crew?: boolean }
+const { of, crew } = Astro.props;
+---
+<ul class="trio not-content">
+  {of.map((one) => <li><SkyPicture look={one.look} hour={one.hour} region={one.region} crew={crew} class="art" /><p class="title">{one.title}</p>{one.text && <p>{one.text}</p>}</li>)}
+</ul>
+<style>
+  .trio { list-style: none; padding: 0; margin-block: 1.5rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: 0.9rem; }
+  .trio :global(.art) { aspect-ratio: 4 / 3; border: 3px solid var(--ink); border-radius: 0.4rem; }
+  p { margin: 0.35rem 0 0; font-size: 0.96rem; line-height: 1.45; color: var(--sl-color-gray-1); } .title { margin-top: 0.6rem; font-family: var(--title); font-stretch: 85%; font-weight: 780; font-size: 1.15rem; color: var(--sl-color-white); }
+</style>

@@ -1,0 +1,11 @@
+# Nothing younger than three days: a hijacked release is usually found within hours. No install scripts (pnpm's default).
+minimumReleaseAge: 4320
+packages:
+  - .
+overrides:
+  # svgo asks for an old css-select with nine known holes (2026-12); these are the repaired ones
+  css-select: 7.0.0
+  css-what: 8.1.0
+  domutils: 4.1.2
+  # the newest mdx wants a newer Markdown engine than Starlight 0.43 brings
+  "@astrojs/mdx": 8.1.0

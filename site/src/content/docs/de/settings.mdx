@@ -1,0 +1,44 @@
+---
+title: Einstellungen und Sprachen
+description: Jede Einstellung von Weather & Time Ultra erklärt, und die 14 Sprachen, die sie spricht.
+lead: Du kannst das alles in Ruhe lassen. Die Mod ist so eingestellt, dass sie von der ersten Minute an gut läuft.
+sky: { look: overcast, hour: 11, region: desert }
+---
+import { mod } from '../../../lib/data.ts';
+import Shot from '../../../components/Shot.astro';
+
+## Sprachen
+
+Die Mod spricht von allein die Sprache, in der dein Spiel läuft, und wechselt mit, wenn du sie änderst. Auf der Seite **Einstellungen** kannst du auch selbst eine wählen. Es gibt {mod.languages.length}:
+
+<ul>{mod.languages.map((one) => <li>{one}</li>)}</ul>
+
+Gegenden und Dinge heißen so wie im Spiel in dieser Sprache. Die Übersetzungen sind mit KI gemacht, und außer der deutschen hat noch keine jemand gelesen, der mit der Sprache aufgewachsen ist. [Bessere Wörter sind willkommen](https://github.com/ZcarecroW/bl4-weather-time-ultra/tree/main/src/weather_time_ultra/words).
+
+## Die Seite Einstellungen
+
+<Shot name="settings" alt="Die Seite Einstellungen">Alles wird sofort gespeichert.</Shot>
+
+| Einstellung | Von Anfang an | Was sie tut |
+|---|---|---|
+| **Meldungen auf dem Bildschirm** | Meine Aktionen | Kurze Texte, wenn du etwas per Taste änderst. **Auch Geschichten:** Jede Geschichte beginnt mit einem Satz. **Keine:** gar nichts. |
+| **Fragen, bevor sich anderes ändert** | an | Zeigt, was weichen müsste, und du entscheidest. |
+| **Nach einem Neustart fortsetzen** | an | Angehaltene Zeit, dein Wetter, eine Geschichte und die Lotterie gehen da weiter, wo du das Spiel verlassen hast. |
+| **Wetterwechsel** | 20 Sekunden | Wie lange ein neues Wetter braucht, bis es da ist, 2 bis 120 Sekunden. |
+| **Mein Wetter halten** | immer | Mit einer Zahl von Minuten übernehmen danach wieder das Spiel, die Lotterie oder Geschichten. |
+
+## Einstellungen auf den anderen Seiten
+
+| Seite | Einstellung | Von Anfang an |
+|---|---|---|
+| Wetter | **Weltlogik** | an |
+| Geschichten | **Geschichten beginnen von allein** | an, mit etwa 17 Minuten Ruhe dazwischen |
+| Lotterie | **Wetterlotterie** | aus |
+| Lotterie | **Mindestens, Höchstens** | 5 bis 15 Minuten |
+| Zeit | **Wie die Zeit läuft** | wie im Spiel |
+| Zeit | **Der Tag geht weiter** | an |
+| Zeit | **Vor und zurück** | 1,5 Stunden pro Sekunde |
+
+## Wo stehen sie?
+
+In einer Datei, `sdk_mods\settings\weather_time_ultra.json`. Löschst du sie, während das Spiel geschlossen ist, steht alles wieder am Anfang.

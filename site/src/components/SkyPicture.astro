@@ -1,0 +1,11 @@
+---
+/** A drawn sky, standing still. */
+import { look, setting } from '../lib/data.ts';
+import { still } from '../lib/scene.ts';
+import type { Region } from '../lib/sky.ts';
+interface Props { look: string; hour?: number; region?: Region; crew?: boolean; wide?: boolean; class?: string }
+const { look: id, hour, region, crew, wide, class: more } = Astro.props;
+const from = setting(look(id));
+const { style, svg } = still({ sky: from.sky, hour: hour ?? from.hour, region: region ?? from.region, crew, wide });
+---
+<div class:list={['sky', more]} style={style} set:html={svg} />

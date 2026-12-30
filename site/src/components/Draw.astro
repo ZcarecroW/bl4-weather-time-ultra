@@ -1,0 +1,60 @@
+---
+/** The lottery to try: pick a mix, draw, see the odds. */
+import SkyStage from './SkyStage.astro';
+import Icon from './Icon.astro';
+import { langOf, mod } from '../lib/data.ts';
+const lang = langOf(Astro.locals);
+const t = { en: { draw: 'Draw', mix: 'Mix', odds: 'Your odds', more: 'and {n} more', first: 'Pick a mix and draw.' }, de: { draw: 'Ziehen', mix: 'Mischung', odds: 'Deine Chancen', more: 'und {n} weitere', first: 'Wähl eine Mischung und zieh.' } }[lang];
+const names = Object.fromEntries(mod.looks.map((one) => [one.id, one.name[lang]]));
+const mixes = Object.fromEntries(mod.mixes.map((one) => [one.id, one.tickets]));
+---
+<weather-draw class="not-content" data-more={t.more} data-lang={lang}>
+  <div class="scene"><SkyStage id="draw-stage" look="golden_hour" region="grass" crew wide class="play" /><p class="now" aria-live="polite">{t.first}</p></div>
+  <div class="under">
+    <fieldset><legend>{t.mix}</legend>
+      {mod.mixes.map((one, i) => <label><input type="radio" name="mix" value={one.id} checked={i === 0} /><span><b>{one.name[lang]}</b> <small>{one.about[lang]}</small></span></label>)}
+    </fieldset>
+    <div class="odds"><button type="button" class="button main"><Icon name="dice" /><span>{t.draw}</span></button><p class="head">{t.odds}</p><ol></ol><p class="more"></p></div>
+  </div>
+  <script type="application/json" set:html={JSON.stringify({ names, mixes }).replace(/</g, '\\u003c')} />
+</weather-draw>
+<style>
+  weather-draw { display: block; border: 3px solid var(--ink); border-radius: 0.5rem; overflow: hidden; margin-block: 1.5rem; background: #0c121b; color: #edf2f7; font-family: var(--title); font-stretch: 88%; }
+  .scene { position: relative; border-bottom: 3px solid #05070f; } .scene :global(.play) { block-size: clamp(13rem, 36vh, 21rem); }
+  .now { position: absolute; inset-inline-start: 0.9rem; inset-block-start: 0.9rem; margin: 0; padding: 0.4rem 0.9rem; background: #0c121be6; border-radius: 0.3rem; font-weight: 800; font-size: 1.35rem; color: #f2a92b; }
+  .under { display: grid; grid-template-columns: 1fr minmax(0, 17rem); gap: 1.5rem; padding: 1.1rem; }
+  fieldset { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(12.5rem, 1fr)); gap: 0.35rem; align-content: start; } legend, .head { font-weight: 700; margin: 0 0 0.45rem; padding: 0; }
+  label { position: relative; display: block; cursor: pointer; } label input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  label > span { display: block; block-size: 100%; padding: 0.45rem 0.7rem; background: #1a2430; border-radius: 0.2rem; line-height: 1.25; } label:hover > span { background: #30425a; } label :checked + span { background: #f2a92b; color: #0d0a05; } label :focus-visible + span { outline: 3px solid #fff; outline-offset: 1px; }
+  b { font-weight: 720; } small { display: block; font-size: 0.8em; opacity: 0.85; }
+  .button { --ink: #05070f; cursor: pointer; inline-size: 100%; justify-content: center; } .odds .head { margin-top: 1.1rem; }
+  ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; font-size: 0.95rem; } ol :global(li) { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; padding: 0.15rem 0.5rem; background: linear-gradient(90deg, #33c7ad44 var(--part), transparent 0); border-radius: 0.15rem; }
+  .more { margin: 0.4rem 0 0; font-size: 0.9rem; color: #9eadbd; }
+  @media (max-width: 48rem) { .under { grid-template-columns: 1fr; } .odds { order: -1; } }
+</style>
+<script>
+  import { allLooks, type SkyStage } from './stage.ts';
+  class WeatherDraw extends HTMLElement {
+    connectedCallback() {
+      const { names, mixes } = JSON.parse(this.querySelector('script[type="application/json"]')!.textContent!) as { names: Record<string, string>; mixes: Record<string, Record<string, number>> };
+      const stage = this.querySelector<SkyStage>('sky-stage')!, list = this.querySelector('ol')!, more = this.querySelector('.more')!, now = this.querySelector('.now')!;
+      const tickets = () => Object.entries(mixes[this.querySelector<HTMLInputElement>(':checked')!.value]).sort((a, b) => b[1] - a[1]);
+      const odds = () => {
+        const all = tickets(), sum = all.reduce((total, [, count]) => total + count, 0);
+        list.replaceChildren(...all.slice(0, 7).map(([id, count]) => {
+          const row = document.createElement('li'), name = document.createElement('span'), part = document.createElement('span');
+          name.textContent = names[id]; part.textContent = `${((count / sum) * 100).toLocaleString(this.dataset.lang, { maximumFractionDigits: count / sum < 0.1 ? 1 : 0 })}\u00a0%`; row.style.setProperty('--part', `${(count / all[0][1]) * 100}%`); row.append(name, part); return row;
+        }));
+        more.textContent = all.length > 7 ? this.dataset.more!.replace('{n}', String(all.length - 7)) : '';
+      };
+      odds();
+      this.addEventListener('change', odds);
+      this.querySelector('button')!.addEventListener('click', async () => {
+        const all = tickets(); let at = Math.random() * all.reduce((total, [, count]) => total + count, 0);
+        const [id] = all.find(([, count]) => (at -= count) < 0) ?? all[0], one = (await allLooks()).get(id)!;
+        now.textContent = names[id]; void stage.show({ look: id, hour: one.hour, region: one.region, seconds: 1.5 });
+      });
+    }
+  }
+  if (!customElements.get('weather-draw')) customElements.define('weather-draw', WeatherDraw);
+</script>

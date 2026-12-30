@@ -1,0 +1,32 @@
+/* The drawn skies: small on the cards, big and alive on the stage. All colours come from src/lib/sky.ts as variables. */
+.sk-defs { position: absolute; }
+.sky {
+  position: relative; overflow: hidden; isolation: isolate;
+  background: linear-gradient(var(--s1), var(--s2) 22%, var(--s3) 44%, var(--s4) 60%, var(--s5) 74%);
+}
+.sky > svg { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; display: block; }
+.sky > svg.wide { --arc-wide: 1.65; }
+.sk-stars { opacity: var(--st); }
+.sk-aurora { opacity: var(--ao); }
+.sk-sun { transform: translate(calc((var(--sx) * var(--arc-wide, 1) + var(--arc-from, 0)) * 1px), calc(var(--sy) * 1px)); opacity: var(--so); }
+.sk-moon { transform: translate(calc((var(--mx) * var(--arc-wide, 1) + var(--arc-from, 0)) * 1px), calc(var(--my) * 1px)) scale(var(--ms)); opacity: var(--mo); }
+.sk-front { opacity: var(--f3); }
+.sk-bolt { opacity: var(--bo); }
+sky-stage { display: block; }
+.sk-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
+.alive .sk-fall { display: none; }                      /* from here on the canvas draws it */
+.alive .sk-bolt { opacity: var(--flash, 0); }
+.alive::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: calc(var(--flash, 0) * 0.22); pointer-events: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .rotor { animation: spin 11s linear infinite; animation-play-state: var(--spin, paused); }      /* only the living pictures let them turn */
+  .alive { --spin: running; }
+  .alive.frozen { --spin: paused; }
+  .alive .sk-clouds { animation: drift 90s ease-in-out infinite alternate; }
+  .alive .sk-aurora { animation: wave 14s ease-in-out infinite alternate; transform-origin: 50% 40%; }
+  .alive .sk-stars { animation: twinkle 5s ease-in-out infinite alternate; }
+  .alive.frozen :is(.sk-clouds, .sk-aurora, .sk-stars) { animation-play-state: paused; }
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+@keyframes drift { from { transform: translateX(-60px); } to { transform: translateX(110px); } }
+@keyframes wave { from { transform: skewX(-5deg) scaleY(0.9); } to { transform: skewX(6deg) scaleY(1.12); } }
+@keyframes twinkle { from { opacity: var(--st); } to { opacity: calc(var(--st) * 0.62); } }

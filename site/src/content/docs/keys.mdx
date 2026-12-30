@@ -1,0 +1,47 @@
+---
+title: Keys and controller
+description: All keys of Weather & Time Ultra, how to change them, and how to use the window with a controller.
+lead: Only one key is taken from the start, F2. Eighteen more actions wait for a key of your choice.
+sky: { look: silver_night, region: grass }
+---
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+## In the window
+
+| Action | Mouse and keyboard | Controller |
+|---|---|---|
+| Open | <kbd>F2</kbd> | a button of your choice |
+| Close | <kbd>F2</kbd> or <kbd>Esc</kbd> | <kbd>B</kbd> or the button that opened it |
+| Choose | mouse or arrow keys | D-pad |
+| Press | click or <kbd>Enter</kbd> | <kbd>A</kbd> |
+| Next page | click | shoulder buttons |
+| Pull the sun | drag the mark on the bar | hold Rewind or Forward |
+
+## Set your own keys
+
+<Steps>
+
+1. Open the console: press the key left of <kbd>1</kbd> twice.
+2. Type `mods` and press Enter. Then type the number in front of **Weather & Time Ultra**.
+3. Choose **Keybinds**, then the action, and press the key that it shall get.
+
+</Steps>
+
+| Action | What it does |
+|---|---|
+| **Open the window** | <kbd>F2</kbd> from the start. A second entry is meant for a controller, for example `Gamepad_Special_Left`. |
+| **Freeze time / let it run** | One key to stop the sun. |
+| **Rewind time, Fast forward time** | Time races as long as you hold the key. |
+| **Day / night** | Jumps to 22:00 by day, to 08:00 by night. |
+| **Next weather, Previous weather** | Goes through all weathers that work here. |
+| **Surprise me** | A random weather that fits here. |
+| **The game's own weather** | Lets go of your weather. |
+| **Tell a story** | Begins one that fits place and time. |
+| **Favourite 1 to 4** | Your favourite weathers. |
+| **Save as favourite 1 to 4** | Keeps the weather that rules now. |
+
+A key is no place for a question. If something else has to give way, it does, and a short message says what.
+
+<Aside type="tip" title="A key does nothing?">
+Two mods may want the same key. Type `wtu` into the console: the mod names every other mod that uses one of its keys.
+</Aside>

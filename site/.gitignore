@@ -1,0 +1,5 @@
+node_modules/
+dist/
+.astro/
+# made anew before every build: scripts/export_data.py, scripts/release.mjs
+src/data/

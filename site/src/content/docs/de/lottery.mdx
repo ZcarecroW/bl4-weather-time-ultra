@@ -1,0 +1,29 @@
+---
+title: Wetterlotterie
+description: Lass in Borderlands 4 den Zufall über das Wetter entscheiden, zu deinen eigenen Chancen oder mit einer der fertigen Mischungen.
+lead: Alle paar Minuten wird ein neues Wetter gezogen. Die Lose verteilst du.
+sky: { look: confetti, hour: 12, region: grass }
+skies: true
+---
+import Draw from '../../../components/Draw.astro';
+import Shot from '../../../components/Shot.astro';
+
+<Draw />
+
+## Lose sind Chancen
+
+Jedes Wetter kann 0 bis 10 Lose haben. Fünf Lose kommen fünfmal so oft wie eins, und was keins hat, kommt nie. Bei 174 Wettern wäre das viel Klickerei, deshalb gibt es fertige Mischungen. Nimm eine davon, und ändere danach einzelne Wetter, wenn du magst.
+
+## Wie lange ein Wetter bleibt
+
+Stell die kürzeste und die längste Dauer ein, von 1 Minute bis 2 Stunden. Jedes gezogene Wetter bekommt eine zufällige Länge dazwischen, von Haus aus 5 bis 15 Minuten.
+
+## Playlist statt Zufall
+
+**Der Reihe nach** schaltet den Zufall aus. Die Wetter kommen dann in der Reihenfolge, in der du ihnen Lose gegeben hast, und zwei Lose heißen doppelt so lang.
+
+<Shot name="mixes" alt="Die Seite Lotterie mit den fertigen Mischungen">Die Seite Lotterie mit den fertigen Mischungen.</Shot>
+
+## Was geht vor?
+
+Eine Geschichte und ein Wetter, das du selbst gewählt hast, gehen der Lotterie vor. Sie wartet und übernimmt danach wieder. Schaltest du die Lotterie ein, während noch ein Wetter von dir da ist, fragt dich das Fenster vorher.

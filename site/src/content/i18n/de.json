@@ -1,0 +1,12 @@
+{
+  "pagefind.clear_search": "Leeren",
+  "pagefind.load_more": "Mehr Treffer laden",
+  "pagefind.search_label": "Diese Seite durchsuchen",
+  "pagefind.filters_label": "Filter",
+  "pagefind.zero_results": "Nichts gefunden für [SEARCH_TERM]",
+  "pagefind.many_results": "[COUNT] Treffer für [SEARCH_TERM]",
+  "pagefind.one_result": "[COUNT] Treffer für [SEARCH_TERM]",
+  "pagefind.alt_search": "Nichts gefunden für [SEARCH_TERM]. Hier sind Treffer für [DIFFERENT_TERM]",
+  "pagefind.search_suggestion": "Nichts gefunden für [SEARCH_TERM]. Versuch es damit:",
+  "pagefind.searching": "Suche nach [SEARCH_TERM] ..."
+}

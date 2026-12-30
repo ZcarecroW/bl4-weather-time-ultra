@@ -1,0 +1,13 @@
+---
+/** The living sky, with a finished picture for the first moment and for browsers without JavaScript. */
+import { base, look, setting } from '../lib/data.ts';
+import { still } from '../lib/scene.ts';
+import type { Region } from '../lib/sky.ts';
+interface Props { look?: string; hour?: number; region?: Region; crew?: boolean; wide?: boolean; class?: string; id?: string }
+const { look: name = 'clear', hour, region, crew = false, wide = false, class: more, id } = Astro.props;
+const from = setting(look(name));
+const at = { sky: from.sky, hour: hour ?? from.hour, region: region ?? from.region, crew, wide };
+const { style, svg } = still(at);
+---
+<sky-stage id={id} class:list={['sky', more]} style={style} data-look={name} data-hour={at.hour} data-region={at.region} data-sky={JSON.stringify(at.sky)} data-crew={crew ? '' : undefined} data-skies={`${base}/skies.json`} set:html={svg} />
+<script>import './stage.ts';</script>

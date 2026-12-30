@@ -1,0 +1,44 @@
+---
+/** The clock to play with: every ready-made time and loop of the mod. */
+import SkyStage from './SkyStage.astro';
+import Dock from './Dock.astro';
+import { langOf, mod } from '../lib/data.ts';
+import { clockText } from '../lib/clock.ts';
+const lang = langOf(Astro.locals);
+const t = { en: { go: 'Go to a time', loops: 'Ready-made loops', speed: 'speed' }, de: { go: 'Zu einer Zeit springen', loops: 'Fertige Schleifen', speed: 'Tempo' } }[lang];
+---
+<time-play class="not-content">
+  <SkyStage id="time-stage" look="clear" hour={19.2} region="desert" crew wide class="play" />
+  <Dock for="time-stage" lang={lang}>
+    <p class="head">{t.go}</p>
+    <div class="set">{mod.moments.map((one) => <button type="button" data-hour={one.hour}>{one.name[lang]} <small>{clockText(one.hour)}</small></button>)}</div>
+    <p class="head">{t.loops}</p>
+    <div class="set">{mod.loops.map((one) => <button type="button" data-from={one.from} data-to={one.to}>{one.name[lang]} <small>{clockText(one.from)}–{clockText(one.to)}, {String(one.speed).replace('.', lang === 'de' ? ',' : '.')}x</small></button>)}</div>
+  </Dock>
+</time-play>
+<style>
+  time-play { display: block; border: 3px solid var(--ink); border-radius: 0.5rem; overflow: hidden; margin-block: 1.5rem; }
+  time-play :global(.play) { block-size: clamp(14rem, 40vh, 24rem); } time-play :global(.dock) { border: 0; border-top: 3px solid #05070f; border-radius: 0; }
+  .head { margin: 1rem 0 0.45rem; font-weight: 700; font-size: 1.08rem; }
+  .set { display: grid; grid-template-columns: repeat(auto-fill, minmax(9.6rem, 1fr)); gap: 0.35rem; }
+  button { font: inherit; font-weight: 640; font-size: 0.98rem; line-height: 1.2; text-align: start; color: inherit; background: #1a2430; border: 0; border-radius: 0.2rem; padding: 0.5rem 0.7rem; cursor: pointer; } button:hover { background: #30425a; } button[aria-pressed='true'] { background: #f2a92b; color: #0d0a05; }
+  small { display: block; font-weight: 500; font-size: 0.8em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+</style>
+<script>
+  import type { SkyStage } from './stage.ts';
+  class TimePlay extends HTMLElement {
+    connectedCallback() {
+      const stage = this.querySelector<SkyStage>('sky-stage')!, all = [...this.querySelectorAll<HTMLButtonElement>('.set button')];
+      const mark = (one?: HTMLButtonElement) => { for (const other of all) other.setAttribute('aria-pressed', String(other === one)); };
+      mark();
+      for (const button of all) button.addEventListener('click', () => {
+        mark(button); stage.freeze(false);
+        const { hour, from, to } = button.dataset;
+        if (hour !== undefined) void stage.show({ hour: Number(hour), seconds: 1.6 });
+        else { const start = Number(from), end = Number(to); void stage.show({ hour: start, seconds: 1 }).then(() => setTimeout(() => stage.run(((end - start + 24) % 24) / 9, [start, end]), 1050)); }
+      });
+      this.querySelector('input')!.addEventListener('input', () => mark());
+    }
+  }
+  if (!customElements.get('time-play')) customElements.define('time-play', TimePlay);
+</script>

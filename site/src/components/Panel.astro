@@ -1,0 +1,34 @@
+---
+/** One panel: a drawn sky and what the narrator says about it. */
+import SkyPicture from './SkyPicture.astro';
+import Icon from './Icon.astro';
+import type { Region } from '../lib/sky.ts';
+interface Props { look: string; hour?: number; region?: Region; crew?: boolean; title: string; to?: string; more?: string; wide?: boolean; icon?: string }
+const { look, hour, region, crew, title, to, more, wide, icon } = Astro.props;
+---
+<article class:list={['panel', { wide }]}>
+  <div class="cell"><SkyPicture look={look} hour={hour} region={region} crew={crew} class="art" /></div>
+  <div class="say">
+    <h2>{icon && <Icon name={icon} size={22} />}{to ? <a href={to}>{title}</a> : title}</h2>
+    <div class="text"><slot /></div>
+    {to && more && <p class="more" aria-hidden="true">{more}<Icon name="arrow-right" size={16} /></p>}
+  </div>
+</article>
+<style>
+  .panel { --cut: 2.2rem; position: relative; min-block-size: 29rem; margin-block: 0; display: grid; align-items: end; margin-inline: calc(var(--cut) / -2 + 0.3rem); }
+  .panel:first-child { margin-inline-start: 0; } .panel:last-child { margin-inline-end: 0; }
+  .cell { --shape: polygon(var(--cut) 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); position: absolute; inset: 0; background: var(--ink); clip-path: var(--shape); }
+  .panel:first-child .cell { --shape: polygon(0 0, 100% 0, calc(100% - var(--cut)) 100%, 0 100%); }
+  .panel:last-child .cell { --shape: polygon(var(--cut) 0, 100% 0, 100% 100%, 0 100%); }
+  .panel:only-child .cell { --shape: none; }
+  .cell :global(.art) { --lift: 9.5rem; position: absolute; inset: 4px; clip-path: var(--shape); background: linear-gradient(transparent calc(100% - var(--lift) - 2px), var(--l3s) 0), linear-gradient(var(--s1), var(--s2) 16%, var(--s3) 32%, var(--s4) 44%, var(--s5) 54%); }
+  .cell :global(.art > svg) { block-size: calc(100% - var(--lift)); }
+  .say { position: relative; margin: 1.1rem calc(var(--cut) + 0.4rem) 1.1rem 1.1rem; padding: 0.9rem 1.1rem 1rem; background: var(--sheet); border: 3px solid var(--ink); border-radius: 0.3rem; max-inline-size: 27rem; }
+  .panel:not(:first-child) .say { margin-inline-start: 1.4rem; } .panel:last-child .say { margin-inline-end: 1.1rem; }
+  .say h2 { display: flex; gap: 0.55rem; align-items: center; margin: 0; font-size: 1.42rem; font-weight: 820; line-height: 1.12; color: var(--sl-color-white); text-wrap: balance; }
+  .say h2 a { color: inherit; text-decoration: none; } h2 a::after { content: ''; position: absolute; inset: 0; }
+  .text { margin-top: 0.45rem; font-size: 1.02rem; line-height: 1.5; color: var(--sl-color-gray-1); } .text :global(p) { margin: 0; }
+  .more { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.55rem 0 0; font-weight: 700; font-size: 0.95rem; color: var(--sl-color-text-accent); }
+  .say:hover .more { text-decoration: underline; text-underline-offset: 0.2em; }
+  @media (max-width: 56rem) { .panel { margin-inline: 0; min-block-size: 24rem; } .panel .cell, .panel .cell :global(.art) { --shape: none; clip-path: none; } .panel .say, .panel:not(:first-child) .say { margin: 12.5rem 0.9rem 0.9rem; max-inline-size: none; } }
+</style>

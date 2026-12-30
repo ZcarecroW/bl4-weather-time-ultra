@@ -1,0 +1,45 @@
+---
+title: Tageszeit
+description: Zeit anhalten, zu jeder Stunde springen, zurückspulen, eigenes Tempo für Tag und Nacht oder ein Sonnenuntergang in Schleife. In Borderlands 4, für alle in der Sitzung.
+lead: Die Uhr gehört jetzt dir. Was immer du mit ihr machst, alle in der Sitzung sehen dieselbe Sonne.
+sky: { look: clear, hour: 19.7, region: snow }
+skies: true
+---
+import { Aside } from '@astrojs/starlight/components';
+import Times from '../../../components/Times.astro';
+import Shot from '../../../components/Shot.astro';
+
+<Times />
+
+Alle 18 Tageszeiten und 9 Schleifen der Mod kannst du hier ausprobieren. Auf dieser Seite laufen die Schleifen schneller als im Spiel.
+
+## Anhalten
+
+**Zeit anhalten** stoppt die Sonne für alle, auch für Freunde, die später dazukommen. Das Wetter geht weiter: Regen fällt, Wolken ziehen, Nebel kommt und geht. Noch ein Klick, und die Zeit läuft von dort weiter.
+
+## Springen, ziehen, spulen
+
+- **Zu einer Zeit springen:** 18 fertige Uhrzeiten, von der Geisterstunde bis zum goldenen Licht am Abend.
+- **Die Sonne ziehen:** Zieh an der Marke in der Leiste oben im Fenster. Das Licht in der Welt folgt.
+- **Zurück und Vor:** Halte den Knopf oder eine Taste deiner Wahl gedrückt, und die Zeit rast, solange du drückst.
+
+## Bestimme, wie die Uhr läuft
+
+| Uhr | Was sie tut |
+|---|---|
+| **Wie im Spiel** | Ein ganzer Tag dauert 112 Minuten, etwa 73 davon sind hell. |
+| **Eigenes Tempo** | Ein Tempo für den Tag, eins für die Nacht, von 0 bis 60x. Zum Beispiel lange Tage und kurze Nächte. |
+| **Schleife** | Die Zeit läuft zwischen zwei Uhrzeiten hin und her und verlässt sie nie. Ein Abend, der nicht endet, ohne Sprung am Himmel. |
+| **Echte Uhr** | Das Spiel zeigt die Uhrzeit deines PCs. Ist es bei dir Abend, ist auf Kairos Abend. |
+
+**Auslassen** überspringt einen Teil des Tages: Sobald es dunkel wird, geht die Sonne wieder auf, oder umgekehrt.
+
+<Shot name="loop" alt="Die Seite Zeit mit fertigen Tageszeiten, den Arten von Uhren und den fertigen Schleifen">Die Seite Zeit.</Shot>
+
+## Der Tag geht weiter
+
+Von sich aus fängt das Spiel bei jedem Start und auf jeder Karte denselben Tagesabschnitt neu an. Wer kürzer als eine Stunde spielt, sieht nie eine Nacht. Mit dieser Mod läuft die Uhr da weiter, wo sie stand. Auf derselben Seite kannst du das ausschalten.
+
+<Aside type="note" title="Heller Boden unter schwarzem Himmel?">
+Das passiert im normalen Spiel nach einem plötzlichen Sprung, und andere Zeit-Mods lassen es so. Das Spiel erneuert das Licht des Himmels nur alle 15 Minuten seines Tages. Diese Mod fordert nach jedem Sprung neues Licht an, auch für deine Freunde. [Wie das geht](https://github.com/ZcarecroW/bl4-weather-time-ultra/blob/main/docs/how-it-works.md#the-light-of-the-world), steht auf Englisch für alle, die es genau wissen wollen.
+</Aside>

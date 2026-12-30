@@ -1,0 +1,68 @@
+---
+title: Weather & Time Ultra for Borderlands 4
+description: Change weather and time of day in Borderlands 4 for the whole co-op session. 174 weathers, 123 weather stories, frozen nights and endless sunsets. Only the host installs it.
+template: splash
+skies: true
+hero:
+  title: Weather & Time Ultra
+---
+import Strip from '../../components/Strip.astro';
+import Panel from '../../components/Panel.astro';
+import Trio from '../../components/Trio.astro';
+import Shot from '../../components/Shot.astro';
+import Downloads from '../../components/Downloads.astro';
+
+<Strip>
+  <Panel look="aurora" hour={23} region="snow" crew wide title="One installs it, all of you see it" icon="users" to="/bl4-weather-time-ultra/co-op/" more="Who sees what">
+    Your friends need no mod and no SDK. The time you set and every weather of the game reach them through the game itself, also when they join later.
+  </Panel>
+  <Panel look="clear" hour={19.6} region="desert" title="Stop the clock" icon="clock" to="/bl4-weather-time-ultra/time/" more="Time of day">
+    Freeze the sunset. Pull the sun back to noon. Or let the best hour of the day run in a loop.
+  </Panel>
+</Strip>
+<Strip>
+  <Panel look="cherry_blossoms" hour={9} region="grass" title="174 weathers" icon="cloud-bolt" to="/bl4-weather-time-ultra/weather/" more="See them all">
+    From light rain to cherry blossoms, confetti and northern lights.
+  </Panel>
+  <Panel look="blood_moon" hour={23} region="crater" title="123 weather stories" icon="book-open" to="/bl4-weather-time-ultra/stories/" more="Let one be told">
+    The sky builds up, hesitates, breaks loose. No story runs the same way twice.
+  </Panel>
+  <Panel look="confetti" hour={12} region="desert" title="A lottery for the sky" icon="dice" to="/bl4-weather-time-ultra/lottery/" more="Try your luck">
+    Hand out tickets and let chance decide, with your own odds.
+  </Panel>
+</Strip>
+
+## The world gets as dark as the sky
+
+Jump from noon to midnight in the plain game and the sky turns black while the ground stays bright, for minutes. With frozen time it stays that way for ever. This mod asks the game for the right light at the same moment, so a night is a night, on the walls, on the ground and on your gun.
+
+## Every region has its own storm
+
+With **world logic** a storm fits the place where you stand. Switch it off, and it snows in the desert.
+
+<Trio of={[
+  { look: 'heavy_rain', hour: 15, region: 'grass', title: 'Fadefields', text: 'A storm is heavy rain.' },
+  { look: 'heavy_snow', hour: 11, region: 'snow', title: 'Terminus Range', text: 'The same storm is a snowstorm.' },
+  { look: 'heavy_dust', hour: 16.5, region: 'desert', title: 'Carcadia Burn', text: 'And here it is a sandstorm.' },
+]} />
+
+## One key, one window, no manual
+
+Press <kbd>F2</kbd> while you play. Point at anything, and the column on the right says what it does, who sees it and what else would change. If two settings exclude each other, the window asks you first. It works with the mouse, the arrow keys and a controller, and it speaks all 14 languages of the game.
+
+<Shot name="start" alt="The start page of the mod's window: big buttons for night, frozen time, a surprise and a story, and a ladder that shows who decides about weather and time">The start page of the window. Drawn from the mod's own layout, not photographed in the game.</Shot>
+
+## Get it
+
+It takes about five minutes, most of it for the Python SDK that all script mods of this game need. [The guide](/bl4-weather-time-ultra/install/) goes through every step.
+
+<Downloads />
+
+<Strip>
+  <Panel look="clear" hour={6.2} region="snow" title="And if you want it gone" icon="broom-sparkle" to="/bl4-weather-time-ultra/remove/" more="Remove it">
+    Two clicks in the window. Weather and clock go back to the game, settings and mod are deleted. Your save has nothing of it in it.
+  </Panel>
+  <Panel look="stardust" hour={22.5} region="grass" crew wide title="Safe to try" icon="shield-check" to="/bl4-weather-time-ultra/safety/" more="What the mod can do on your PC">
+    No network, no other programs, one settings file. The source is open, and you can check that your download is the real one.
+  </Panel>
+</Strip>

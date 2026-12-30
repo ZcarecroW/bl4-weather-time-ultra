@@ -1,0 +1,47 @@
+---
+title: Is it safe?
+description: What Weather & Time Ultra can and cannot do on your PC, what it costs, and how to check that a download is genuine.
+lead: A script mod is a program with your rights, so it is right to ask. Here is the whole answer.
+sky: { look: cathedral_light, hour: 9, region: grass }
+---
+
+## What it does on your PC
+
+- **It writes one file:** its settings, `sdk_mods\settings\weather_time_ultra.json`.
+- **It has no network code**, starts no other programs and brings no foreign packages.
+- **It deletes only its own files**, by their exact names, and only after you have pressed **Remove the mod** twice.
+- **It takes nothing from other players.** As a guest it does nothing at all.
+
+The whole source is [on GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra). A test checks for every version that the mod uses nothing that is not on a short list.
+
+## Your save
+
+There is nothing of the mod in it. The game itself never stores weather or clock, only whether it was morning, day, evening or night, with or without mods, and overwrites that as time goes by. A copy of your saves is a good idea all the same, as with every mod. They are in `Documents\My Games\Borderlands 4\Saved\SaveGames`.
+
+## What it costs
+
+Very little. While you play it needs a few hundredths of a millisecond per frame. Pages of the window are built in small pieces, so that nothing stutters. `wtu` in the console shows what it really takes on your PC. Dense weather is another matter: thick rain or fog costs the graphics card about as much as the game's own.
+
+## Is my download the real one?
+
+Only take it from [this site](/bl4-weather-time-ultra/download/) or the [releases on GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases). An `.exe`, a password or a "setup" never belongs to this mod.
+
+Published versions are locked. Nobody can change their files afterwards, not even the author. With the [GitHub CLI](https://cli.github.com/) you can have that confirmed:
+
+```sh wrap
+gh release verify-asset v0.13.0-alpha weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra
+```
+
+With Python and the source you can compare the mod file by file:
+
+```sh wrap
+python -I pack/verify.py weather_time_ultra.sdkmod
+```
+
+## And the SDK?
+
+The mod needs the [Python SDK](https://github.com/bl-sdk/oak2-mod-manager) of the bl-sdk team. Its source is open as well. Virus scanners sometimes complain about it by mistake, so only download it from its official page. Good to know: every mod in `sdk_mods` runs its start code, even one that is switched off. Delete mods that you do not trust.
+
+## Found a hole?
+
+Please report it [privately](https://github.com/ZcarecroW/bl4-weather-time-ultra/security/advisories/new).

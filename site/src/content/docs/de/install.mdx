@@ -1,0 +1,158 @@
+---
+title: Installieren
+description: Schritt für Schritt vom normalen Borderlands 4 zum ersten angehaltenen Sonnenuntergang. Python-SDK installieren, Mod kopieren, F2 drücken. Für Steam, Epic, Linux und Steam Deck.
+lead: Zwei Dinge kommen in deinen Spielordner, erst das Python-SDK, dann die Mod. Rechne mit fünf Minuten. Nur der Host einer Sitzung braucht das, deine Freunde brauchen nichts.
+sky: { look: clear, hour: 7.2, region: grass }
+---
+import { Steps, Tabs, TabItem, FileTree, Aside } from '@astrojs/starlight/components';
+import Downloads from '../../../components/Downloads.astro';
+import Icon from '../../../components/Icon.astro';
+
+## 1. Den Spielordner finden
+
+Schließ das Spiel. Alles Weitere passiert im Ordner `Borderlands 4`.
+
+<Tabs syncKey="store">
+<TabItem label="Steam">
+Rechtsklick auf Borderlands 4 in deiner Bibliothek, dann **Verwalten**, **Lokale Dateien durchsuchen**. Meistens ist es
+
+```txt wrap
+C:\Program Files (x86)\Steam\steamapps\common\Borderlands 4
+```
+</TabItem>
+<TabItem label="Epic Games">
+Öffne deine Bibliothek, klick auf die drei Punkte unter Borderlands 4, dann auf **Verwalten** und auf das Ordnersymbol neben **Installation**. Meistens ist es
+
+```txt wrap
+C:\Program Files\Epic Games\Borderlands 4
+```
+</TabItem>
+<TabItem label="Linux, Steam Deck">
+Rechtsklick auf das Spiel in Steam (auf dem Deck im Desktop-Modus), dann **Verwalten**, **Lokale Dateien durchsuchen**. Meistens ist es
+
+```txt wrap
+~/.local/share/Steam/steamapps/common/Borderlands 4
+```
+</TabItem>
+</Tabs>
+
+Du bist richtig, wenn du die Ordner `Engine` und `OakGame` siehst. Lass das Fenster offen.
+
+## 2. Das Python-SDK installieren
+
+Das SDK sorgt dafür, dass im Spiel Skript-Mods laufen. Es kommt vom [bl-sdk-Team](https://bl-sdk.github.io/oak2-mod-db/) und geht mit Steam und Epic. Hast du schon Version 0.3 oder neuer, mach bei [Schritt 3](#3-die-mod-in-den-ordner-legen) weiter.
+
+<Steps>
+
+1. Installiere das [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). Die meisten PCs haben es schon, das Installationsprogramm sagt es dir dann.
+
+2. Lade das SDK herunter. Nimm die Datei `oak2-sdk.zip`, nicht einen der Links namens „Source code“.
+
+   <p class="actions"><a class="button main" href="https://github.com/bl-sdk/oak2-mod-manager/releases/latest/download/oak2-sdk.zip"><Icon name="download" /><span>oak2-sdk.zip <small>von GitHub, etwa 14 MB</small></span></a> <a class="button" href="https://github.com/bl-sdk/oak2-mod-manager/releases/latest">Seite der Version</a></p>
+
+3. Öffne die Zip-Datei und zieh **alles, was darin ist,** in den Ordner `Borderlands 4`. Fragt Windows, ob Ordner zusammengeführt oder Dateien ersetzt werden sollen, sag Ja.
+
+4. Schau nach, ob es so aussieht:
+
+   <FileTree>
+
+   - Borderlands 4
+     - Engine/
+     - OakGame/
+       - Binaries/
+         - Win64/
+           - **dsound.dll**
+           - Plugins/
+             - **unrealsdk.dll**
+     - **sdk_mods/**
+       - \_\_main\_\_.py
+       - ...
+
+   </FileTree>
+
+</Steps>
+
+<Aside type="caution" title="Der häufigste Fehler">
+Liegt jetzt ein Ordner `oak2-sdk` in `Borderlands 4`, sind die Dateien eine Ebene zu tief. Verschieb seinen Inhalt einen Ordner nach oben.
+</Aside>
+
+<Tabs syncKey="store">
+<TabItem label="Steam">Mehr ist nicht zu tun.</TabItem>
+<TabItem label="Epic Games">Mehr ist nicht zu tun.</TabItem>
+<TabItem label="Linux, Steam Deck">
+Rechtsklick auf das Spiel in Steam, **Eigenschaften**, und das hier bei **Startoptionen** eintragen:
+
+```txt wrap
+WINEDLLOVERRIDES="dsound=n,b" %command% -pf_tricks=vcrun2022
+```
+
+Startet das Spiel nicht oder zeigt die Konsole Proton-Fehler, versuch eine andere Proton-Version. Das SDK-Team hatte mit neueren Versionen von Proton GE den meisten Erfolg.
+</TabItem>
+</Tabs>
+
+## 3. Die Mod in den Ordner legen
+
+Nimm eins von den ersten beiden. In beiden steckt dieselbe Mod.
+
+<Downloads />
+
+<Tabs>
+<TabItem label="Mod und neue Wetter (.zip)">
+Öffne die Zip-Datei und zieh die beiden Ordner darin, `sdk_mods` und `OakGame`, nach `Borderlands 4`. Windows führt sie mit den vorhandenen zusammen. Danach hast du diese zwei neuen Dateien:
+
+<FileTree>
+
+- Borderlands 4
+  - OakGame/
+    - Content/
+      - Paks/
+        - **WeatherTimeUltra_999_P.pak**
+  - sdk_mods/
+    - **weather_time_ultra.sdkmod**
+
+</FileTree>
+</TabItem>
+<TabItem label="Nur die Mod (.sdkmod)">
+Leg die Datei nach `Borderlands 4\sdk_mods` und lass sie, wie sie ist. Eine `.sdkmod` ist eine verkleidete Zip-Datei, aber das SDK will sie gepackt haben.
+
+<FileTree>
+
+- Borderlands 4
+  - sdk_mods/
+    - **weather_time_ultra.sdkmod**
+
+</FileTree>
+
+Die Wetterdatei kannst du später jederzeit dazulegen.
+</TabItem>
+</Tabs>
+
+## 4. Spiel starten und F2 drücken
+
+<Steps>
+
+1. Starte Borderlands 4 wie immer und lade eine Figur in die offene Welt.
+
+2. Nach ein paar Sekunden meldet ein kurzer Text, dass die Mod bereit ist. Drück <kbd>F2</kbd>. Das Fenster geht auf, und du kannst auf **Mach es Nacht** klicken.
+
+3. Mit <kbd>F2</kbd> oder <kbd>Esc</kbd> schließt du es wieder. Fertig.
+
+</Steps>
+
+Die Mod ist ab dem ersten Start eingeschaltet. Du musst nichts aktivieren.
+
+## Ist das SDK gestartet?
+
+Drück zweimal die Taste links neben der <kbd>1</kbd>: <kbd>^</kbd> auf einer deutschen Tastatur, <kbd>~</kbd> auf einer amerikanischen. Eine Konsole geht auf, und die letzten Zeilen melden, dass das „console mod menu“ geladen ist. Tipp `mods` ein und drück Enter, dann steht **Weather & Time Ultra** in der Liste.
+
+Bleibt die Konsole zu oder fehlt die Mod in der Liste, hilft [Etwas geht nicht](/bl4-weather-time-ultra/de/help/).
+
+## Für deine Freunde
+
+Um deine Uhrzeit, die Wetter des Spiels und alle Kombinationen zu sehen, brauchen sie gar nichts. Wollen sie auch die 94 neuen Wetter sehen, legen sie eine einzige Datei in ihr Spiel, ganz ohne SDK: [die Wetterdatei](/bl4-weather-time-ultra/de/download/) kommt nach `Borderlands 4\OakGame\Content\Paks`.
+
+## Aktualisieren
+
+Schließ das Spiel, lade die neue Version herunter und ersetze die Dateien. Deine Einstellungen, Lose und Favoriten bleiben. Benutzt du die Wetterdatei, ersetze immer beide Dateien zusammen und sag deinen Freunden, dass es eine neue gibt.
+
+Nach einem Update **des Spiels** braucht das SDK manchmal ein paar Tage, bis es wieder passt. So lange läuft das Spiel einfach ohne Mods.

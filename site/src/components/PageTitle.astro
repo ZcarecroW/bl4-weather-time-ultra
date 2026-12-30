@@ -1,0 +1,18 @@
+---
+/** Every page has a sky of its own above its name. */
+import SkyPicture from './SkyPicture.astro';
+const { data } = Astro.locals.starlightRoute.entry;
+const sky = data.sky;
+---
+<div class="top">
+  {sky && <SkyPicture look={sky.look} hour={sky.hour} region={sky.region} crew wide class="banner" />}
+  <h1 id="_top" class:list={{ over: sky }}>{data.title}</h1>
+</div>
+{data.lead && <p class="lead">{data.lead}</p>}
+<style>
+  .top { position: relative; margin-top: 0.75rem; }
+  .top :global(.banner) { block-size: clamp(11rem, 26vw, 17rem); border: 3px solid var(--ink); border-radius: 0.45rem; }
+  h1 { margin: 0; font-size: var(--sl-text-h1); font-weight: 850; line-height: 1.02; color: var(--sl-color-white); text-wrap: balance; }
+  h1.over { position: absolute; inset-inline: 1.2rem; inset-block-start: 1.1rem; color: #fff; paint-order: stroke fill; -webkit-text-stroke: 0.17em #0b0f1c; stroke-linejoin: round; }
+  .lead { margin-top: 1.4rem; font-size: 1.22rem; line-height: 1.6; color: var(--sl-color-gray-1); text-wrap: pretty; }
+</style>

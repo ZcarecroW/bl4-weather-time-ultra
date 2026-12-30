@@ -1,0 +1,29 @@
+---
+title: Weather lottery
+description: Let chance decide about the weather in Borderlands 4, with your own odds or one of the ready-made mixes.
+lead: Every few minutes a new weather is drawn. You hand out the tickets.
+sky: { look: confetti, hour: 12, region: grass }
+skies: true
+---
+import Draw from '../../components/Draw.astro';
+import Shot from '../../components/Shot.astro';
+
+<Draw />
+
+## Tickets are chances
+
+Every weather can have 0 to 10 tickets. Five tickets come five times as often as one, and what has none never comes. With 174 weathers that would be a lot of clicking, so there are ready-made mixes. Take one, and change single weathers afterwards if you like.
+
+## How long a weather stays
+
+Set the shortest and the longest time, from 1 minute to 2 hours. Each drawn weather gets a random length in between, by default 5 to 15 minutes.
+
+## A playlist instead of chance
+
+**One after another** switches chance off. The weathers then come in the order in which you gave them tickets, and two tickets mean twice as long.
+
+<Shot name="mixes" alt="The page Lottery with the ready-made mixes">The page Lottery with the ready-made mixes.</Shot>
+
+## What goes first?
+
+A story and a weather that you have chosen yourself go before the lottery. It waits and takes over again afterwards. If you switch the lottery on while a weather of yours is still there, the window asks you first.

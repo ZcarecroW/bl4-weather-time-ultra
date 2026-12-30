@@ -1,0 +1,43 @@
+---
+title: Entfernen
+description: Wie du Weather & Time Ultra restlos aus Borderlands 4 entfernst, im Fenster oder von Hand.
+lead: Es bleibt nichts zurück, weder im Spiel noch in deinem Spielstand.
+sky: { look: clear, hour: 6, region: desert }
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+
+## Im Fenster
+
+<Steps>
+
+1. Drück <kbd>F2</kbd> und öffne die Seite **Einstellungen**.
+2. Drück **Mod entfernen**, und noch einmal, wenn nachgefragt wird. Wetter und Uhr gehen ans Spiel zurück. Die Uhr zeigt die Zeit, die sie zeigen würde, wenn die Mod nie da gewesen wäre. Einstellungen und Mod werden gelöscht.
+3. Benutzt du die Wetterdatei, schließ das Spiel und lösch sie selbst. Das Spiel hält sie offen, solange es läuft. Die Mod nennt dir ihren Namen.
+
+</Steps>
+
+## Von Hand
+
+Lösch bei geschlossenem Spiel diese Dateien. Andere gibt es nicht.
+
+<FileTree>
+
+- Borderlands 4
+  - OakGame/
+    - Content/
+      - Paks/
+        - WeatherTimeUltra_999_P.pak
+  - sdk_mods/
+    - weather_time_ultra.sdkmod
+    - settings/
+      - weather_time_ultra.json
+
+</FileTree>
+
+## Nur für heute
+
+Um ohne sie zu spielen, musst du sie nicht entfernen. **Alles wieder normal** auf der Startseite gibt Wetter und Zeit ans Spiel zurück. Im Mod-Menü des SDK (`mods` in der Konsole) schaltest du die ganze Mod aus und wieder ein.
+
+<Aside type="note" title="Und das SDK?">
+Es bleibt, weil andere Mods es brauchen könnten. Soll es auch weg, lösch `OakGame\Binaries\Win64\dsound.dll`, daneben den Ordner `Plugins` und den Ordner `sdk_mods`.
+</Aside>

@@ -23,6 +23,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MOD, OUT = ROOT / "src" / "weather_time_ultra", ROOT / "build" / "release"
 PAK = ROOT / "build" / "pack" / "WeatherTimeUltra_999_P.pak"
 REPO = "https://github.com/ZcarecroW/bl4-weather-time-ultra"
+SITE = "https://zcarecrow.github.io/bl4-weather-time-ultra/"
 SDKMOD, BOTH, SUMS = "weather_time_ultra.sdkmod", "weather_time_ultra_with_weather_file.zip", "SHA256SUMS.txt"
 
 NOTES = """{status}
@@ -31,6 +32,8 @@ NOTES = """{status}
 - **Quick:** put `{sdkmod}` into `Borderlands 4/sdk_mods/`. Do not unpack it.
 - **With the new weathers:** unpack `{both}` into the folder `Borderlands 4`. It holds the same mod and the weather file.
 - Friends who want to see the new weathers only need `{pak}` in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
+
+**Never installed a mod for this game?** [The guide]({site}install/) goes through every step. [Auf Deutsch]({site}de/install/)
 
 **The real one?** `python -I pack/verify.py {sdkmod}` compares it with the source; checksums in `SHA256SUMS.txt`. [What the mod can do]({repo}/blob/main/SECURITY.md)
 
@@ -103,7 +106,7 @@ def publish(version: str, news: str, files: list[Path]) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         notes = Path(tmp) / "notes.md"
         notes.write_text(NOTES.format(status=ALPHA if alpha else "Tried in the running game.", sdkmod=SDKMOD, both=BOTH, pak=PAK.name,
-                                      repo=REPO, changes="## What is new\n\n" + news), encoding="utf-8")
+                                      repo=REPO, site=SITE, changes="## What is new\n\n" + news), encoding="utf-8")
         # a draft of this version may be left from a run that stopped
         gh("edit" if tag in known else "create", tag, "--draft", "--target", head, "--title",
             version.replace("-", " "), "--notes-file", notes, f"--prerelease={str(alpha).lower()}")
@@ -116,6 +119,7 @@ def publish(version: str, news: str, files: list[Path]) -> None:
     if run("git", "ls-remote", "--tags", REPO, tag).split()[:1] != [head]:
         sys.exit(f"{tag} is published, but does not point to {head}: tell the owner")
     locked = gh("view", tag, "--json", "isImmutable", "--jq", ".isImmutable") == "true"
+    run("gh", "workflow", "run", "pages.yml", "-R", REPO, "--ref", "main")     # the download links of the site
     print(f"published: {REPO}/releases/tag/{tag} ({'locked: its files can never be changed' if locked else 'NOT LOCKED, see NOTES.md'})")
 
 

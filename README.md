@@ -2,6 +2,8 @@
 
 Weather and time of day for your whole Borderlands 4 session, solo and in co-op. **Only the host installs it.**
 
+**[Guide, all weathers to try in the browser, downloads](https://zcarecrow.github.io/bl4-weather-time-ultra/)** | **[Anleitung auf Deutsch](https://zcarecrow.github.io/bl4-weather-time-ultra/de/)**
+
 [Deutsch weiter unten](#deutsch)
 
 > **Status: alpha (0.13.0-alpha).** The version before was tried in the running game and worked; what is new in this one, above all the light of the world, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
@@ -48,6 +50,8 @@ The sky builds up, hesitates, breaks loose or simply passes by. Stories branch, 
 The window marks every tile: green = everyone sees it, purple = with the file, blue = only in its DLC. The mod does nothing while you are a guest in somebody else's game.
 
 ## Install
+
+Step by step, with every folder: [the installation guide](https://zcarecrow.github.io/bl4-weather-time-ultra/install/). In short:
 
 1. Install the [Borderlands 4 Python SDK](https://bl-sdk.github.io/oak2-mod-db/) (oak2-mod-manager 0.3 or newer).
 2. Download one of the two:
@@ -119,7 +123,7 @@ Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop.
 - **In allen 14 Sprachen des Spiels**, von allein in der, in der dein Spiel läuft.
 - **Weltlogik** (abschaltbar): Ein Sturm ist Regen in den Welkfeldern, Schnee in der Terminus-Weite und Staub im Ödland von Carcadia.
 
-**Installation**
+**Installation** (Schritt für Schritt in [der Anleitung](https://zcarecrow.github.io/bl4-weather-time-ultra/de/install/))
 1. [Python-SDK für Borderlands 4](https://bl-sdk.github.io/oak2-mod-db/) installieren.
 2. Eins von beiden herunterladen:
    - **Schnell:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra.sdkmod) nach `Borderlands 4/sdk_mods/` legen, nicht entpacken.

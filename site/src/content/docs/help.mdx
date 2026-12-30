@@ -1,0 +1,62 @@
+---
+title: Something does not work
+description: Help for Weather & Time Ultra. F2 does nothing, the console does not open, new weathers look like normal ones, and other questions.
+lead: Most problems have one of these few reasons. The mod helps you to find it.
+sky: { look: dirty_thunder, hour: 17, region: desert }
+---
+import { Aside } from '@astrojs/starlight/components';
+
+## Ask the mod first
+
+Open the console and type `wtu`. The mod then says what it sees: whether you are host or guest, which sky the map has, whether the weather file was found, which other mods use the same keys, and what went wrong.
+
+## F2 does nothing
+
+- **Is the mod loaded?** Type `mods` into the console. If **Weather & Time Ultra** is missing, the file is in the wrong folder or was unpacked. It must be `sdk_mods\weather_time_ultra.sdkmod`.
+- **Does another mod use F2?** `wtu` names it. [Choose another key](/bl4-weather-time-ultra/keys/).
+- **Are you in the world?** There is no sky to control in the main menu.
+- **Are you a guest?** Only the host of a session controls weather and time.
+
+## The console does not open
+
+The key is the one left of <kbd>1</kbd>, and you press it twice. If nothing happens:
+
+1. Is the SDK there? `dsound.dll` must lie in `OakGame\Binaries\Win64`. If it is missing, [install the SDK](/bl4-weather-time-ultra/install/#2-install-the-python-sdk) again.
+2. Your keyboard may send another character. Choose another key: create a text file called `unrealsdk.user.toml` in `OakGame\Binaries\Win64\Plugins` with this content.
+
+   ```toml title="unrealsdk.user.toml"
+   [unrealsdk]
+   console_key = "F1"
+   ```
+
+3. Was there an update of the game? Then the SDK may need a new version. Look at [its releases](https://github.com/bl-sdk/oak2-mod-manager/releases).
+
+## The game crashes when it starts
+
+Install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). On Linux the launch option from [the guide](/bl4-weather-time-ultra/install/#2-install-the-python-sdk) does that. If it still crashes, rename `OakGame\Binaries\Win64\dsound.dll` to `dsound.off`. That switches the SDK off with all its mods. If the game runs then, the SDK and the game do not fit together at the moment.
+
+## New weathers look like normal ones
+
+The weather file is missing or in the wrong place. It belongs into `OakGame\Content\Paks`, not into a subfolder like `~mods`. The game reads it when it starts, so start it again after copying. The page **Settings** in the window says whether the file was found.
+
+If only a friend sees a normal weather, that friend does not have the file. That is how it is meant to be: [who sees what](/bl4-weather-time-ultra/co-op/).
+
+## The weather is another one than the one I clicked
+
+That is [world logic](/bl4-weather-time-ultra/world-logic/). It turns rain into snow in the mountains. You can switch it off on the page **Weather**.
+
+## The world stays bright at night
+
+Up to version 0.12.0 that happened after a sudden change from day to night. [Take the newest version.](/bl4-weather-time-ultra/download/) If you still see it, please [report it](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues) and say whether time was frozen.
+
+## Two mods, one sky
+
+Do not run it together with another mod that controls weather or time, for example "Time and Weather Controls". Two hands on one clock do not work. Mods that only thin out the fog go well with it.
+
+## It is still broken
+
+Please write a [report on GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues). Add what `wtu` says. The same text is in `OakGame\Binaries\Win64\Plugins\unrealsdk.log`, in the lines with `[wtu]`.
+
+<Aside type="note" title="Will I be banned? Will I lose achievements?">
+The makers of the SDK say no to both: it does not touch achievements, and nobody is known to have been banned for using it. Their advice, and ours: use mods with friends, not in public matchmaking.
+</Aside>

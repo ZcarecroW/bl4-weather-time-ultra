@@ -1,0 +1,66 @@
+/* Colours: ink and the amber of the mod's own window. Light is noon, dark is night. */
+:root, ::backdrop {
+  --sl-font: 'Atkinson Hyperlegible Next Variable'; --sl-font-mono: 'JetBrains Mono Variable';
+  --title: 'Saira Variable', 'Arial Narrow', sans-serif;
+  --sl-color-white: #f7f9fe; --sl-color-gray-1: #e4eaf6; --sl-color-gray-2: #c6cfe3; --sl-color-gray-3: #93a0bd; --sl-color-gray-4: #5a6786; --sl-color-gray-5: #2c3753; --sl-color-gray-6: #161e34; --sl-color-black: #0c1122;
+  --sl-color-accent-low: #3a2806; --sl-color-accent: #e39a1b; --sl-color-accent-high: #f8bd4f;
+  --amber: #f2a92b; --ink: #05070f; --edge: #3a4768; --sheet: #141c31; --all: #35c9ae; --file: #b98cff; --dlc: #7fabf7;
+  --sl-content-width: 48rem; --sl-text-h1: clamp(2.1rem, 1.5rem + 2.6vw, 3.4rem); --sl-line-height: 1.7;
+}
+:root[data-theme='light'], [data-theme='light'] ::backdrop {
+  --sl-color-white: #101726; --sl-color-gray-1: #1b2436; --sl-color-gray-2: #2d384d; --sl-color-gray-3: #526079; --sl-color-gray-4: #7f8da6; --sl-color-gray-5: #bccadb; --sl-color-gray-6: #e3edf7; --sl-color-gray-7: #eff6fc; --sl-color-black: #f9fcff;
+  --sl-color-accent-low: #ffe2aa; --sl-color-accent: #985300; --sl-color-accent-high: #6e3b00;
+  --ink: #0f1626; --edge: #0f1626; --sheet: #ffffff; --all: #0a7a66; --file: #6f35c9; --dlc: #2457b8;
+}
+
+h1, h2, h3, .site-title, .sidebar-content summary .group-label { font-family: var(--title); font-stretch: 82%; letter-spacing: -0.005em; }
+.sl-markdown-content :is(h2, h3) { font-weight: 800; text-wrap: balance; }
+.sl-markdown-content h2 { font-size: clamp(1.55rem, 1.3rem + 1vw, 2.05rem); margin-top: 2.2em; }
+.sl-markdown-content h3 { font-size: 1.3rem; }
+.site-title { font-weight: 800; font-size: 1.22rem; color: var(--sl-color-white); }
+.site-title img { block-size: 2.1rem; }
+.sl-markdown-content p { text-wrap: pretty; }
+.sl-markdown-content a:not(:where(.button, .sl-link-card, .card a)) { text-underline-offset: 0.18em; text-decoration-thickness: 0.09em; }
+:focus-visible { outline: 3px solid var(--amber); outline-offset: 2px; }
+.main-frame { overflow-x: clip; }
+header.header { border-bottom: 3px solid var(--ink); }
+
+/* a button drawn with the same pen as the pictures */
+.button {
+  display: inline-flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1.25rem; border: 3px solid var(--ink); border-radius: 0.35rem; background: var(--sheet); color: var(--sl-color-white);
+  font-family: var(--title); font-stretch: 86%; font-weight: 750; font-size: 1.08rem; line-height: 1.2; text-decoration: none; box-shadow: 4px 4px 0 var(--ink); transition: translate 0.12s, box-shadow 0.12s;
+}
+.button:hover { translate: -1px -1px; box-shadow: 6px 6px 0 var(--ink); }
+.button:active { translate: 3px 3px; box-shadow: 1px 1px 0 var(--ink); }
+.button.main { background: var(--amber); color: #17110a; }
+.button small { font-weight: 550; font-size: 0.82em; opacity: 0.85; }
+.sl-markdown-content .button { color: var(--sl-color-white); }
+.sl-markdown-content .button.main { color: #17110a; }
+
+/* who sees it: the same three colours as in the window of the mod */
+.who { display: inline-flex; align-items: center; gap: 0.4em; font-size: 0.85rem; font-weight: 600; color: var(--who); white-space: nowrap; }
+.who::before { content: ''; inline-size: 0.32em; block-size: 1.05em; border-radius: 1px; background: currentColor; }
+.who.all { --who: var(--all); } .who.file { --who: var(--file); } .who.dlc { --who: var(--dlc); }
+
+/* pictures of the window */
+.shot { margin-block: 1.75rem; }
+.shot img { border: 3px solid var(--ink); border-radius: 0.4rem; background: #0b1017; display: block; inline-size: 100%; block-size: auto; }
+.shot figcaption, .drawn { font-size: 0.88rem; color: var(--sl-color-gray-3); margin-top: 0.5rem; }
+
+/* tables without heavy lines */
+.sl-markdown-content table { display: table; inline-size: 100%; }
+.sl-markdown-content .wide { overflow-x: auto; }
+.sl-markdown-content th { font-family: var(--title); font-stretch: 86%; }
+kbd { font-family: var(--title); font-stretch: 86%; font-weight: 700; font-size: 0.9em; padding: 0.08em 0.5em; border: 2px solid var(--sl-color-gray-4); border-bottom-width: 4px; border-radius: 0.3em; background: var(--sheet); white-space: nowrap; }
+
+/* notes like the caption boxes of a comic */
+.starlight-aside { border: 2px solid var(--sl-color-asides-border); border-radius: 0.35rem; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.8rem; margin-block: 1rem 1.3rem; }
+@media (max-width: 26rem) { .site-title { gap: 0.4rem; font-size: 1.02rem; font-stretch: 76%; } }
+/* the start page has no menu: on a phone at least the language stays in reach */
+@media (max-width: 49.99rem) {
+  :root:not([data-has-sidebar]) .header .right-group { display: flex; }
+  :root:not([data-has-sidebar]) .header .right-group > :is(.social-icons, starlight-theme-select) { display: none; }
+}
+/* without JavaScript the pictures stand still, and what steers them would do nothing */
+@media (scripting: none) { sky-dock, .sift, story-teller .bar { display: none !important; } }

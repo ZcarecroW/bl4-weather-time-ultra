@@ -1,0 +1,62 @@
+---
+title: Etwas geht nicht
+description: Hilfe zu Weather & Time Ultra. F2 tut nichts, die Konsole geht nicht auf, neue Wetter sehen aus wie normale, und andere Fragen.
+lead: Die meisten Probleme haben einen von diesen wenigen Gründen. Die Mod hilft dir, ihn zu finden.
+sky: { look: dirty_thunder, hour: 17, region: desert }
+---
+import { Aside } from '@astrojs/starlight/components';
+
+## Frag zuerst die Mod
+
+Öffne die Konsole und tipp `wtu` ein. Dann sagt die Mod, was sie sieht: ob du Host oder Gast bist, welchen Himmel die Karte hat, ob die Wetterdatei gefunden wurde, welche anderen Mods dieselben Tasten benutzen und was schiefgegangen ist.
+
+## F2 tut nichts
+
+- **Ist die Mod geladen?** Tipp `mods` in die Konsole. Fehlt **Weather & Time Ultra**, liegt die Datei im falschen Ordner oder wurde entpackt. Es muss `sdk_mods\weather_time_ultra.sdkmod` sein.
+- **Benutzt eine andere Mod F2?** `wtu` nennt sie. [Wähl eine andere Taste](/bl4-weather-time-ultra/de/keys/).
+- **Bist du in der Welt?** Im Hauptmenü gibt es keinen Himmel zu steuern.
+- **Bist du Gast?** Nur der Host einer Sitzung steuert Wetter und Zeit.
+
+## Die Konsole geht nicht auf
+
+Die Taste ist die links neben der <kbd>1</kbd>, auf deutschen Tastaturen <kbd>^</kbd>, und du drückst sie zweimal. Passiert nichts:
+
+1. Ist das SDK da? `dsound.dll` muss in `OakGame\Binaries\Win64` liegen. Fehlt sie, [installier das SDK](/bl4-weather-time-ultra/de/install/#2-das-python-sdk-installieren) noch einmal.
+2. Vielleicht schickt deine Tastatur ein anderes Zeichen. Nimm eine andere Taste: Leg in `OakGame\Binaries\Win64\Plugins` eine Textdatei namens `unrealsdk.user.toml` mit diesem Inhalt an.
+
+   ```toml title="unrealsdk.user.toml"
+   [unrealsdk]
+   console_key = "F1"
+   ```
+
+3. Gab es ein Update des Spiels? Dann braucht das SDK vielleicht eine neue Version. Schau bei [seinen Veröffentlichungen](https://github.com/bl-sdk/oak2-mod-manager/releases) nach.
+
+## Das Spiel stürzt beim Start ab
+
+Installier das [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). Unter Linux erledigt das die Startoption aus [der Anleitung](/bl4-weather-time-ultra/de/install/#2-das-python-sdk-installieren). Stürzt es weiter ab, benenne `OakGame\Binaries\Win64\dsound.dll` in `dsound.off` um. Das schaltet das SDK mit allen seinen Mods aus. Läuft das Spiel dann, passen SDK und Spiel im Moment nicht zusammen.
+
+## Neue Wetter sehen aus wie normale
+
+Die Wetterdatei fehlt oder liegt am falschen Ort. Sie gehört nach `OakGame\Content\Paks`, nicht in einen Unterordner wie `~mods`. Das Spiel liest sie beim Start, starte es nach dem Kopieren also neu. Ob die Datei gefunden wurde, steht im Fenster auf der Seite **Einstellungen**.
+
+Sieht nur ein Freund ein normales Wetter, hat er die Datei nicht. Das ist so gedacht: [Wer sieht was](/bl4-weather-time-ultra/de/co-op/).
+
+## Es kommt ein anderes Wetter als das angeklickte
+
+Das ist die [Weltlogik](/bl4-weather-time-ultra/de/world-logic/). Sie macht in den Bergen aus Regen Schnee. Auf der Seite **Wetter** kannst du sie ausschalten.
+
+## Nachts bleibt die Welt hell
+
+Bis Version 0.12.0 passierte das nach einem plötzlichen Wechsel vom Tag in die Nacht. [Nimm die neueste Version.](/bl4-weather-time-ultra/de/download/) Siehst du es immer noch, [melde es bitte](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues) und schreib dazu, ob die Zeit angehalten war.
+
+## Zwei Mods, ein Himmel
+
+Benutz sie nicht zusammen mit einer anderen Mod, die Wetter oder Zeit steuert, zum Beispiel „Time and Weather Controls“. Zwei Hände an einer Uhr, das geht nicht gut. Mods, die nur den Nebel dünner machen, passen dazu.
+
+## Es ist immer noch kaputt
+
+Schreib bitte eine [Meldung auf GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues), gern auf Deutsch. Häng an, was `wtu` sagt. Derselbe Text steht in `OakGame\Binaries\Win64\Plugins\unrealsdk.log`, in den Zeilen mit `[wtu]`.
+
+<Aside type="note" title="Werde ich gesperrt? Verliere ich Erfolge?">
+Die Macher des SDK sagen zu beidem nein: Es rührt Erfolge nicht an, und es ist niemand bekannt, der dafür gesperrt wurde. Ihr Rat ist auch unserer: Mods mit Freunden benutzen, nicht in der öffentlichen Spielersuche.
+</Aside>

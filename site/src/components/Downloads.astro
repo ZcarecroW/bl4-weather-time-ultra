@@ -1,0 +1,56 @@
+---
+/** The files of the newest release, with the real links, sizes and checksums. */
+import Icon from './Icon.astro';
+import releases from '../data/release.json';
+import { langOf } from '../lib/data.ts';
+interface Props { all?: boolean }
+const { all = false } = Astro.props;
+const lang = langOf(Astro.locals);
+const newest = releases[0];
+const file = (end: string) => { const found = newest.files.find((one) => one.name.endsWith(end)); if (!found) throw new Error(`the release has no ${end}`); return found; };
+const size = (bytes: number) => bytes > 1e6 ? `${(bytes / 1048576).toFixed(1).replace('.', lang === 'de' ? ',' : '.')} MB` : `${Math.round(bytes / 1024)} KB`;
+const day = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+const t = {
+  en: {
+    version: `Version ${newest.version}, ${day(newest.date)}`, get: 'Download', sum: 'SHA-256', goes: 'Goes to', notes: 'What is new',
+    kinds: [
+      { of: file('.zip'), title: 'Mod and new weathers', text: 'Everything. Unpack it into the folder "Borderlands 4".', where: 'Borderlands 4\\', main: true },
+      { of: file('.sdkmod'), title: 'Only the mod', text: 'Time, 80 weathers of the game and combinations, stories, lottery. Do not unpack it.', where: 'Borderlands 4\\sdk_mods\\' },
+      { of: file('.pak'), title: 'Only the weather file', text: 'For friends who want to see the 94 new weathers. They need nothing else.', where: 'Borderlands 4\\OakGame\\Content\\Paks\\' },
+    ],
+  },
+  de: {
+    version: `Version ${newest.version}, ${day(newest.date)}`, get: 'Herunterladen', sum: 'SHA-256', goes: 'Kommt nach', notes: 'Was ist neu',
+    kinds: [
+      { of: file('.zip'), title: 'Mod und neue Wetter', text: 'Alles. In den Ordner „Borderlands 4“ entpacken.', where: 'Borderlands 4\\', main: true },
+      { of: file('.sdkmod'), title: 'Nur die Mod', text: 'Zeit, 80 Wetter des Spiels und Kombinationen, Geschichten, Lotterie. Nicht entpacken.', where: 'Borderlands 4\\sdk_mods\\' },
+      { of: file('.pak'), title: 'Nur die Wetterdatei', text: 'Für Freunde, die die 94 neuen Wetter sehen wollen. Mehr brauchen sie nicht.', where: 'Borderlands 4\\OakGame\\Content\\Paks\\' },
+    ],
+  },
+}[lang];
+---
+<div class="get not-content">
+  <p class="version">{t.version} <a href={newest.page}>{t.notes}</a></p>
+  <ul>
+    {t.kinds.map(({ of, title, text, where, main }) => (
+      <li class:list={{ main }}>
+        <div><p class="title">{title}</p><p>{text}</p><p class="where">{t.goes} <code>{where}</code></p></div>
+        <a class:list={['button', { main }]} href={of.url}><Icon name="download" /><span>{t.get} <small>{size(of.size)}</small></span></a>
+        {all && <p class="sum"><span>{of.name}</span> <span>{t.sum}: <code>{of.sha256}</code></span></p>}
+      </li>
+    ))}
+  </ul>
+</div>
+<style>
+  .get { margin-block: 1.5rem; }
+  .version { margin: 0 0 0.8rem; color: var(--sl-color-gray-2); } .version a { color: var(--sl-color-text-accent); margin-inline-start: 0.6rem; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.8rem; }
+  li { display: grid; grid-template-columns: 1fr auto; gap: 0.6rem 1.4rem; align-items: center; padding: 1.1rem 1.25rem; border: 3px solid var(--ink); border-radius: 0.45rem; background: var(--sheet); }
+  li.main { background: linear-gradient(90deg, color-mix(in oklab, var(--amber) 16%, var(--sheet)), var(--sheet)); }
+  p { margin: 0.2rem 0 0; line-height: 1.5; color: var(--sl-color-gray-1); }
+  .title { margin: 0; font-family: var(--title); font-stretch: 82%; font-size: 1.35rem; font-weight: 800; color: var(--sl-color-white); }
+  .where, .sum { font-size: 0.88rem; color: var(--sl-color-gray-3); } code { font-family: var(--__sl-font-mono); font-size: 0.92em; overflow-wrap: anywhere; color: var(--sl-color-gray-1); }
+  .sum { grid-column: 1 / -1; display: grid; gap: 0.1rem; padding-top: 0.5rem; border-top: 1px solid var(--sl-color-gray-5); }
+  .button { color: var(--sl-color-white); } .button.main { color: #17110a; }
+  @media (max-width: 40rem) { li { grid-template-columns: 1fr; } .button { justify-content: center; } }
+</style>

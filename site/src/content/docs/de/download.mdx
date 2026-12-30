@@ -1,0 +1,30 @@
+---
+title: Downloads
+description: Die neueste Version von Weather & Time Ultra für Borderlands 4 herunterladen, mit Prüfsummen, dazu die Wetterdatei für Freunde.
+lead: Alle Dateien kommen direkt aus den Veröffentlichungen des Projekts auf GitHub.
+sky: { look: golden_rain, hour: 17, region: grass }
+---
+import { Aside } from '@astrojs/starlight/components';
+import Downloads from '../../../components/Downloads.astro';
+
+<Downloads all />
+
+Damit die Mod läuft, brauchst du das [Python-SDK](/bl4-weather-time-ultra/de/install/#2-das-python-sdk-installieren) in Version 0.3 oder neuer. Die Anleitung zeigt, wohin jede Datei kommt.
+
+<Aside type="note" title="Warum da Alpha steht">
+Die Mod wurde im laufenden Spiel ausprobiert und lief. Was in der neuesten Version neu ist, wurde in einer simulierten Koop-Sitzung getestet, aber noch nicht im Spiel selbst. Sieht etwas falsch aus, hilft eine kurze [Meldung](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues) sehr.
+</Aside>
+
+## Ist mein Download echt?
+
+Zu jeder Version gibt es Prüfsummen, und nach der Veröffentlichung lassen sich ihre Dateien nicht mehr ändern. In der PowerShell zeigt dir das die Prüfsumme deiner Datei, zum Vergleich mit der oben:
+
+```powershell
+Get-FileHash weather_time_ultra.sdkmod
+```
+
+Wer Python hat, kann die Mod Datei für Datei mit ihrem Quelltext vergleichen. Wie das geht, steht auf der Seite [Ist das sicher?](/bl4-weather-time-ultra/de/safety/)
+
+## Ältere Versionen
+
+Es gibt sie alle noch: [Veröffentlichungen auf GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases). Was sich von Version zu Version geändert hat, steht auf Englisch im [Changelog](https://github.com/ZcarecroW/bl4-weather-time-ultra/blob/main/CHANGELOG.md).

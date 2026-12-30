@@ -1,0 +1,68 @@
+---
+title: Weather & Time Ultra für Borderlands 4
+description: Ändere Wetter und Tageszeit in Borderlands 4 für die ganze Koop-Sitzung. 174 Wetter, 123 Wettergeschichten, angehaltene Nächte und endlose Sonnenuntergänge. Nur der Host installiert die Mod.
+template: splash
+skies: true
+hero:
+  title: Weather & Time Ultra
+---
+import Strip from '../../../components/Strip.astro';
+import Panel from '../../../components/Panel.astro';
+import Trio from '../../../components/Trio.astro';
+import Shot from '../../../components/Shot.astro';
+import Downloads from '../../../components/Downloads.astro';
+
+<Strip>
+  <Panel look="aurora" hour={23} region="snow" crew wide title="Einer installiert, alle sehen es" icon="users" to="/bl4-weather-time-ultra/de/co-op/" more="Wer was sieht">
+    Deine Freunde brauchen keine Mod und kein SDK. Deine Uhrzeit und alle Wetter des Spiels kommen über das Spiel selbst bei ihnen an, auch wenn sie später dazukommen.
+  </Panel>
+  <Panel look="clear" hour={19.6} region="desert" title="Halt die Uhr an" icon="clock" to="/bl4-weather-time-ultra/de/time/" more="Tageszeit">
+    Frier den Sonnenuntergang ein. Zieh die Sonne zurück auf Mittag. Oder lass die schönste Stunde des Tages in Schleife laufen.
+  </Panel>
+</Strip>
+<Strip>
+  <Panel look="cherry_blossoms" hour={9} region="grass" title="174 Wetter" icon="cloud-bolt" to="/bl4-weather-time-ultra/de/weather/" more="Alle ansehen">
+    Vom leichten Regen bis zu Kirschblüten, Konfetti und Polarlichtern.
+  </Panel>
+  <Panel look="blood_moon" hour={23} region="crater" title="123 Wetter&shy;geschichten" icon="book-open" to="/bl4-weather-time-ultra/de/stories/" more="Eine erzählen lassen">
+    Der Himmel baut sich auf, zögert, bricht los. Keine Geschichte läuft zweimal gleich ab.
+  </Panel>
+  <Panel look="confetti" hour={12} region="desert" title="Lotterie für den Himmel" icon="dice" to="/bl4-weather-time-ultra/de/lottery/" more="Versuch dein Glück">
+    Verteil Lose und lass den Zufall entscheiden, zu deinen Chancen.
+  </Panel>
+</Strip>
+
+## Die Welt wird so dunkel wie der Himmel
+
+Spring im normalen Spiel vom Mittag in die Nacht, und der Himmel wird schwarz, während der Boden minutenlang taghell bleibt. Steht die Zeit still, bleibt das für immer so. Diese Mod fordert beim Spiel im selben Moment das richtige Licht an. So ist Nacht auch wirklich Nacht, an den Wänden, am Boden und auf deiner Waffe.
+
+## Jede Gegend hat ihren eigenen Sturm
+
+Mit der **Weltlogik** passt ein Sturm zu dem Ort, an dem du stehst. Schalte sie aus, und es schneit in der Wüste.
+
+<Trio of={[
+  { look: 'heavy_rain', hour: 15, region: 'grass', title: 'Welkfelder', text: 'Ein Sturm ist Starkregen.' },
+  { look: 'heavy_snow', hour: 11, region: 'snow', title: 'Terminus-Weite', text: 'Derselbe Sturm ist ein Schneesturm.' },
+  { look: 'heavy_dust', hour: 16.5, region: 'desert', title: 'Ödland von Carcadia', text: 'Und hier ist er ein Sandsturm.' },
+]} />
+
+## Eine Taste, ein Fenster, keine Anleitung
+
+Drück beim Spielen <kbd>F2</kbd>. Zeig auf irgendetwas, und die Spalte rechts sagt, was es tut, wer es sieht und was sich sonst noch ändern würde. Schließen sich zwei Einstellungen aus, fragt dich das Fenster vorher. Es lässt sich mit Maus, Pfeiltasten und Controller bedienen und spricht alle 14 Sprachen des Spiels.
+
+<Shot name="start" alt="Die Startseite des Mod-Fensters: große Knöpfe für Nacht, angehaltene Zeit, eine Überraschung und eine Geschichte, dazu eine Leiter, die zeigt, wer über Wetter und Zeit entscheidet">Die Startseite des Fensters. Gezeichnet aus dem Aufbau der Mod, nicht im Spiel fotografiert.</Shot>
+
+## Hol sie dir
+
+Es dauert etwa fünf Minuten, das meiste davon für das Python-SDK, das alle Skript-Mods dieses Spiels brauchen. [Die Anleitung](/bl4-weather-time-ultra/de/install/) geht jeden Schritt mit dir durch.
+
+<Downloads />
+
+<Strip>
+  <Panel look="clear" hour={6.2} region="snow" title="Und wenn sie weg soll" icon="broom-sparkle" to="/bl4-weather-time-ultra/de/remove/" more="Entfernen">
+    Zwei Klicks im Fenster. Wetter und Uhr gehen ans Spiel zurück, Einstellungen und Mod werden gelöscht. In deinem Spielstand steht nichts von ihr.
+  </Panel>
+  <Panel look="stardust" hour={22.5} region="grass" crew wide title="Ohne Risiko ausprobieren" icon="shield-check" to="/bl4-weather-time-ultra/de/safety/" more="Was die Mod auf deinem PC darf">
+    Kein Netzwerk, keine anderen Programme, eine Einstellungsdatei. Der Quelltext ist offen, und du kannst prüfen, ob dein Download echt ist.
+  </Panel>
+</Strip>

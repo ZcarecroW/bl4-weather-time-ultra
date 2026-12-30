@@ -1,0 +1,12 @@
+---
+interface Props { name: string; size?: number; class?: string }
+const { name, size = 20, class: more } = Astro.props;
+const all = import.meta.glob<string>('../icons/*.svg', { query: '?raw', import: 'default', eager: true });
+const svg = all[`../icons/${name}.svg`];
+if (!svg) throw new Error(`no icon ${name}`);
+---
+<span class:list={['icon', more]} style={`--size:${size}px`} set:html={svg} />
+<style>
+  .icon { display: inline-grid; flex: none; inline-size: var(--size); block-size: var(--size); vertical-align: -0.2em; }
+  .icon :global(svg) { inline-size: 100%; block-size: 100%; }
+</style>

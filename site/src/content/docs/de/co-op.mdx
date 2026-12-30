@@ -1,0 +1,46 @@
+---
+title: 'Koop: Wer sieht was'
+description: Nur der Host installiert Weather & Time Ultra. Was Freunde ohne Mod sehen, was mit der Wetterdatei, und was, wenn sie später dazukommen.
+lead: Der Host einer Sitzung bestimmt über den Himmel. Alle anderen sehen ihn einfach, mit oder ohne Dateien.
+sky: { look: elpis_glow, hour: 22, region: grass }
+skies: true
+---
+import { Aside } from '@astrojs/starlight/components';
+import Trio from '../../../components/Trio.astro';
+
+<div class="wide" role="region" aria-label="Wer sieht was" tabindex="0">
+
+| Wer sieht was | Host mit der Mod | Freund ohne alles | Freund mit der Wetterdatei |
+|---|---|---|---|
+| **Zeit**, auch angehalten | ja | dieselbe | dieselbe |
+| **Wetter des Spiels**, Kombinationen | ja | dasselbe | dasselbe |
+| **94 neue Wetter** | ja, mit der Wetterdatei | das ähnlichste Wetter des Spiels | dasselbe |
+| **Fenster und Tasten** | ja | nein | nein |
+
+</div>
+
+## Goldregen, dreimal gesehen
+
+<Trio crew of={[
+  { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'Du, mit Mod und Wetterdatei', text: 'Es regnet Gold.' },
+  { look: 'light_rain', hour: 16.5, region: 'grass', title: 'Ein Freund ohne alles', text: 'Es regnet leicht. Die Uhrzeit ist dieselbe.' },
+  { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'Ein Freund mit der Wetterdatei', text: 'Auch hier regnet es Gold.' },
+]} />
+
+Niemand muss etwas installieren, um mit dir zu spielen. Wer die neuen Wetter sehen will, kopiert [eine Datei](/bl4-weather-time-ultra/de/download/) in den Ordner `OakGame\Content\Paks`. Ein SDK braucht es dafür nicht.
+
+## Wer ist der Host?
+
+Der, in dessen Welt ihr spielt, meistens der, der die anderen eingeladen hat. Trittst du dem Spiel von jemand anderem bei, tut deine Mod dort nichts, und das Fenster sagt es dir. Sobald du wieder Host bist, ist alles, wie du es verlassen hast.
+
+## Freunde, die später kommen
+
+Sie bekommen Zeit und Wetter innerhalb weniger Sekunden. Angehaltene Zeit steht auch für sie still.
+
+<Aside type="note" title="Freunde an der Konsole">
+Zeit und Wetter des Spiels reisen über das Spiel selbst. Mit Crossplay sollten sie also auch auf einer PlayStation oder Xbox ankommen. Ausprobiert hat das noch niemand. Die Wetterdatei geht nur auf dem PC.
+</Aside>
+
+## Bitte nicht mit Fremden
+
+Die Mod ist für dich und deine Freunde gemacht. In der öffentlichen Spielersuche hat niemand um eine ewige Nacht gebeten, also schalte sie dort aus.

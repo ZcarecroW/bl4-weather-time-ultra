@@ -1,0 +1,10 @@
+---
+/** A row of comic panels with slanted gaps. */
+---
+<div class="strip"><slot /></div>
+<style>
+  .strip { max-inline-size: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0; margin-block: 0.9rem; }
+  .strip:has(> :global(.wide)) { grid-template-columns: 1.65fr 1fr; grid-auto-flow: row; }
+  .strip:has(> :global(.wide:last-child)) { grid-template-columns: 1fr 1.65fr; }
+  @media (max-width: 56rem) { .strip, .strip:has(> :global(.wide)), .strip:has(> :global(.wide:last-child)) { grid-auto-flow: row; grid-template-columns: 1fr; gap: 0.9rem; } }
+</style>

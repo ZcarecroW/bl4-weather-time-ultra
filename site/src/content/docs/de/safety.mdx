@@ -1,0 +1,47 @@
+---
+title: Ist das sicher?
+description: Was Weather & Time Ultra auf deinem PC darf und was nicht, was sie kostet und wie du prüfst, ob ein Download echt ist.
+lead: Eine Skript-Mod ist ein Programm mit deinen Rechten, also ist die Frage richtig. Hier ist die ganze Antwort.
+sky: { look: cathedral_light, hour: 9, region: grass }
+---
+
+## Was sie auf deinem PC tut
+
+- **Sie schreibt eine Datei:** ihre Einstellungen, `sdk_mods\settings\weather_time_ultra.json`.
+- **Sie hat keinen Netzwerk-Code**, startet keine anderen Programme und bringt keine fremden Pakete mit.
+- **Sie löscht nur ihre eigenen Dateien**, anhand der genauen Namen, und nur, nachdem du zweimal **Mod entfernen** gedrückt hast.
+- **Sie nimmt nichts von anderen Spielern an.** Als Gast tut sie gar nichts.
+
+Der ganze Quelltext steht [auf GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra). Ein Test prüft bei jeder Version, dass die Mod nichts benutzt, was nicht auf einer kurzen Liste steht.
+
+## Dein Spielstand
+
+Darin steht nichts von der Mod. Das Spiel selbst speichert weder Wetter noch Uhrzeit, nur ob gerade Morgen, Tag, Abend oder Nacht war, mit und ohne Mods, und überschreibt das im Lauf der Zeit. Eine Kopie deiner Spielstände ist trotzdem eine gute Idee, wie bei jeder Mod. Sie liegen in `Dokumente\My Games\Borderlands 4\Saved\SaveGames`.
+
+## Was sie kostet
+
+Sehr wenig. Beim Spielen braucht sie ein paar hundertstel Millisekunden pro Bild. Die Seiten des Fensters entstehen in kleinen Stücken, damit nichts ruckelt. `wtu` in der Konsole zeigt, was sie auf deinem PC wirklich braucht. Dichtes Wetter ist eine andere Sache: Starker Regen oder Nebel kostet die Grafikkarte etwa so viel wie das des Spiels.
+
+## Ist mein Download echt?
+
+Hol sie dir nur von [dieser Seite](/bl4-weather-time-ultra/de/download/) oder aus den [Veröffentlichungen auf GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases). Eine `.exe`, ein Passwort oder ein „Setup“ gehört nie zu dieser Mod.
+
+Veröffentlichte Versionen sind gesperrt. Niemand kann ihre Dateien danach noch ändern, auch der Autor nicht. Mit der [GitHub CLI](https://cli.github.com/) kannst du dir das bestätigen lassen:
+
+```sh wrap
+gh release verify-asset v0.13.0-alpha weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra
+```
+
+Mit Python und dem Quelltext vergleichst du die Mod Datei für Datei:
+
+```sh wrap
+python -I pack/verify.py weather_time_ultra.sdkmod
+```
+
+## Und das SDK?
+
+Die Mod braucht das [Python-SDK](https://github.com/bl-sdk/oak2-mod-manager) des bl-sdk-Teams. Auch dessen Quelltext ist offen. Virenscanner schlagen manchmal zu Unrecht an, lade es deshalb nur von seiner offiziellen Seite. Gut zu wissen: Jede Mod in `sdk_mods` führt ihren Startcode aus, auch eine ausgeschaltete. Lösch Mods, denen du nicht traust.
+
+## Eine Lücke gefunden?
+
+Melde sie bitte [vertraulich](https://github.com/ZcarecroW/bl4-weather-time-ultra/security/advisories/new).

@@ -1,0 +1,15 @@
+---
+import Default from '@astrojs/starlight/components/Footer.astro';
+import { symbols } from '../lib/defs.ts';
+import { langOf, look, setting } from '../lib/data.ts';
+const lang = langOf(Astro.locals);
+const { data } = Astro.locals.starlightRoute.entry;
+const banner = data.sky && (data.sky.region ?? setting(look(data.sky.look)).region);
+const regions = data.skies ? undefined : banner ? [banner === 'home' ? 'grass' : banner] : [];
+---
+<Default><slot /></Default>
+<p class="small">{lang === 'de'
+  ? 'Weather & Time Ultra ist ein Fan-Projekt und hat nichts mit Gearbox oder 2K zu tun. Gemacht mit Hilfe von KI (Claude), MIT-Lizenz. Diese Seite setzt keine Cookies, zählt niemanden und lädt nichts von fremden Servern.'
+  : 'Weather & Time Ultra is a fan project and not affiliated with Gearbox or 2K. Made with the help of AI (Claude), MIT licence. This site sets no cookies, counts nobody and loads nothing from other servers.'}</p>
+<Fragment set:html={symbols(regions)} />
+<style>.small { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--sl-color-gray-5); font-size: 0.85rem; color: var(--sl-color-gray-3); }</style>

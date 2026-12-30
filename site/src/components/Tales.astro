@@ -1,0 +1,89 @@
+---
+/** All stories, and a teller that plays one in fast motion: the same beats and chances as in the mod. */
+import SkyStage from './SkyStage.astro';
+import Icon from './Icon.astro';
+import { langOf, mod } from '../lib/data.ts';
+import { clockText } from '../lib/clock.ts';
+const lang = langOf(Astro.locals);
+const t = {
+  en: { any: 'Tell me a story', stop: 'End the story', idle: 'Press the button, or pick a story below.', end: 'The end. Tell it again: it will not run the same way.', sun: 'moves the sun', only: 'begins between {a} and {b}', fast: 'In fast motion: half a minute here, 10 to 30 minutes in the game.' },
+  de: { any: 'Erzähl mir eine Geschichte', stop: 'Geschichte beenden', idle: 'Drück den Knopf oder wähl unten eine Geschichte.', end: 'Ende. Lass sie noch mal erzählen: Sie läuft nicht wieder so ab.', sun: 'bewegt die Sonne', only: 'beginnt zwischen {a} und {b}', fast: 'Im Zeitraffer: hier eine halbe Minute, im Spiel 10 bis 30 Minuten.' },
+}[lang];
+const book = mod.stories.map((one) => ({ id: one.id, name: one.name[lang], say: one.say[lang], hours: one.hours, climates: one.climates, beats: one.beats }));
+---
+<story-teller class="not-content" data-lang={lang} data-any={t.any} data-stop={t.stop} data-idle={t.idle} data-end={t.end}>
+  <div class="desk">
+    <SkyStage id="tale-stage" look="star_ocean" hour={22} region="desert" crew wide class="play" />
+    <p class="now" aria-live="polite"><strong></strong><span>{t.idle}</span></p>
+    <div class="bar"><button type="button" class="button main" data-tell><Icon name="book-open" /><span>{t.any}</span></button><small>{t.fast}</small></div>
+  </div>
+  {mod.themes.map((theme, i) => (
+    <details open={i === 0} name="themes">
+      <summary><span class="title">{theme.name[lang]}</span> <span class="about">{theme.about[lang]}</span></summary>
+      <ul>
+        {mod.stories.filter((one) => one.theme === theme.id).map((one) => (
+          <li><button type="button" data-story={one.id}>
+            <span class="name">{one.name[lang]}</span>{' '}<span class="say">{one.say[lang]}</span>{' '}
+            {(one.moves || one.hours) && <span class="more">{[one.moves && t.sun, one.hours && t.only.replace('{a}', clockText(one.hours[0])).replace('{b}', clockText(one.hours[1]))].filter(Boolean).join(', ')}</span>}
+          </button></li>
+        ))}
+      </ul>
+    </details>
+  ))}
+  <script type="application/json" data-book set:html={JSON.stringify(book).replace(/</g, '\\u003c')} />
+</story-teller>
+<style>
+  story-teller { display: block; }
+  .desk { position: relative; border: 3px solid var(--ink); border-radius: 0.5rem; overflow: hidden; margin-top: 1.5rem; background: #0c121b; }
+  .desk :global(.play) { block-size: clamp(15rem, 42vh, 25rem); }
+  .now { position: absolute; inset-inline: 0.9rem auto; inset-block-start: 0.9rem; max-inline-size: min(27rem, 88%); margin: 0; padding: 0.6rem 0.95rem; background: #0c121be6; color: #edf2f7; border-radius: 0.3rem; line-height: 1.4; }
+  .now strong:not(:empty) { display: block; font-family: var(--title); font-stretch: 84%; font-weight: 800; font-size: 1.4rem; color: #f2a92b; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.7rem 1.2rem; padding: 0.9rem 1rem 1.1rem; border-top: 3px solid #05070f; color: #b7c4d3; } .bar .button { --ink: #05070f; border: 3px solid #05070f; cursor: pointer; }
+  details { border-top: 1px solid var(--sl-color-gray-5); } details:first-of-type { margin-top: 1.8rem; } details:last-of-type { border-bottom: 1px solid var(--sl-color-gray-5); }
+  summary { cursor: pointer; padding: 1rem 0; } summary::marker { color: var(--amber); }
+  .title { font-family: var(--title); font-stretch: 84%; font-weight: 820; font-size: 1.5rem; color: var(--sl-color-white); margin-inline: 0.2rem 0.5rem; } .about { color: var(--sl-color-gray-2); }
+  ul { list-style: none; margin: 0 0 1.4rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: 0.6rem; }
+  li button { display: grid; align-content: start; gap: 0.1rem; inline-size: 100%; block-size: 100%; text-align: start; font: inherit; line-height: 1.4; padding: 0.65rem 0.8rem; border: 2px solid var(--edge); border-radius: 0.35rem; background: var(--sheet); color: var(--sl-color-gray-1); cursor: pointer; }
+  li button:hover, li button[aria-current] { border-color: var(--amber); }
+  .name { font-family: var(--title); font-stretch: 86%; font-weight: 760; font-size: 1.1rem; color: var(--sl-color-white); } .say { font-size: 0.93rem; } .more { font-size: 0.82rem; color: var(--sl-color-gray-3); }
+</style>
+<script>
+  import type { SkyStage } from './stage.ts';
+  import type { Region } from '../lib/sky.ts';
+  type Ways = [string, number][];
+  interface Tale { id: string; name: string; say: string; hours: [number, number] | null; climates: Region[]; beats: Record<string, { looks: Ways; next: Ways; time: string }> }
+  const draw = (ways: Ways): string => { let at = Math.random() * ways.reduce((sum, [, weight]) => sum + weight, 0); return (ways.find(([, weight]) => (at -= weight) < 0) ?? ways[0])[0]; };
+  class StoryTeller extends HTMLElement {
+    private turn = 0;
+    connectedCallback() {
+      const book = JSON.parse(this.querySelector('[data-book]')!.textContent!) as Tale[], stage = this.querySelector<SkyStage>('sky-stage')!;
+      const button = this.querySelector('[data-tell]')!, words = button.querySelector('span:last-child')!, now = this.querySelector('.now')!;
+      const cards = [...this.querySelectorAll<HTMLButtonElement>('[data-story]')];
+      const say = (name: string, text: string) => { now.firstElementChild!.textContent = name; now.lastElementChild!.textContent = text; };
+      const tell = async (tale: Tale) => {
+        const mine = ++this.turn;
+        const region = tale.climates.length ? tale.climates[Math.floor(Math.random() * tale.climates.length)] : (['grass', 'snow', 'desert'] as const)[Math.floor(Math.random() * 3)];
+        words.textContent = this.dataset.stop!; say(tale.name, tale.say);
+        for (const card of cards) card.toggleAttribute('aria-current', card.dataset.story === tale.id);
+        this.querySelector('.desk')!.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+        let hour = tale.hours ? (tale.hours[0] + 0.4) % 24 : 9 + Math.random() * 9, beat = Object.keys(tale.beats)[0];
+        stage.freeze(false);
+        for (let i = 0; i < 9 && beat !== '-'; i++) {
+          const part = tale.beats[beat], [what, a, b] = part.time.split(' ');
+          const goal = what === 'jump' || what === 'to' ? Number(a) : undefined;
+          if (goal === undefined && what !== 'stop') hour = (hour + (what === 'slow' ? 0.3 : what === 'fast' ? 3 : 0.9)) % 24; else if (goal !== undefined) hour = goal;
+          await stage.show({ look: draw(part.looks), hour, region, seconds: what === 'jump' ? 0.5 : what === 'to' && b ? 3 : 2.2 });
+          await new Promise((done) => setTimeout(done, 5000));
+          if (mine !== this.turn) return;
+          beat = draw(part.next);
+        }
+        this.end(); say(tale.name, this.dataset.end!);
+      };
+      this.end = () => { this.turn++; words.textContent = this.dataset.any!; for (const card of cards) card.removeAttribute('aria-current'); };
+      button.addEventListener('click', () => { if (words.textContent === this.dataset.stop) { this.end(); say('', this.dataset.idle!); } else void tell(book[Math.floor(Math.random() * book.length)]); });
+      for (const card of cards) card.addEventListener('click', () => void tell(book.find((one) => one.id === card.dataset.story)!));
+    }
+    end = () => {};
+  }
+  if (!customElements.get('story-teller')) customElements.define('story-teller', StoryTeller);
+</script>

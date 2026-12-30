@@ -1,0 +1,158 @@
+---
+title: Install it
+description: Step by step from a plain Borderlands 4 to your first frozen sunset. Install the Python SDK, copy the mod, press F2. For Steam, Epic, Linux and Steam Deck.
+lead: Two things go into your game folder, first the Python SDK, then the mod. Plan five minutes. Only the host of a session needs this; your friends need nothing.
+sky: { look: clear, hour: 7.2, region: grass }
+---
+import { Steps, Tabs, TabItem, FileTree, Aside } from '@astrojs/starlight/components';
+import Downloads from '../../components/Downloads.astro';
+import Icon from '../../components/Icon.astro';
+
+## 1. Find your game folder
+
+Close the game. Everything that follows happens in the folder called `Borderlands 4`.
+
+<Tabs syncKey="store">
+<TabItem label="Steam">
+Right-click Borderlands 4 in your library, then **Manage**, **Browse local files**. Usually it is
+
+```txt wrap
+C:\Program Files (x86)\Steam\steamapps\common\Borderlands 4
+```
+</TabItem>
+<TabItem label="Epic Games">
+Open your library, click the three dots below Borderlands 4, then **Manage** and the folder symbol next to **Installation**. Usually it is
+
+```txt wrap
+C:\Program Files\Epic Games\Borderlands 4
+```
+</TabItem>
+<TabItem label="Linux, Steam Deck">
+Right-click the game in Steam (on the Deck in desktop mode), then **Manage**, **Browse local files**. Usually it is
+
+```txt wrap
+~/.local/share/Steam/steamapps/common/Borderlands 4
+```
+</TabItem>
+</Tabs>
+
+You are in the right place when you see the folders `Engine` and `OakGame`. Leave the window open.
+
+## 2. Install the Python SDK
+
+The SDK is what lets the game run script mods. It is made by the [bl-sdk team](https://bl-sdk.github.io/oak2-mod-db/) and works with Steam and Epic. If you already have version 0.3 or newer, go on with [step 3](#3-put-the-mod-into-the-folder).
+
+<Steps>
+
+1. Install the [Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe). Most PCs have it already; the installer tells you.
+
+2. Download the SDK. Take the file `oak2-sdk.zip`, not one of the "Source code" links.
+
+   <p class="actions"><a class="button main" href="https://github.com/bl-sdk/oak2-mod-manager/releases/latest/download/oak2-sdk.zip"><Icon name="download" /><span>oak2-sdk.zip <small>from GitHub, about 14 MB</small></span></a> <a class="button" href="https://github.com/bl-sdk/oak2-mod-manager/releases/latest">Release page</a></p>
+
+3. Open the zip and drag **everything that is inside** into the folder `Borderlands 4`. When Windows asks whether to merge folders or replace files, say yes.
+
+4. Check that it looks like this:
+
+   <FileTree>
+
+   - Borderlands 4
+     - Engine/
+     - OakGame/
+       - Binaries/
+         - Win64/
+           - **dsound.dll**
+           - Plugins/
+             - **unrealsdk.dll**
+     - **sdk_mods/**
+       - \_\_main\_\_.py
+       - ...
+
+   </FileTree>
+
+</Steps>
+
+<Aside type="caution" title="The most frequent mistake">
+If you now have a folder `oak2-sdk` inside `Borderlands 4`, the files lie one level too deep. Move what is in it one folder up.
+</Aside>
+
+<Tabs syncKey="store">
+<TabItem label="Steam">Nothing else to do.</TabItem>
+<TabItem label="Epic Games">Nothing else to do.</TabItem>
+<TabItem label="Linux, Steam Deck">
+In Steam, right-click the game, **Properties**, and enter this at **Launch options**:
+
+```txt wrap
+WINEDLLOVERRIDES="dsound=n,b" %command% -pf_tricks=vcrun2022
+```
+
+If the game does not start or the console shows Proton errors, try another Proton version. The SDK team has had the best results with recent builds of Proton GE.
+</TabItem>
+</Tabs>
+
+## 3. Put the mod into the folder
+
+Choose one of the first two. Both contain the same mod.
+
+<Downloads />
+
+<Tabs>
+<TabItem label="Mod and new weathers (.zip)">
+Open the zip and drag the two folders that are inside, `sdk_mods` and `OakGame`, into `Borderlands 4`. Windows merges them with the ones that are there. Afterwards you have these two new files:
+
+<FileTree>
+
+- Borderlands 4
+  - OakGame/
+    - Content/
+      - Paks/
+        - **WeatherTimeUltra_999_P.pak**
+  - sdk_mods/
+    - **weather_time_ultra.sdkmod**
+
+</FileTree>
+</TabItem>
+<TabItem label="Only the mod (.sdkmod)">
+Move the file into `Borderlands 4\sdk_mods` and leave it as it is. A `.sdkmod` is a zip in disguise, but the SDK wants it packed.
+
+<FileTree>
+
+- Borderlands 4
+  - sdk_mods/
+    - **weather_time_ultra.sdkmod**
+
+</FileTree>
+
+You can add the weather file at any time later.
+</TabItem>
+</Tabs>
+
+## 4. Start the game and press F2
+
+<Steps>
+
+1. Start Borderlands 4 as usual and load a character into the open world.
+
+2. After a few seconds a short message says that the mod is ready. Press <kbd>F2</kbd>. The window opens, and you can click **Make it night**.
+
+3. Press <kbd>F2</kbd> or <kbd>Esc</kbd> to close it. Done.
+
+</Steps>
+
+The mod is switched on from the first start. There is nothing to activate.
+
+## Did the SDK start?
+
+Press the key left of <kbd>1</kbd> twice: <kbd>~</kbd> on a US keyboard, <kbd>^</kbd> on a German one. A console opens, and the last lines say that the console mod menu has been loaded. Type `mods` and press Enter, and **Weather & Time Ultra** is in the list.
+
+If the console stays closed or the mod is not in the list, look at [Something does not work](/bl4-weather-time-ultra/help/).
+
+## For your friends
+
+They need nothing at all to see your time, the weathers of the game and all combinations. If they want to see the 94 new weathers as well, they put one file into their game, without any SDK: [the weather file](/bl4-weather-time-ultra/download/) goes to `Borderlands 4\OakGame\Content\Paks`.
+
+## Update it
+
+Close the game, download the new version and replace the files. Your settings, tickets and favourites stay. If you use the weather file, always replace both files together, and tell your friends that there is a new one.
+
+After an update **of the game**, the SDK sometimes needs a few days until it fits again. Until then the game simply runs without mods.

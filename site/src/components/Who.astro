@@ -1,0 +1,7 @@
+---
+import { langOf } from '../lib/data.ts';
+interface Props { of: 'all' | 'file' | 'dlc' }
+const { of } = Astro.props;
+const words = { en: { all: 'Everyone sees it', file: 'With the weather file', dlc: 'On its DLC maps' }, de: { all: 'Sehen alle', file: 'Mit Wetterdatei', dlc: 'Auf den Karten seines DLCs' } }[langOf(Astro.locals)];
+---
+<span class={`who ${of}`}>{words[of]}</span>

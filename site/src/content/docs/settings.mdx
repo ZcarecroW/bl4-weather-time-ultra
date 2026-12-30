@@ -1,0 +1,44 @@
+---
+title: Settings and languages
+description: Every setting of Weather & Time Ultra explained, and the 14 languages it speaks.
+lead: You can leave all of this alone. The mod is set so that it works well from the first minute.
+sky: { look: overcast, hour: 11, region: desert }
+---
+import { mod } from '../../lib/data.ts';
+import Shot from '../../components/Shot.astro';
+
+## Languages
+
+The mod speaks the language your game runs in, by itself, and changes along when you change it. You can also choose one yourself on the page **Settings**. There are {mod.languages.length}:
+
+<ul>{mod.languages.map((one) => <li>{one}</li>)}</ul>
+
+The names of regions and things are the ones of the game in that language. The translations were made with AI, and apart from German nobody who grew up with the language has read them yet. [Better words are welcome](https://github.com/ZcarecroW/bl4-weather-time-ultra/tree/main/src/weather_time_ultra/words).
+
+## The page Settings
+
+<Shot name="settings" alt="The page Settings">All of it is saved at once.</Shot>
+
+| Setting | From the start | What it does |
+|---|---|---|
+| **Messages on the screen** | My actions | Short texts when you change something by key. **Also stories:** each story begins with one sentence. **None:** nothing at all. |
+| **Ask before other settings change** | on | Shows what would give way, and you decide. |
+| **Continue after a restart** | on | Frozen time, your weather, a story and the lottery go on where you left the game. |
+| **Change of weather** | 20 seconds | How long a new weather takes to arrive, 2 to 120 seconds. |
+| **Keep my weather** | always | With a number of minutes, the game, the lottery or stories take over again afterwards. |
+
+## Settings on the other pages
+
+| Page | Setting | From the start |
+|---|---|---|
+| Weather | **World logic** | on |
+| Stories | **Stories begin by themselves** | on, about 17 minutes of quiet in between |
+| Lottery | **Weather lottery** | off |
+| Lottery | **At least, at most** | 5 to 15 minutes |
+| Time | **How time runs** | as in the game |
+| Time | **The day goes on** | on |
+| Time | **Rewind and forward** | 1.5 hours per second |
+
+## Where are they kept?
+
+In one file, `sdk_mods\settings\weather_time_ultra.json`. If you delete it while the game is closed, everything stands at the beginning again.

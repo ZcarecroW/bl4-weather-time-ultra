@@ -1,0 +1,78 @@
+---
+/** The start page begins with the thing itself: a sky the reader can change. */
+import SkyStage from './SkyStage.astro';
+import Dock from './Dock.astro';
+import Icon from './Icon.astro';
+import releases from '../data/release.json';
+import { langOf, link, mod } from '../lib/data.ts';
+const lang = langOf(Astro.locals);
+const newest = releases[0];
+const quick = newest.files.find((file) => file.name.endsWith('.sdkmod'))!;
+const t = {
+  en: {
+    first: 'Make it night.', all: 'For everyone.',
+    lead: 'Weather and time of day for your whole Borderlands 4 session. You host, you install one file, and every friend stands under the same sky.',
+    install: 'How to install', get: 'Download', note: `Free. ${newest.alpha ? 'Early version' : 'Version'} ${newest.version}, for Windows and Linux.`,
+    say: { dawn: 'Let the sun rise.', day: 'Make it day.', evening: 'Make it sunset.', night: 'Make it night.', heavy_rain: 'Make it pour.', heavy_snow: 'Let it snow.', heavy_dust: 'Raise the dust.', thunder_fury: 'Bring the thunder.', aurora: 'Light up the sky.', blood_moon: 'Turn the moon red.', golden_rain: 'Make it rain gold.', cherry_blossoms: 'Let it blossom.', noir: 'Go full noir.', confetti: 'Throw confetti.', vaporwave: 'Make it weird.' },
+  },
+  de: {
+    first: 'Lass es Nacht werden.', all: 'Für alle.',
+    lead: 'Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung. Du bist Host, installierst eine Datei, und alle deine Freunde stehen unter demselben Himmel.',
+    install: 'So wird sie installiert', get: 'Herunterladen', note: `Kostenlos. ${newest.alpha ? 'Frühe Version' : 'Version'} ${newest.version}, für Windows und Linux.`,
+    say: { dawn: 'Lass die Sonne aufgehen.', day: 'Lass es Tag werden.', evening: 'Lass es Abend werden.', night: 'Lass es Nacht werden.', heavy_rain: 'Lass es schütten.', heavy_snow: 'Lass es schneien.', heavy_dust: 'Wirbel Staub auf.', thunder_fury: 'Lass es krachen.', aurora: 'Lass den Himmel leuchten.', blood_moon: 'Färb den Mond rot.', golden_rain: 'Lass es Gold regnen.', cherry_blossoms: 'Lass Blüten regnen.', noir: 'Mach es zum Krimi.', confetti: 'Wirf Konfetti.', vaporwave: 'Mach es schräg.' },
+  },
+}[lang];
+const names = Object.fromEntries(mod.looks.map((one) => [one.id, one.name[lang]]));
+---
+<section class="hero-sky" data-say={JSON.stringify(t.say)} data-names={JSON.stringify(names)} data-open={lang === 'de' ? '„' : '“'} data-close={lang === 'de' ? '“' : '”'}>
+  <SkyStage id="hero" look="clear" hour={17.4} region="desert" crew class="full" />
+  <div class="front">
+    <div class="words">
+      <h1 id="_top"><span data-phrase>{t.first}</span> <span>{t.all}</span></h1>
+      <p class="lead">{t.lead}</p>
+      <div class="actions">
+        <a class="button main" href={quick.url}><Icon name="download" /><span>{t.get} <small>{Math.round(quick.size / 1024)} KB</small></span></a>
+        <a class="button" href={link('install/', lang)}>{t.install}<Icon name="arrow-right" size={18} /></a>
+      </div>
+      <p class="note">{t.note}</p>
+      {lang === 'en' && <a class="tongue" href={link('', 'de')} hreflang="de" lang="de" hidden>Diese Seite gibt es auch auf Deutsch<Icon name="arrow-right" size={16} /></a>}
+    </div>
+    <Dock for="hero" lang={lang} surprise chips={['clear', 'heavy_rain', 'heavy_snow', 'heavy_dust', 'thunder_fury', 'aurora', 'blood_moon', 'golden_rain', 'cherry_blossoms', 'noir', 'confetti', 'vaporwave']} />
+  </div>
+</section>
+<style>
+  .hero-sky { position: relative; inline-size: 100vw; margin-inline: calc(50% - 50vw); margin-block-start: calc(-1 * var(--hero-up, 1.5rem)); border-bottom: 4px solid var(--ink); }
+  .hero-sky { --dock: 12.5rem; }
+  .hero-sky > :global(.full) { position: absolute; inset: 0; --arc-wide: 0.5; --arc-from: 760; background: linear-gradient(transparent calc(100% - var(--dock) - 2px), var(--l3s) 0), linear-gradient(var(--s1), var(--s2) 18%, var(--s3) 36%, var(--s4) 50%, var(--s5) 62%); }
+  .hero-sky > :global(.full > svg) { block-size: calc(100% - var(--dock)); }
+  .front { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); align-content: space-between; gap: 2rem; min-block-size: min(calc(100svh - var(--sl-nav-height)), 60rem); max-inline-size: 78rem; margin-inline: auto; padding: clamp(1.5rem, 5vh, 3.5rem) 1.25rem 1.25rem; }
+  h1 { margin: 0; font-size: clamp(3rem, 1.6rem + 6.6vw, 7rem); font-weight: 900; font-stretch: 78%; line-height: 0.93; letter-spacing: -0.015em; color: #fff; text-wrap: balance; paint-order: stroke fill; -webkit-text-stroke: 0.13em #0b0f1c; stroke-linejoin: round; max-inline-size: 18ch; }
+  :global([lang='de']) h1 { font-size: clamp(2.6rem, 1.5rem + 5.6vw, 6rem); max-inline-size: 18ch; }
+  h1 span { display: block; }
+  h1 span + span { color: #f8bd4f; }
+  .lead { max-inline-size: 34rem; margin: 1.4rem 0 0; padding: 0.85rem 1.1rem; background: #0c121bd9; color: #f1f5fb; border-radius: 0.35rem; font-size: 1.15rem; line-height: 1.5; text-wrap: pretty; }
+  .actions { display: flex; flex-wrap: wrap; gap: 0.9rem; margin-top: 1.3rem; }
+  .actions .button { --ink: #0b0f1c; } .actions .button:not(.main) { background: #fff; color: #101726; }
+  .note { display: inline-block; margin: 1rem 0 0; font-size: 0.92rem; color: #fff; background: #0c121bd9; padding: 0.2rem 0.6rem; border-radius: 0.25rem; }
+  .tongue { display: flex; inline-size: fit-content; align-items: center; gap: 0.5rem; margin-top: 0.8rem; padding: 0.45rem 0.8rem; border-radius: 0.3rem; background: #f2a92b; color: #17110a; font-weight: 700; text-decoration: none; } .tongue[hidden] { display: none; }
+  @media (max-width: 40rem) { .hero-sky { --dock: 10rem; } .front { min-block-size: 0; gap: 12rem; padding-block: 1.5rem 1rem; } .lead { font-size: 1.05rem; } }
+</style>
+<script>
+  import type { SkyStage } from './stage.ts';
+  const hero = document.querySelector<HTMLElement>('.hero-sky')!;
+  const stage = hero.querySelector<SkyStage>('sky-stage')!, phrase = hero.querySelector('[data-phrase]')!;
+  const say = JSON.parse(hero.dataset.say!) as Record<string, string>, names = JSON.parse(hero.dataset.names!) as Record<string, string>;
+  const tongue = hero.querySelector<HTMLElement>('.tongue');
+  if (tongue && navigator.language.toLowerCase().startsWith('de')) tongue.hidden = false;
+  let touched = false;
+  stage.addEventListener('sky', (event) => {
+    const { hour, look } = (event as CustomEvent).detail;
+    if (!touched) return;
+    const time = hour >= 20.6 || hour < 4.8 ? 'night' : hour < 8 ? 'dawn' : hour < 17.4 ? 'day' : 'evening';
+    const words = say[look] ?? (look === 'clear' ? say[time] : `${hero.dataset.open}${names[look]}${hero.dataset.close}.`);
+    if (phrase.textContent !== words) phrase.textContent = words;
+  });
+  hero.addEventListener('wish', () => { touched = true; });
+  // the day ends while you read
+  setTimeout(() => { if (!touched) void stage.show({ hour: 22.4, seconds: 7 }); }, 700);
+</script>

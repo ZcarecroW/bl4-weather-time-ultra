@@ -1,0 +1,37 @@
+---
+title: Weltlogik
+description: Warum es in den Welkfeldern regnet, in der Terminus-Weite schneit und im Ödland von Carcadia staubt, und wie du es in der Wüste schneien lässt.
+lead: Kairos hat Berge, Wiesen und eine Wüste. Die Weltlogik sorgt dafür, dass das Wetter weiß, wo es ist.
+sky: { look: dust_over_ice, region: snow }
+skies: true
+---
+import Trio from '../../../components/Trio.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+## An: Wetter, das passt
+
+Von Anfang an ist sie eingeschaltet. Ein Wetter, das nicht in eine Gegend gehört, wird dort zu dem, das passt, in gleicher Stärke:
+
+<Trio of={[
+  { look: 'rain', hour: 13, region: 'grass', title: 'Welkfelder', text: 'Regen ist Regen.' },
+  { look: 'snow', hour: 13, region: 'snow', title: 'Terminus-Weite', text: 'Regen wird zu Schnee.' },
+  { look: 'dust', hour: 13, region: 'desert', title: 'Ödland von Carcadia', text: 'Regen wird zu Staub.' },
+]} />
+
+Seid ihr in verschiedenen Gegenden unterwegs, sieht jeder, was dort passt. So zieht ein einziger Sturm über die ganze Welt.
+
+## Aus: jedes Wetter, überall
+
+Schalte sie auf der Seite **Wetter** aus, und nichts wird mehr übersetzt.
+
+<Trio of={[
+  { look: 'heavy_snow', hour: 14, region: 'desert', title: 'Schneesturm in der Wüste' },
+  { look: 'dust', hour: 17, region: 'grass', title: 'Staub über den Wiesen' },
+  { look: 'spooky', hour: 22, region: 'snow', title: 'Spuk in den Bergen' },
+]} />
+
+Merken musst du dir davon nichts. Klickst du eine Kachel an, die die Weltlogik ändern würde, sagt dir das Fenster Bescheid und bietet drei Wege an: die Weltlogik ausschalten, das passende Wetter nehmen oder alles lassen, wie es ist.
+
+<Aside type="note" title="Auf DLC-Karten">
+Karten aus DLCs haben eigene Himmel mit eigenen Wettern. „Jedes Wetter überall“ braucht dort die [Wetterdatei](/bl4-weather-time-ultra/de/download/). Einige Karten haben gar kein Wetter; dann sagt das Fenster, dass sich nichts ändern würde.
+</Aside>

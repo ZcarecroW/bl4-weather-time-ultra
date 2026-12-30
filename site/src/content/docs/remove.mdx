@@ -1,0 +1,43 @@
+---
+title: Remove it
+description: How to remove Weather & Time Ultra from Borderlands 4 without a trace, in the window or by hand.
+lead: Nothing stays behind, neither in the game nor in your save.
+sky: { look: clear, hour: 6, region: desert }
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+
+## In the window
+
+<Steps>
+
+1. Press <kbd>F2</kbd> and open the page **Settings**.
+2. Press **Remove the mod**, and once more when it asks. Weather and clock go back to the game. The clock shows the time it would show if the mod had never been there. Settings and mod are deleted.
+3. If you use the weather file, close the game and delete it yourself. The game holds it open while it runs. The mod tells you its name.
+
+</Steps>
+
+## By hand
+
+With the game closed, delete these files. There are no others.
+
+<FileTree>
+
+- Borderlands 4
+  - OakGame/
+    - Content/
+      - Paks/
+        - WeatherTimeUltra_999_P.pak
+  - sdk_mods/
+    - weather_time_ultra.sdkmod
+    - settings/
+      - weather_time_ultra.json
+
+</FileTree>
+
+## Only for today
+
+You do not have to remove it to play without it. **Everything back to normal** on the start page gives weather and time back to the game. In the mod menu of the SDK (`mods` in the console) you can switch the whole mod off and on.
+
+<Aside type="note" title="And the SDK?">
+It stays, because other mods may need it. To remove it too, delete `OakGame\Binaries\Win64\dsound.dll`, the folder `Plugins` beside it and the folder `sdk_mods`.
+</Aside>

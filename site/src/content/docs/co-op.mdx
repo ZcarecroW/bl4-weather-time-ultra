@@ -1,0 +1,46 @@
+---
+title: 'Co-op: who sees what'
+description: Only the host installs Weather & Time Ultra. What friends see without any mod, with the weather file, and when they join later.
+lead: The host of a session rules the sky. Everybody else simply sees it, with or without files.
+sky: { look: elpis_glow, hour: 22, region: grass }
+skies: true
+---
+import { Aside } from '@astrojs/starlight/components';
+import Trio from '../../components/Trio.astro';
+
+<div class="wide" role="region" aria-label="Who sees what" tabindex="0">
+
+| Who sees what | Host with the mod | Friend without anything | Friend with the weather file |
+|---|---|---|---|
+| **Time**, also frozen | yes | the same | the same |
+| **Weathers of the game**, combinations | yes | the same | the same |
+| **94 new weathers** | yes, with the weather file | the closest weather of the game | the same |
+| **Window and keys** | yes | no | no |
+
+</div>
+
+## Golden rain, seen three times
+
+<Trio crew of={[
+  { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'You, with mod and weather file', text: 'It rains gold.' },
+  { look: 'light_rain', hour: 16.5, region: 'grass', title: 'A friend without anything', text: 'It rains lightly. The time is the same.' },
+  { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'A friend with the weather file', text: 'It rains gold here too.' },
+]} />
+
+Nobody has to install anything to play with you. Whoever wants to see the new weathers copies [one file](/bl4-weather-time-ultra/download/) into the folder `OakGame\Content\Paks`. That needs no SDK.
+
+## Who is the host?
+
+The one whose world you play in, usually the one who invited the others. If you join somebody else's game, your mod does nothing there, and the window tells you so. As soon as you host again, everything is as you left it.
+
+## Friends who come later
+
+They get the time and the weather within a few seconds. Frozen time stands still for them too.
+
+<Aside type="note" title="Friends on a console">
+Time and the weathers of the game travel through the game itself, so with crossplay they should arrive on a PlayStation or an Xbox as well. Nobody has tried that yet. The weather file only works on a PC.
+</Aside>
+
+## Please not with strangers
+
+The mod is made for you and your friends. In public matchmaking other people have not asked for an eternal night, so switch it off there.

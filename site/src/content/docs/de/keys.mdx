@@ -1,0 +1,47 @@
+---
+title: Tasten und Controller
+description: Alle Tasten von Weather & Time Ultra, wie du sie änderst und wie du das Fenster mit einem Controller bedienst.
+lead: Von Anfang an ist nur eine Taste belegt, F2. Achtzehn weitere Aktionen warten auf eine Taste deiner Wahl.
+sky: { look: silver_night, region: grass }
+---
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+## Im Fenster
+
+| Aktion | Maus und Tastatur | Controller |
+|---|---|---|
+| Öffnen | <kbd>F2</kbd> | ein Knopf deiner Wahl |
+| Schließen | <kbd>F2</kbd> oder <kbd>Esc</kbd> | <kbd>B</kbd> oder der Knopf, der es geöffnet hat |
+| Auswählen | Maus oder Pfeiltasten | Steuerkreuz |
+| Drücken | Klick oder <kbd>Enter</kbd> | <kbd>A</kbd> |
+| Nächste Seite | Klick | Schultertasten |
+| Die Sonne ziehen | an der Marke in der Leiste ziehen | Zurück oder Vor gedrückt halten |
+
+## Eigene Tasten festlegen
+
+<Steps>
+
+1. Öffne die Konsole: Drück zweimal die Taste links neben der <kbd>1</kbd>.
+2. Tipp `mods` ein und drück Enter. Tipp dann die Nummer vor **Weather & Time Ultra** ein.
+3. Wähle **Keybinds**, dann die Aktion, und drück die Taste, die sie bekommen soll.
+
+</Steps>
+
+| Aktion | Was sie tut |
+|---|---|
+| **Fenster öffnen** | Von Anfang an <kbd>F2</kbd>. Ein zweiter Eintrag ist für einen Controller gedacht, zum Beispiel `Gamepad_Special_Left`. |
+| **Zeit anhalten / laufen lassen** | Eine Taste, um die Sonne zu stoppen. |
+| **Zeit zurückspulen, Zeit vorspulen** | Die Zeit rast, solange du die Taste hältst. |
+| **Tag / Nacht** | Springt am Tag auf 22:00, in der Nacht auf 08:00. |
+| **Nächstes Wetter, Voriges Wetter** | Geht alle Wetter durch, die hier gehen. |
+| **Überrasch mich** | Ein zufälliges Wetter, das hier passt. |
+| **Wetter des Spiels** | Lässt dein Wetter los. |
+| **Eine Geschichte erzählen** | Beginnt eine, die zu Ort und Zeit passt. |
+| **Favorit 1 bis 4** | Deine liebsten Wetter. |
+| **Als Favorit 1 bis 4 merken** | Behält das Wetter, das gerade herrscht. |
+
+Bei einer Taste ist kein Platz für eine Frage. Muss etwas anderes weichen, dann weicht es, und eine kurze Meldung sagt, was.
+
+<Aside type="tip" title="Eine Taste tut nichts?">
+Vielleicht will eine andere Mod dieselbe Taste. Tipp `wtu` in die Konsole: Die Mod nennt jede andere Mod, die eine ihrer Tasten benutzt.
+</Aside>

@@ -47,6 +47,11 @@ header.header { border-bottom: 3px solid var(--ink); }
 .shot img { border: 3px solid var(--ink); border-radius: 0.4rem; background: #0b1017; display: block; inline-size: 100%; block-size: auto; }
 .shot figcaption, .drawn { font-size: 0.88rem; color: var(--sl-color-gray-3); margin-top: 0.5rem; }
 
+/* the folder trees of the guide have to fit on a phone */
+@media (max-width: 32rem) { starlight-file-tree { --x-space: 0.85rem; --x-pad: 0.1rem; padding: 0.7rem 0.5rem; font-size: 0.72rem; } }
+@media (max-width: 24rem) { starlight-file-tree { --x-space: 0.5rem; padding-inline: 0.2rem; font-size: 0.68rem; } }
+@media (max-width: 32rem) { starlight-file-tree summary { min-block-size: 24px; align-content: center; } }
+
 /* tables without heavy lines */
 .sl-markdown-content table { display: table; inline-size: 100%; }
 .sl-markdown-content .wide { overflow-x: auto; }

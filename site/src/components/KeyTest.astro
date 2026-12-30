@@ -1,0 +1,55 @@
+---
+/** Press a key, and the page says whether it opens the console in the game. The rule is the one of the game: a key counts when it writes "`"
+ *  by itself, without Shift and not as an accent that waits for the next letter. */
+import Icon from './Icon.astro';
+import { langOf } from '../lib/data.ts';
+const lang = langOf(Astro.locals);
+const t = {
+  en: {
+    start: 'Click here, then press the key left of 1', ready: 'Now press the key left of 1 ...', yes: 'It works. Press this key twice in the game, and the console is open.',
+    no: 'This key writes {key} on your keyboard. The game does not react to that. Set another key below, it takes a minute.', dead: 'This key only prepares an accent on your keyboard ({key}). The game does not react to that. Set another key below, it takes a minute.',
+    other: 'That was {key}. Please press the key left of 1, directly below Esc.', again: 'You can try again.', local: 'Nothing you press here leaves this page.',
+  },
+  de: {
+    start: 'Klick hier und drück dann die Taste links neben der 1', ready: 'Jetzt die Taste links neben der 1 drücken ...', yes: 'Das geht. Drück diese Taste im Spiel zweimal, und die Konsole ist offen.',
+    no: 'Diese Taste schreibt auf deiner Tastatur {key}. Darauf reagiert das Spiel nicht. Leg unten eine andere Taste fest, das dauert eine Minute.', dead: 'Diese Taste bereitet auf deiner Tastatur nur einen Akzent vor ({key}). Darauf reagiert das Spiel nicht. Leg unten eine andere Taste fest, das dauert eine Minute.',
+    other: 'Das war {key}. Drück bitte die Taste links neben der 1, direkt unter Esc.', again: 'Du kannst es noch einmal versuchen.', local: 'Nichts, was du hier drückst, verlässt diese Seite.',
+  },
+}[lang];
+---
+<key-test class="not-content" data-t={JSON.stringify(t)}>
+  <button type="button"><Icon name="window-cursor" size={24} /><span>{t.start}</span></button>
+  <p role="status" aria-live="polite"></p>
+  <small>{t.local}</small>
+</key-test>
+<style>
+  key-test { display: grid; gap: 0.6rem; margin-block: 1.5rem; padding: 1.2rem; border: 3px solid var(--ink); border-radius: 0.45rem; background: var(--sheet); }
+  button { display: flex; align-items: center; justify-content: center; gap: 0.8rem; min-block-size: 5rem; padding: 0.8rem 1.2rem; border: 3px dashed var(--sl-color-gray-4); border-radius: 0.35rem; background: none; color: var(--sl-color-white); font: 750 1.2rem var(--title); font-stretch: 86%; cursor: pointer; }
+  button:hover, button:focus { border-color: var(--amber); border-style: solid; }
+  p { margin: 0; font-size: 1.08rem; line-height: 1.5; color: var(--sl-color-white); } p:empty { display: none; }
+  p::before { content: ''; display: inline-block; inline-size: 0.8em; block-size: 0.8em; margin-inline-end: 0.55em; border-radius: 50%; background: var(--mark, transparent); vertical-align: -0.05em; }
+  [data-found='yes'] p { --mark: var(--all); } [data-found='no'] p { --mark: var(--amber); }
+  small { color: var(--sl-color-gray-3); }
+</style>
+<script>
+  const QUIET = new Set(['Tab', 'Shift', 'Control', 'Alt', 'AltGraph', 'Meta', 'CapsLock', 'Escape', 'Enter', ' ']);
+  class KeyTest extends HTMLElement {
+    connectedCallback() {
+      const t = JSON.parse(this.dataset.t!) as Record<string, string>, button = this.querySelector('button')!, words = button.querySelector('span:last-child')!, answer = this.querySelector('p')!;
+      button.addEventListener('focus', () => { words.textContent = t.ready; });
+      button.addEventListener('blur', () => { words.textContent = t.start; });
+      button.addEventListener('keydown', async (event) => {
+        if (QUIET.has(event.key) || event.ctrlKey || event.metaKey) return;
+        event.preventDefault();
+        const plain = !event.shiftKey && !event.getModifierState('AltGraph'), left = event.code === 'Backquote';
+        let sign = event.key;
+        if (sign === 'Dead') sign = (await (navigator as unknown as { keyboard?: { getLayoutMap(): Promise<Map<string, string>> } }).keyboard?.getLayoutMap().catch(() => undefined))?.get(event.code) ?? '´ ^ `';
+        const yes = plain && event.key === '`';
+        this.dataset.found = yes ? 'yes' : 'no';
+        const text = yes ? t.yes : left ? (event.key === 'Dead' ? t.dead : t.no) : t.other;
+        answer.textContent = text.replace('{key}', () => (this.closest('[lang="de"]') ? `„${sign}“` : `“${sign}”`)) + (left || yes ? '' : ' ' + t.again);
+      });
+    }
+  }
+  if (!customElements.get('key-test')) customElements.define('key-test', KeyTest);
+</script>

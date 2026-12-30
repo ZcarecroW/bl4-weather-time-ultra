@@ -6,6 +6,9 @@ import Icon from './Icon.astro';
 import Who from './Who.astro';
 import { langOf, mod, setting } from '../lib/data.ts';
 import { still } from '../lib/scene.ts';
+import { plain } from '../lib/plain.ts';
+// found by its name in both languages, its description and its group: many know a weather from the window of the mod in the other language
+const words = (one: (typeof mod.looks)[number], group: { name: Record<string, string> }) => plain(`${one.name.en} ${one.name.de} ${one.about[lang]} ${group.name[lang]}`);
 const lang = langOf(Astro.locals);
 const t = {
   en: { search: 'Search 174 weathers', kinds: 'Groups', all: 'All', none: 'No weather is called that. Try "rain", "moon" or "fog".', found: '{n} weathers', drawn: 'Drawn from the numbers of the mod, not photographed in the game.' },
@@ -33,7 +36,7 @@ const t = {
       <ul>
         {mod.looks.filter((one) => one.group === group.id).map((one) => {
           const { style, svg } = still(setting(one));
-          return <li data-words={`${one.name[lang]} ${one.about[lang]}`.toLowerCase()}><button type="button" data-look={one.id}>
+          return <li data-words={words(one, group)}><button type="button" data-look={one.id}>
             <span class="sky" style={style} set:html={svg} />
             <span class="name">{one.name[lang]}</span>{' '}<span class="text">{one.about[lang]}</span>{' '}<Who of={one.who} />
           </button></li>;
@@ -72,14 +75,18 @@ const t = {
   .name { margin-top: 0.45rem; font-family: var(--title); font-stretch: 86%; font-weight: 780; font-size: 1.12rem; color: var(--sl-color-white); }
   .text { font-size: 0.9rem; line-height: 1.4; } li :global(.who) { margin-top: 0.3rem; }
   .none { margin-top: 2rem; }
+  .searching.small .desk { position: relative; inset-block-start: 0; }
+  .searching h2 { margin-top: 1.1rem; font-size: 1.35rem; } .searching .about { display: none; } .searching ul { margin-top: 0.5rem; }
+  @media (max-width: 40rem) { .kinds { flex-wrap: nowrap; overflow-x: auto; margin-inline: -1rem; padding-inline: 1rem; scrollbar-width: none; } .kinds button { flex: none; } }
   @media (max-width: 40rem), (max-height: 44rem) { .desk :global(.play) { block-size: 9.5rem; } .now span { display: none; } h2 { scroll-margin-top: 20rem; } }
 </style>
 <script>
   import { allLooks, type SkyStage } from './stage.ts';
+  import { plain } from '../lib/plain.ts';
   class WeatherGallery extends HTMLElement {
     connectedCallback() {
       const lang = this.dataset.lang as 'en' | 'de', stage = this.querySelector<SkyStage>('sky-stage')!, now = this.querySelector('.now')!;
-      const field = this.querySelector('input')!, groups = [...this.querySelectorAll<HTMLButtonElement>('[data-group]')], cards = [...this.querySelectorAll<HTMLButtonElement>('li [data-look]')];
+      const field = this.querySelector<HTMLInputElement>('input[type="search"]')!, groups = [...this.querySelectorAll<HTMLButtonElement>('[data-group]')], cards = [...this.querySelectorAll<HTMLButtonElement>('li [data-look]')];
       let group = '', shown = '';
       stage.addEventListener('sky', async (event) => {
         const { look } = (event as CustomEvent).detail;
@@ -94,7 +101,7 @@ const t = {
         void stage.show({ look: one.id, hour: one.hour, region: one.region, seconds: 1.4 });
       });
       const sift = () => {
-        const words = field.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        const words = plain(field.value).split(/[\s,."„“”]+/).filter(Boolean);
         let count = 0;
         for (const section of this.querySelectorAll<HTMLElement>('[data-section]')) {
           let here = 0;
@@ -107,8 +114,15 @@ const t = {
         this.querySelector('[data-count]')!.textContent = this.dataset.found!.replace('{n}', String(count));
         this.querySelector<HTMLElement>('.none')!.hidden = count > 0;
       };
-      field.addEventListener('input', sift);
-      for (const button of groups) button.addEventListener('click', () => { group = button.dataset.group!; for (const other of groups) other.setAttribute('aria-pressed', String(other === button)); sift(); });
+      /** Whoever types wants to see the hits: they come up to right below the picture, on a small screen in its place. */
+      const show = () => {
+        const small = matchMedia('(max-width: 40rem), (max-height: 53rem)').matches, box = this.querySelector('.sift')!, desk = this.querySelector('.desk')!;
+        this.classList.toggle('searching', Boolean(field.value.trim())); this.classList.toggle('small', small);
+        const above = document.querySelector('header')!.getBoundingClientRect().height + (small ? 0 : desk.getBoundingClientRect().height + 10) + 14;
+        scrollTo({ top: box.getBoundingClientRect().top + scrollY - above, behavior: 'instant' });
+      };
+      field.addEventListener('input', () => { sift(); show(); });
+      for (const button of groups) button.addEventListener('click', () => { group = button.dataset.group!; for (const other of groups) other.setAttribute('aria-pressed', String(other === button)); sift(); show(); });
     }
   }
   if (!customElements.get('weather-gallery')) customElements.define('weather-gallery', WeatherGallery);

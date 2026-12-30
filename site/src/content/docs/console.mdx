@@ -1,0 +1,121 @@
+---
+title: Open the console
+description: How to open the console of Borderlands 4 on a German, French, Spanish, Italian, Nordic or any other keyboard that is not English. With a test for your keyboard and a ready-made file.
+lead: On an English keyboard it is one key. On most others that key does nothing, and nobody tells you why. One small file solves it for good.
+sky: { look: spark_storm, hour: 22, region: prison }
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+import KeyTest from '../../components/KeyTest.astro';
+import Icon from '../../components/Icon.astro';
+
+<Aside type="tip" title="You can play without it">
+The window of the mod opens with <kbd>F2</kbd>, on every keyboard. You only need the console to change keys, to switch mods on and off, and to ask the mod what went wrong.
+</Aside>
+
+## Does it work on your keyboard?
+
+Try it here. The page uses the same rule as the game.
+
+<KeyTest />
+
+On a phone, or in a hurry? Look for your keyboard:
+
+| Keyboard | Key left of 1 | Opens the console? |
+|---|---|---|
+| English (US, UK, India), Chinese, Korean, Vietnamese, Greek | ` | **Yes**, press it twice |
+| Polish (Programmers), Lithuanian, Latvian, Romanian (Programmers), Czech (Programmers) | ` | **Yes**, press it twice |
+| US International, Irish | ` as an accent | No |
+| German, Austrian | ^ | No |
+| Swiss, Swedish, Finnish | § | No |
+| French, Belgian | ² | No |
+| Canadian French | # | No |
+| Spanish | º | No |
+| Latin American, Norwegian | \| | No |
+| Italian, Portuguese | \\ | No |
+| Brazilian (ABNT2) | ' | No |
+| Danish | ½ | No |
+| Dutch | @ | No |
+| Czech, Slovak | ; | No |
+| Hungarian | 0 | No |
+| Croatian, Slovenian | ¸ | No |
+| Turkish Q | " | No |
+| Russian, Ukrainian, Belarusian | Ё | No |
+| Japanese | 半角/全角 | No |
+
+## Set another key
+
+This takes a minute, you do it once, and an update of the SDK leaves it alone. We use <kbd>F1</kbd>: every keyboard has it, and the game does not need it.
+
+<Steps>
+
+1. Close the game.
+
+2. Download this file.
+
+   <p class="actions"><a class="button main" href="/bl4-weather-time-ultra/files/unrealsdk.user.toml" download="unrealsdk.user.toml"><Icon name="download" /><span>unrealsdk.user.toml <small>two lines of text</small></span></a></p>
+
+3. Put it into the folder `Plugins` of the SDK, beside `unrealsdk.dll`.
+
+   <FileTree>
+
+   - Borderlands 4
+     - OakGame/
+       - Binaries/
+         - Win64/
+           - Plugins/
+             - unrealsdk.dll
+             - unrealsdk.toml
+             - **unrealsdk.user.toml**
+
+   </FileTree>
+
+4. Start the game, load a character and press <kbd>F1</kbd> **twice**. The console is open.
+
+</Steps>
+
+On many laptops the F keys first do something else, like changing the volume. Then hold <kbd>Fn</kbd> as well.
+
+### Make the file yourself
+
+It is a text file with these two lines:
+
+```toml title="unrealsdk.user.toml"
+[unrealsdk]
+console_key = "F1"
+```
+
+<Aside type="caution" title="Mind the ending">
+Windows hides the last part of file names. In Notepad choose **Save as**, set **Save as type** to **All files** and type the name in full. If the file ends up as `unrealsdk.user.toml.txt`, the SDK does not see it.
+</Aside>
+
+- **You already have this file?** Then only add or change the line with `console_key`.
+- **Another key?** Possible are for example `F5`, `F10`, `Insert`, `Pause` or `NumPadZero`, written exactly like that. Leave out <kbd>F2</kbd>, it opens the window of this mod.
+- **Do not change** `unrealsdk.toml` **beside it.** The next update of the SDK overwrites that one.
+
+## Or switch the keyboard for a moment
+
+If you need the console only once, borrow the American layout from Windows:
+
+<Steps>
+
+1. Is it there? **Settings**, **Time & language**, **Language & region**. If only your own language is listed, add **English (United States)**.
+2. In the game press <kbd>Windows</kbd> + <kbd>Space</kbd> until the American keyboard is on.
+3. Press the key left of <kbd>1</kbd> twice. Whatever is printed on it, it now is the right one.
+4. Switch back with <kbd>Windows</kbd> + <kbd>Space</kbd>. Otherwise some letters lie elsewhere, on a French keyboard for example M and W.
+
+</Steps>
+
+## What to type
+
+The first press opens a single line, the second one the large console with its answers. The same key closes it again.
+
+| Command | What it does |
+|---|---|
+| `mods` | Opens the menu of all SDK mods. Type the number in front of a mod to change its keys or switch it off. |
+| `wtu` | Weather & Time Ultra tells what it sees and what went wrong. |
+
+## Why it is like that
+
+The game does not look at where a key lies, but at the sign it writes. It waits for the one that writes ` directly, without Shift and not as an accent for the next letter. American and British keyboards have it left of 1. A German keyboard writes ^ there, and none of its keys writes ` directly, so nothing can open the console. The advice to try <kbd>Ö</kbd>, <kbd>Ñ</kbd> or <kbd>Ù</kbd> instead comes from other games.
+
+We read this rule in the code of the game (version 1.11) and compared it with all 218 keyboard layouts of Windows. It fits what players report, but we have not tried each keyboard in the game. If yours behaves differently, [please tell us](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues).

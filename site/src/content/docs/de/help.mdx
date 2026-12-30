@@ -8,7 +8,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Frag zuerst die Mod
 
-Öffne die Konsole und tipp `wtu` ein. Dann sagt die Mod, was sie sieht: ob du Host oder Gast bist, welchen Himmel die Karte hat, ob die Wetterdatei gefunden wurde, welche anderen Mods dieselben Tasten benutzen und was schiefgegangen ist.
+[Öffne die Konsole](/bl4-weather-time-ultra/de/console/) und tipp `wtu` ein. Dann sagt die Mod, was sie sieht: ob du Host oder Gast bist, welchen Himmel die Karte hat, ob die Wetterdatei gefunden wurde, welche anderen Mods dieselben Tasten benutzen und was schiefgegangen ist.
 
 ## F2 tut nichts
 
@@ -19,16 +19,12 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Die Konsole geht nicht auf
 
-Die Taste ist die links neben der <kbd>1</kbd>, auf deutschen Tastaturen <kbd>^</kbd>, und du drückst sie zweimal. Passiert nichts:
+**Du hast keine englische Tastatur?** Dann tut die übliche Taste nichts, auf deutschen, französischen, spanischen, nordischen und den meisten anderen Tastaturen. [Gib der Konsole eine andere Taste](/bl4-weather-time-ultra/de/console/). Dort findest du einen Test für deine Tastatur und eine fertige Datei.
 
-1. Ist das SDK da? `dsound.dll` muss in `OakGame\Binaries\Win64` liegen. Fehlt sie, [installier das SDK](/bl4-weather-time-ultra/de/install/#2-das-python-sdk-installieren) noch einmal.
-2. Vielleicht schickt deine Tastatur ein anderes Zeichen. Nimm eine andere Taste: Leg in `OakGame\Binaries\Win64\Plugins` eine Textdatei namens `unrealsdk.user.toml` mit diesem Inhalt an.
+Liegt es nicht daran:
 
-   ```toml title="unrealsdk.user.toml"
-   [unrealsdk]
-   console_key = "F1"
-   ```
-
+1. Hast du die Taste **zweimal** gedrückt? Der erste Druck öffnet nur eine einzelne Zeile am unteren Rand.
+2. Ist das SDK da? `dsound.dll` muss in `OakGame\Binaries\Win64` liegen. Fehlt sie, [installier das SDK](/bl4-weather-time-ultra/de/install/#2-das-python-sdk-installieren) noch einmal.
 3. Gab es ein Update des Spiels? Dann braucht das SDK vielleicht eine neue Version. Schau bei [seinen Veröffentlichungen](https://github.com/bl-sdk/oak2-mod-manager/releases) nach.
 
 ## Das Spiel stürzt beim Start ab

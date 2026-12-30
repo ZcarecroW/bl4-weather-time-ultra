@@ -1,6 +1,5 @@
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
-import starlightImageZoom from 'starlight-image-zoom';
 import starlightLinksValidator from 'starlight-links-validator';
 import onlyFromHere from './scripts/csp.mjs';
 
@@ -23,7 +22,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: repo }],
       customCss: ['@fontsource-variable/saira/wdth.css', '@fontsource-variable/atkinson-hyperlegible-next/wght.css', '@fontsource-variable/jetbrains-mono/wght.css', './src/styles/site.css', './src/styles/sky.css'],
       components: { PageTitle: './src/components/PageTitle.astro', Hero: './src/components/Hero.astro', Footer: './src/components/Footer.astro' },
-      plugins: [starlightImageZoom(),
+      plugins: [
         ...(process.env.NO_LINKS ? [] : [starlightLinksValidator()])],
       head: [
         { tag: 'meta', attrs: { property: 'og:image', content: 'https://zcarecrow.github.io/bl4-weather-time-ultra/og.png' } },
@@ -38,7 +37,7 @@ export default defineConfig({
             both('World logic', 'Weltlogik', 'world-logic'), both('Co-op: who sees what', 'Koop: Wer sieht was', 'co-op'),
           ],
         },
-        { label: 'Using it', translations: { de: 'Bedienung' }, items: [both('The window', 'Das Fenster', 'window'), both('Keys and controller', 'Tasten und Controller', 'keys'), both('Settings and languages', 'Einstellungen und Sprachen', 'settings')] },
+        { label: 'Using it', translations: { de: 'Bedienung' }, items: [both('The window', 'Das Fenster', 'window'), both('Keys and controller', 'Tasten und Controller', 'keys'), both('Open the console', 'Die Konsole öffnen', 'console'), both('Settings and languages', 'Einstellungen und Sprachen', 'settings')] },
         { label: 'Good to know', translations: { de: 'Gut zu wissen' }, items: [both('Something does not work', 'Etwas geht nicht', 'help'), both('Is it safe?', 'Ist das sicher?', 'safety'), both('Remove it', 'Entfernen', 'remove')] },
       ],
       lastUpdated: false,

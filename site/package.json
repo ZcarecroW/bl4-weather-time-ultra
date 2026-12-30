@@ -13,7 +13,8 @@
     "build": "pnpm run data && astro build",
     "preview": "astro preview",
     "check": "astro check",
-    "test": "node --test"
+    "test": "node --test tests/site.test.mjs",
+    "test:browser": "playwright test"
   },
   "dependencies": {
     "@astrojs/starlight": "0.43.4",
@@ -22,11 +23,11 @@
     "@fontsource-variable/saira": "6.0.1",
     "astro": "7.4.14",
     "sharp": "0.35.6",
-    "starlight-image-zoom": "0.16.3",
     "starlight-links-validator": "0.27.2"
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
+    "@playwright/test": "1.66.1",
     "axe-core": "4.14.1",
     "typescript": "6.0.3"
   }

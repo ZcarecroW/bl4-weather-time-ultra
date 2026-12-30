@@ -1,0 +1,121 @@
+---
+title: Die Konsole öffnen
+description: So öffnest du die Konsole von Borderlands 4 mit einer deutschen, französischen, spanischen, italienischen, nordischen oder anderen Tastatur, die keine englische ist. Mit einem Test für deine Tastatur und einer fertigen Datei.
+lead: Auf einer englischen Tastatur ist es eine Taste. Auf den meisten anderen tut diese Taste nichts, und niemand sagt dir, warum. Eine kleine Datei löst das für immer.
+sky: { look: spark_storm, hour: 22, region: prison }
+---
+import { Steps, Aside, FileTree } from '@astrojs/starlight/components';
+import KeyTest from '../../../components/KeyTest.astro';
+import Icon from '../../../components/Icon.astro';
+
+<Aside type="tip" title="Spielen kannst du auch ohne sie">
+Das Fenster der Mod öffnet sich mit <kbd>F2</kbd>, auf jeder Tastatur. Die Konsole brauchst du nur, um Tasten zu ändern, Mods aus- und einzuschalten und die Mod zu fragen, was schiefgegangen ist.
+</Aside>
+
+## Geht es mit deiner Tastatur?
+
+Probier es hier aus. Die Seite benutzt dieselbe Regel wie das Spiel.
+
+<KeyTest />
+
+Am Handy oder in Eile? Such deine Tastatur heraus:
+
+| Tastatur | Taste links neben der 1 | Öffnet die Konsole? |
+|---|---|---|
+| Deutsch, Österreichisch | ^ | Nein |
+| Schweizerisch, Schwedisch, Finnisch | § | Nein |
+| Englisch (USA, Großbritannien, Indien), Chinesisch, Koreanisch, Vietnamesisch, Griechisch | ` | **Ja**, zweimal drücken |
+| Polnisch (Programmierer), Litauisch, Lettisch, Rumänisch (Programmierer), Tschechisch (Programmierer) | ` | **Ja**, zweimal drücken |
+| US International, Irisch | ` als Akzent | Nein |
+| Französisch, Belgisch | ² | Nein |
+| Kanadisches Französisch | # | Nein |
+| Spanisch | º | Nein |
+| Lateinamerikanisch, Norwegisch | \| | Nein |
+| Italienisch, Portugiesisch | \\ | Nein |
+| Brasilianisch (ABNT2) | ' | Nein |
+| Dänisch | ½ | Nein |
+| Niederländisch | @ | Nein |
+| Tschechisch, Slowakisch | ; | Nein |
+| Ungarisch | 0 | Nein |
+| Kroatisch, Slowenisch | ¸ | Nein |
+| Türkisch Q | " | Nein |
+| Russisch, Ukrainisch, Belarussisch | Ё | Nein |
+| Japanisch | 半角/全角 | Nein |
+
+## Eine andere Taste festlegen
+
+Das dauert eine Minute, du machst es einmal, und ein Update des SDK lässt es in Ruhe. Wir nehmen <kbd>F1</kbd>: Die Taste gibt es auf jeder Tastatur, und das Spiel braucht sie nicht.
+
+<Steps>
+
+1. Schließ das Spiel.
+
+2. Lade diese Datei herunter.
+
+   <p class="actions"><a class="button main" href="/bl4-weather-time-ultra/files/unrealsdk.user.toml" download="unrealsdk.user.toml"><Icon name="download" /><span>unrealsdk.user.toml <small>zwei Zeilen Text</small></span></a></p>
+
+3. Leg sie in den Ordner `Plugins` des SDK, neben `unrealsdk.dll`.
+
+   <FileTree>
+
+   - Borderlands 4
+     - OakGame/
+       - Binaries/
+         - Win64/
+           - Plugins/
+             - unrealsdk.dll
+             - unrealsdk.toml
+             - **unrealsdk.user.toml**
+
+   </FileTree>
+
+4. Starte das Spiel, lade eine Figur und drück **zweimal** <kbd>F1</kbd>. Die Konsole ist offen.
+
+</Steps>
+
+Auf vielen Laptops tun die F-Tasten zuerst etwas anderes, zum Beispiel die Lautstärke ändern. Halte dann zusätzlich <kbd>Fn</kbd> gedrückt.
+
+### Die Datei selbst anlegen
+
+Es ist eine Textdatei mit diesen zwei Zeilen:
+
+```toml title="unrealsdk.user.toml"
+[unrealsdk]
+console_key = "F1"
+```
+
+<Aside type="caution" title="Achte auf die Endung">
+Windows versteckt den letzten Teil von Dateinamen. Wähl im Editor **Speichern unter**, stell den **Dateityp** auf **Alle Dateien** und tipp den Namen ganz aus. Heißt die Datei am Ende `unrealsdk.user.toml.txt`, sieht das SDK sie nicht.
+</Aside>
+
+- **Du hast diese Datei schon?** Dann ergänz oder ändere nur die Zeile mit `console_key`.
+- **Eine andere Taste?** Möglich sind zum Beispiel `F5`, `F10`, `Insert` (Einfg), `Pause` oder `NumPadZero` (die 0 auf dem Ziffernblock), genau so geschrieben. Lass <kbd>F2</kbd> weg, damit öffnest du das Fenster dieser Mod.
+- **Ändere nicht** die `unrealsdk.toml` **daneben.** Die überschreibt das nächste Update des SDK.
+
+## Oder kurz die Tastatur umschalten
+
+Brauchst du die Konsole nur einmal, leih dir von Windows die amerikanische Belegung:
+
+<Steps>
+
+1. Ist sie da? **Einstellungen**, **Zeit und Sprache**, **Sprache und Region**. Steht dort nur deine eigene Sprache, füg **Englisch (Vereinigte Staaten)** hinzu.
+2. Drück im Spiel <kbd>Windows</kbd> + <kbd>Leertaste</kbd>, bis die amerikanische Tastatur an ist.
+3. Drück zweimal die Taste links neben der <kbd>1</kbd>. Egal, was darauf steht, jetzt ist sie die richtige.
+4. Schalte mit <kbd>Windows</kbd> + <kbd>Leertaste</kbd> wieder zurück. Sonst liegen einige Zeichen woanders, bei uns zum Beispiel Y und Z.
+
+</Steps>
+
+## Was du eintippst
+
+Der erste Druck öffnet eine einzelne Zeile, der zweite die große Konsole mit den Antworten. Dieselbe Taste schließt sie wieder.
+
+| Befehl | Was er tut |
+|---|---|
+| `mods` | Öffnet das Menü aller SDK-Mods. Tipp die Nummer vor einer Mod ein, um ihre Tasten zu ändern oder sie auszuschalten. |
+| `wtu` | Weather & Time Ultra sagt, was sie sieht und was schiefgegangen ist. |
+
+## Warum das so ist
+
+Das Spiel achtet nicht darauf, wo eine Taste liegt, sondern welches Zeichen sie schreibt. Es wartet auf die eine, die direkt ` schreibt, ohne Umschalttaste und nicht als Akzent für den nächsten Buchstaben. Amerikanische und britische Tastaturen haben sie links neben der 1. Eine deutsche schreibt dort ^, und keine ihrer Tasten schreibt ` direkt, also kann keine die Konsole öffnen. Der Rat, stattdessen <kbd>Ö</kbd> zu nehmen, stammt aus anderen Spielen.
+
+Diese Regel haben wir im Code des Spiels gelesen (Version 1.11) und mit allen 218 Tastaturbelegungen von Windows verglichen. Sie passt zu dem, was Spieler berichten, aber nicht jede Tastatur haben wir im Spiel ausprobiert. Verhält sich deine anders, [sag uns bitte Bescheid](https://github.com/ZcarecroW/bl4-weather-time-ultra/issues).

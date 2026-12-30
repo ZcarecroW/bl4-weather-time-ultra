@@ -1,6 +1,7 @@
 ---
 /** A picture of the mod's window. ``name``: a file of src/assets/window without language. */
 import { Image } from 'astro:assets';
+import Icon from './Icon.astro';
 import { langOf } from '../lib/data.ts';
 interface Props { name: string; alt: string; eager?: boolean }
 const { name, alt, eager } = Astro.props;
@@ -8,8 +9,39 @@ const lang = langOf(Astro.locals);
 const all = import.meta.glob<{ default: ImageMetadata }>('../assets/window/*.webp', { eager: true });
 const found = all[`../assets/window/${lang}_${name}.webp`];
 if (!found) throw new Error(`no picture ${lang}_${name}`);
+const words = { en: { grow: 'Enlarge', close: 'Close' }, de: { grow: 'Vergrößern', close: 'Schließen' } }[lang];
 ---
-<figure class="shot">
-  <Image src={found.default} alt={alt} widths={[640, 960, 1280, 1660]} sizes="(min-width: 72rem) 48rem, 94vw" quality={86} loading={eager ? 'eager' : 'lazy'} />
-  <figcaption><slot /></figcaption>
-</figure>
+<window-shot data-full={found.default.src}>
+  <figure class="shot">
+    <button type="button" class="grow" aria-label={`${words.grow}: ${alt}`} aria-haspopup="dialog">
+      <Image src={found.default} alt={alt} widths={[640, 960, 1280, 1660]} sizes="(min-width: 72rem) 48rem, 94vw" quality={86} loading={eager ? 'eager' : 'lazy'} />
+      <span class="hint" aria-hidden="true"><Icon name="magnifier" size={18} />{words.grow}</span>
+    </button>
+    <figcaption><slot /></figcaption>
+  </figure>
+  <dialog aria-label={alt}><div class="pan" tabindex="0"></div><button type="button" class="shut">{words.close}</button></dialog>
+</window-shot>
+<style>
+  .grow { position: relative; display: block; inline-size: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+  .hint { position: absolute; inset: auto 0.7rem 0.7rem auto; display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.35rem 0.7rem; border-radius: 0.25rem; background: #f2a92b; color: #17110a; font-family: var(--title); font-stretch: 86%; font-weight: 700; font-size: 0.95rem; opacity: 0; transition: opacity 0.15s; }
+  .grow:hover .hint, .grow:focus-visible .hint { opacity: 1; }
+  @media (hover: none) { .hint { opacity: 1; } }
+  dialog { inline-size: 100vw; block-size: 100dvh; max-inline-size: none; max-block-size: none; margin: 0; padding: 0; border: 0; background: #05070fee; overflow: hidden; }
+  .pan { inline-size: 100%; block-size: 100%; overflow: auto; display: grid; align-items: safe center; justify-items: safe center; padding: 4rem 1rem 1rem; box-sizing: border-box; overscroll-behavior: contain; }
+  /* never narrower than one can read: on a phone the picture is moved with the finger */
+  .pan :global(img) { inline-size: clamp(62rem, 100%, 1660px); max-inline-size: none; block-size: auto; border-radius: 0.3rem; cursor: zoom-out; }
+  .shut { position: absolute; inset: 0.8rem 1rem auto auto; padding: 0.55rem 1rem; border: 0; border-radius: 0.25rem; background: #f2a92b; color: #17110a; font: 700 1.05rem var(--title); font-stretch: 86%; cursor: pointer; }
+</style>
+<script>
+  class WindowShot extends HTMLElement {
+    connectedCallback() {
+      const dialog = this.querySelector('dialog')!, pan = this.querySelector('.pan')!, small = this.querySelector('img')!;
+      this.querySelector('.grow')!.addEventListener('click', () => {
+        if (!pan.firstChild) { const big = new Image(1660, 1000); big.src = this.dataset.full!; big.alt = small.alt; pan.append(big); }
+        dialog.showModal();
+      });
+      dialog.addEventListener('click', (event) => { if (event.target !== pan) dialog.close(); });
+    }
+  }
+  if (!customElements.get('window-shot')) customElements.define('window-shot', WindowShot);
+</script>

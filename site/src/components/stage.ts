@@ -37,8 +37,8 @@ export class SkyStage extends HTMLElement {
     this.append(this.canvas, this.glare);
     this.pen = this.canvas.getContext('2d')!;
     new ResizeObserver(() => this.fit()).observe(this);
-    new IntersectionObserver(([entry]) => { this.seen = entry.isIntersecting; this.wake(); }).observe(this);
-    document.addEventListener('visibilitychange', () => this.wake());
+    new IntersectionObserver(([entry]) => { this.seen = entry.isIntersecting; this.seen ? this.wake() : this.finish(); }).observe(this);
+    document.addEventListener('visibilitychange', () => (document.hidden ? this.finish() : this.wake()));
     calm.addEventListener('change', () => this.wake());
     this.classList.add('alive');
     this.fit();
@@ -65,11 +65,19 @@ export class SkyStage extends HTMLElement {
       if (seconds > 2 && this.way < 0) this.way += 24;                       // a long way goes forward, like a day
       this.trip = 0; this.tripFor = Math.max(seconds, 0.001); this.speed = 0; this.loop = undefined;
     }
-    this.dirty = true; this.wake();
+    this.dirty = true;
+    this.seen && !document.hidden ? this.wake() : this.finish();
+  }
+
+  /** Out of sight nothing moves, but the clock below may still be read: so it goes to the end of the way at once. */
+  private finish() {
+    if (this.trip < 1) { this.trip = 1; this.hour = (this.from + this.way + 48) % 24; }
+    this.blend = 1; this.dirty = false;
+    this.colour();
   }
 
   /** The hand on the bar. */
-  pull(hour: number) { this.trip = 1; this.speed = 0; this.loop = undefined; this.hour = hour; this.dirty = true; this.wake(); }
+  pull(hour: number) { this.trip = 1; this.speed = 0; this.loop = undefined; this.hour = hour; this.dirty = true; this.seen ? this.wake() : this.finish(); }
   /** hours per second; with a loop it goes to and fro */
   run(speed: number, loop?: [number, number]) { this.speed = speed; this.loop = loop; this.back = false; this.freeze(false); if (loop) { this.hour = loop[0]; } this.wake(); }
   freeze(on: boolean) { this.frozen = on; this.classList.toggle('frozen', on); this.wake(); this.tell(); }
@@ -91,8 +99,7 @@ export class SkyStage extends HTMLElement {
     this.slow = time - this.last > 90 ? this.slow + 1 : 0;
     this.last = time;
     if (this.slow > 1) {                      // a device that cannot follow gets the finished picture at once instead of a slide show
-      if (this.trip < 1) { this.trip = 1; this.hour = (this.from + this.way + 48) % 24; }
-      this.blend = 1; this.dirty = true; this.slow = 0;
+      this.finish(); this.slow = 0;
     }
     const moving = this.blend < 1 || this.trip < 1;
     if (this.blend < 1) { this.blend = Math.min(1, this.blend + passed / this.blendFor); this.dirty = true; }

@@ -40,6 +40,7 @@ jobs:
       - run: pnpm run check
       - run: pnpm astro build
       - run: pnpm test
+      - run: pnpm run test:browser        # clicks, types and pulls like a visitor, in the Chrome of the runner; a page that fails is not published
       - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site/dist

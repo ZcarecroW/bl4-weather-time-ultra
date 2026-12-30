@@ -83,7 +83,7 @@ Type `wtu` into the SDK console. The mod then says what it sees: host or guest, 
 | | |
 |---|---|
 | Nothing happens on F2 | another mod may use F2: `wtu` names it. Choose another key in the mod menu |
-| The console does not open | its key is the one left of 1, `^` on a German keyboard. If it does nothing, choose another: a text file `OakGame/Binaries/Win64/Plugins/unrealsdk.user.toml` with the two lines `[unrealsdk]` and `console_key = "F1"` |
+| The console does not open | on an English keyboard it is the key left of 1, pressed twice. **On most other keyboards that key does nothing** (German, French, Spanish, Nordic ...): put [this file](https://zcarecrow.github.io/bl4-weather-time-ultra/files/unrealsdk.user.toml) into `OakGame/Binaries/Win64/Plugins`, then it is F1. [More, with a test for your keyboard](https://zcarecrow.github.io/bl4-weather-time-ultra/console/) |
 | New weathers look like normal ones | the weather file is missing or lies in the wrong folder: `OakGame/Content/Paks/`, not `~mods` |
 | "Only the host controls weather and time" | you are a guest in this session |
 
@@ -132,6 +132,8 @@ Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop.
 4. Spiel starten und in der Welt **F2** drücken. Die Mod ist ab dem ersten Start eingeschaltet; aus und an geht es im Mod-Menü des SDK (`mods` in der Konsole).
 
 Das Fenster lässt sich mit Maus, Pfeiltasten und Controller bedienen. Die Sonne kannst du auf der Zeitleiste ziehen.
+
+**Die Konsole** geht mit einer deutschen Tastatur nicht von allein auf: weder `^` noch `Ö`. [So bekommt sie eine andere Taste](https://zcarecrow.github.io/bl4-weather-time-ultra/de/console/).
 
 **Etwas geht nicht?** `wtu` in die SDK-Konsole eingeben: Die Mod sagt dann, was sie sieht und was schiefging, auch welche andere Mod dieselbe Taste benutzt.
 

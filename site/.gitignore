@@ -3,3 +3,5 @@ dist/
 .astro/
 # made anew before every build: scripts/export_data.py, scripts/release.mjs
 src/data/
+test-results/
+playwright-report/

@@ -8,7 +8,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 ## Ask the mod first
 
-Open the console and type `wtu`. The mod then says what it sees: whether you are host or guest, which sky the map has, whether the weather file was found, which other mods use the same keys, and what went wrong.
+[Open the console](/bl4-weather-time-ultra/console/) and type `wtu`. The mod then says what it sees: whether you are host or guest, which sky the map has, whether the weather file was found, which other mods use the same keys, and what went wrong.
 
 ## F2 does nothing
 
@@ -19,16 +19,12 @@ Open the console and type `wtu`. The mod then says what it sees: whether you are
 
 ## The console does not open
 
-The key is the one left of <kbd>1</kbd>, and you press it twice. If nothing happens:
+**You do not have an English keyboard?** Then the usual key does nothing, on German, French, Spanish, Nordic and most other keyboards. [Give the console another key](/bl4-weather-time-ultra/console/). There is a test for your keyboard and a ready-made file.
 
-1. Is the SDK there? `dsound.dll` must lie in `OakGame\Binaries\Win64`. If it is missing, [install the SDK](/bl4-weather-time-ultra/install/#2-install-the-python-sdk) again.
-2. Your keyboard may send another character. Choose another key: create a text file called `unrealsdk.user.toml` in `OakGame\Binaries\Win64\Plugins` with this content.
+If that is not it:
 
-   ```toml title="unrealsdk.user.toml"
-   [unrealsdk]
-   console_key = "F1"
-   ```
-
+1. Did you press the key **twice**? The first press only opens a single line at the bottom.
+2. Is the SDK there? `dsound.dll` must lie in `OakGame\Binaries\Win64`. If it is missing, [install the SDK](/bl4-weather-time-ultra/install/#2-install-the-python-sdk) again.
 3. Was there an update of the game? Then the SDK may need a new version. Look at [its releases](https://github.com/bl-sdk/oak2-mod-manager/releases).
 
 ## The game crashes when it starts

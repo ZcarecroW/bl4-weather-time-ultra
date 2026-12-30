@@ -1,0 +1,24 @@
+# First live test
+
+What only the running game can show, most important first. Solo first, then with a friend.
+
+**Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
+
+| # | Do | Expected | If not |
+|---|---|---|---|
+| 1 | Enable the mod, press F7 in the open world | window opens, mouse works, F7 and Escape close it, the character moves again | note what stays blocked; switching the mod off gives everything back |
+| 2 | TIME, Midnight, then FREEZE. Wait 5 minutes | stays midnight | log |
+| 3 | Clock frozen: WEATHER, Heavy rain | rain fades in within about 20 seconds, without a jump | the nudge does not draw: note whether it comes at all |
+| 4 | Forward and rewind buttons, then Own speed, Day 30x | sun moves smoothly, weather stays | note jerks |
+| 5 | All purple tiles, one after the other | each looks like its name | note name + what is wrong: too bright, too dark, nothing falls |
+| 6 | Noir, then Heavy rain. Volcanic ash, then world logic off, Snow | colours come back, snow is white again | the neutral layer is not enough |
+| 7 | Combination "Frozen desert", then "Game's own weather" | whole world changes and comes back | note regions that stay |
+| 8 | STORIES: tell three of them | changes feel natural | names of those that do not |
+| 9 | Quit while frozen with a weather, start again | goes on | log |
+| 10 | **Co-op, friend without any file:** freeze at night, play 30 minutes | friend still has night | the main point of this mod: note his time |
+| 11 | Friend joins while time is frozen | he has the same time within seconds | |
+| 12 | Golden rain | friend sees light rain, you see golden rain | |
+| 13 | Friend with the weather file | sees golden rain | |
+| 14 | Go to different regions, both frozen | each one's sky fades normally | |
+| 15 | Switch the mod off | both clocks run again, weather goes back | |
+| 16 | A DLC map, world logic off, Rain | rain | note the map |

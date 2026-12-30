@@ -1,0 +1,382 @@
+"""A co-op session without the game: one host with the mod, guests without it, and the rules of the network between them.
+
+The rules are those read in the game's code (docs/how-it-works.md):
+- every machine has a sky of its own, which counts the time by itself unless ``bTimeOfDayPaused`` is set there;
+- ``TimeOfDay`` is compared with what was sent last whenever the actor sends; pause flag, weather list and base skies are push-model:
+  they are only sent after the game's own functions marked them;
+- the actor sends when somebody calls ForceNetUpdate;
+- the "cinematic" time is known to nobody but the machine it is set on, and stops the clock there;
+- a jump of the clock draws a new weather; an unknown weather layer is ignored;
+- a change of weather fades by a timer, but the picture is only drawn anew when the clock moves or a new time arrives.
+"""
+
+from __future__ import annotations
+
+import sys
+import types
+from pathlib import Path
+from types import SimpleNamespace as Obj
+from typing import Any
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import standins  # noqa: E402
+
+ROOT = Path(__file__).resolve().parents[1]
+MOD = ROOT / "src" / "weather_time_ultra"
+DAY = 6730.0
+GRASS, SNOW, BURN = "Grasslands_Default_Cycle", "Mountains_Default_Cycle", "Shattered_Lands_Default_Cycle"
+
+
+class Struct(Obj):
+    """A struct of the SDK. Every bool is a bit field here, so the mod's set_flag takes the plain way."""
+    _type = Obj(_find_prop=lambda _name: Obj(FieldMask=0))
+
+
+class Sky:
+    """Subsystem and actor of one machine."""
+
+    def __init__(self, layers: set[str], authority: bool, time: float = 0.3, sky: str = "ToD_World_P") -> None:
+        self.layers, self.authority, self.sky = {name.casefold() for name in layers}, authority, sky
+        self.now = self.TimeOfDay = time
+        self.bTimeOfDayPaused = self.bUseCinematicTimeOfDay = False
+        self.bEnableWeather = True
+        self.CinematicTimeOfDay = 0.0
+        self.weather: dict[str, str] = {}         # base sky -> layer on the screen
+        self.bases: dict[str, str] = {}           # zone -> base sky put over it
+        self.listed: dict[str, str] = {}          # WorldWeatherData of the actor
+        self.dirty: set[str] = set()
+        self.sent: list[dict[str, Any]] = []
+        self._sent_time: float | None = None
+        self.guests: list[Sky] = []
+        self.draws = self.updates = self.disturbed = 0
+        self.fades: dict[str, float] = {}
+        self.log: list[tuple[str, str]] = []
+        self.picture: dict[str, str] = {}         # what the player really sees when a fade is over
+        self.fading: dict[str, float] = {}        # base sky -> seconds left
+        self.gap = self.longest_gap = 0.0         # seconds without a new picture during a fade
+
+    def tick(self, seconds: float) -> None:
+        self.fading = {base: left - seconds for base, left in self.fading.items()}
+        self.gap += seconds
+        if any(left > 0 for left in self.fading.values()):
+            self.longest_gap = max(self.longest_gap, self.gap)
+        if self.bUseCinematicTimeOfDay:
+            return
+        if not self.bTimeOfDayPaused:
+            self.now = (self.now + seconds / DAY) % 1.0
+            self.draw()
+        self.TimeOfDay = self.now
+
+    def draw(self) -> None:
+        self.disturbed += self.bUseCinematicTimeOfDay                        # the light of a cutscene is painted over
+        self.gap = 0.0
+        for base, layer in self.weather.items():
+            if self.fading.get(base, 0.0) <= 0.0:
+                self.picture[base] = layer
+
+    @property
+    def seen_time(self) -> float:
+        return self.CinematicTimeOfDay if self.bUseCinematicTimeOfDay else self.now
+
+    # functions of the game, host only where the game says so
+    def jump(self, time: float) -> None:
+        self.now = time
+        self.draw()
+        if self.authority:                        # the forecast draws again
+            self.draws += 1
+            for base in list(self.weather):
+                self._show(base, "G_Clear" if self.draws % 2 else "G_Rain_Light")
+
+    def pause(self, on: bool) -> None:
+        if self.authority and self.bTimeOfDayPaused != on:
+            self.bTimeOfDayPaused = on
+            self.dirty.add("pause")
+            self.ForceNetUpdate()
+
+    def _show(self, base: str, layer: str, fade: float = 5.0) -> None:
+        self.weather[base] = layer
+        self.fading[base] = fade
+        self.fades[base] = fade
+        self.listed[f"{self.sky}_{base}_Forecast"] = layer
+        self.dirty.add("weather")
+
+    def ask(self, base: str, forecast: Any) -> None:
+        if not self.authority or forecast.layer.casefold() not in self.layers:
+            return
+        self.log.append((base, forecast.layer))
+        self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
+        self.ForceNetUpdate()
+
+    def ForceNetUpdate(self) -> None:
+        self.updates += 1
+        self.wants_to_send = True
+
+    wants_to_send = False
+
+    def send(self) -> None:
+        """End of a frame."""
+        if not self.wants_to_send:
+            return
+        self.wants_to_send = False
+        packet: dict[str, Any] = {}
+        if self.TimeOfDay != self._sent_time:
+            packet["time"] = self._sent_time = self.TimeOfDay
+        if "pause" in self.dirty:
+            packet["pause"] = self.bTimeOfDayPaused
+        if "weather" in self.dirty:
+            packet["weather"], packet["fades"] = dict(self.listed), dict(self.fades)
+        self.dirty.clear()
+        for guest in self.guests:
+            guest.receive(packet)
+
+    def everything(self) -> dict[str, Any]:
+        """What a player who joins gets."""
+        return {"time": self.TimeOfDay, "pause": self.bTimeOfDayPaused, "weather": dict(self.listed)}
+
+    def receive(self, packet: dict[str, Any]) -> None:
+        if "pause" in packet:
+            self.bTimeOfDayPaused = packet["pause"]
+        if "time" in packet and packet["time"] != self.TimeOfDay:
+            self.now = self.TimeOfDay = packet["time"]
+            self.draw()
+        for curve, layer in packet.get("weather", {}).items():
+            base = curve.removeprefix(self.sky + "_").removesuffix("_Forecast")
+            if not layer or layer.casefold() in self.layers:
+                if self.weather.get(base) != layer:
+                    self.fading[base] = packet.get("fades", {}).get(base, 5.0)
+                self.weather[base] = layer        # an unknown name changes nothing
+
+
+def vanilla_layers(sky: str = "tod_world_p") -> set[str]:
+    text = (MOD / "catalog.py").read_text(encoding="utf-8")
+    scope: dict[str, Any] = {"__name__": "catalog_alone"}
+    module = types.ModuleType("catalog_alone")
+    sys.modules["catalog_alone"] = module
+    exec(compile(text, "catalog.py", "exec"), scope)  # noqa: S102 - our own file, without the package
+    return set(scope["SKIES"][sky])
+
+
+def new_layers() -> set[str]:
+    sys.path.insert(0, str(ROOT / "pack"))
+    import recipes
+    return {recipe.name for recipe in recipes.ALL}
+
+
+class Zone(standins.Thing):
+    """WorldTimeOfDayActor or TimeOfDayVolume as Python sees it."""
+
+    def __init__(self, cls: str, sky: Sky, base: str, box: tuple[float, float] = (0.0, 0.0)) -> None:
+        super().__init__(cls, sky=sky, StartLayer=base, TimeOfDayCycleDef=Obj(_name=sky.sky), Priority=1, box=box)
+
+    def __getattr__(self, name: str) -> Any:
+        if name in ("sky", "__setstate__"):
+            raise AttributeError(name)
+        return getattr(self.sky, name)
+
+    def __setattr__(self, name: str, value: Any) -> None:
+        if name in ("TimeOfDay", "bTimeOfDayPaused", "bEnableWeather"):
+            setattr(self.sky, name, value)
+        else:
+            super().__setattr__(name, value)
+
+    @property
+    def WorldWeatherData(self) -> list[Any]:
+        return [Obj(ForecastCurveId=curve, CurrentWeather=layer or "None") for curve, layer in self.sky.listed.items()]
+
+    @property
+    def base(self) -> str:
+        return self.sky.bases.get(str(self._number), self.StartLayer)
+
+    def HasAuthority(self) -> bool:
+        return self.sky.authority
+
+    def OnRep_TimeOfDay(self) -> None:
+        self.sky.now = self.sky.TimeOfDay
+        self.sky.draw()
+
+    def TransitionWeatherLayer(self, forecast: Any) -> None:
+        self.sky.ask(self.base, forecast)
+
+    def TransitionBaseLayer(self, base: str, _seconds: float) -> None:
+        self.sky.bases[str(self._number)] = base
+
+    def _get_address(self) -> int:
+        return self._number
+
+    def GetActorBounds(self, *_args: Any) -> tuple[Any, ...]:
+        centre, half = self.box
+        return (..., Obj(X=centre, Y=0.0, Z=0.0), Obj(X=half, Y=1e9, Z=1e9))
+
+
+class Library(standins.Library):
+    """Function libraries that do something in this session."""
+
+    def GetAllActorsOfClass(self, _ctx: Any, cls: str, _out: list[Any]) -> tuple[Any, list[Any]]:
+        game = standins.CURRENT.game
+        return ..., [zone for zone in game.zones if zone.Class.Name == str(cls)]
+
+    def SetTimeOfDay(self, _ctx: Any, time: float) -> None:
+        standins.CURRENT.game.sky.jump(time)
+
+    def PauseTimeOfDay(self, _ctx: Any) -> None:
+        standins.CURRENT.game.sky.pause(True)
+
+    def StartTimeOfDay(self, _ctx: Any) -> None:
+        standins.CURRENT.game.sky.pause(False)
+
+    def GetCurrentLanguage(self) -> str:
+        return standins.CURRENT.game.language
+
+
+class ClassPath(standins.ClassPath):
+    @property
+    def ClassDefaultObject(self) -> Library:
+        return Library(self)
+
+    def _find(self, name: str) -> str:
+        return name
+
+
+SAVED: dict[str, Any] = {}
+"""The settings file: identifier -> value."""
+
+
+class Options:
+    """Lets the options of the stand-ins save themselves, as those of the SDK do."""
+
+    @staticmethod
+    def save(_option: Any = None) -> None:
+        import json
+        mod = standins.CURRENT.game.package
+        SAVED.clear()
+        SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(mod)})))
+
+
+def every_option(package: Any) -> list[Any]:
+    found: list[Any] = []
+    waiting = list(package.mod.options)
+    while waiting:
+        option = waiting.pop(0)
+        waiting += getattr(option, "children", [])
+        if type(option).__name__ not in ("GroupedOption", "ButtonOption"):
+            found.append(option)
+    return found
+
+
+_original = standins._modules
+
+
+def _modules(settings: Path) -> dict[str, types.ModuleType]:
+    modules = _original(settings)
+    sdk, base, unreal = modules["unrealsdk"], modules["mods_base"], modules["unrealsdk.unreal"]
+    sdk.find_class = lambda name: ClassPath(name.rpartition(".")[2])
+    sdk.find_object = lambda _cls, path: ClassPath(path.rpartition(".")[2])
+    sdk.make_struct = lambda _name, **fields: Struct(**fields)
+    unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
+    base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
+    base.MODS_DIR = standins.CURRENT.game.folder / "sdk_mods"
+    base.ENGINE = Obj(GameViewport=Obj(World=Obj(GameState=standins.CURRENT.game.state)))
+    standins.Option.save = Options.save
+    return modules
+
+
+standins._modules = _modules
+standins.Widget.MapKey = lambda *_args: None
+standins.Widget.SetPosition = lambda self, place: setattr(self, "place", place)
+standins.Widget.SetSize = lambda self, size: setattr(self, "size", size)
+
+
+class Session(standins.Game):
+    """The host's game with the mod. ``run`` lets seconds pass for everybody."""
+
+    def __init__(self, tmp: Path, file: bool = True, guests: int = 0, guest_file: bool = False, sky: str = "ToD_World_P",
+                 saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en") -> None:
+        self.folder, self.language = tmp, language
+        self.contexts: list[str] = []
+        paks = tmp / "OakGame" / "Content" / "Paks"
+        paks.mkdir(parents=True, exist_ok=True)
+        pak = paks / "WeatherTimeUltra_999_P.pak"
+        pak.write_bytes(b"") if file else pak.unlink(missing_ok=True)
+        layers = vanilla_layers(sky.casefold())
+        self.sky = Sky(layers | (new_layers() if file else set()), True, time, sky)
+        self.sky.guests = [Sky(layers | (new_layers() if guest_file else set()), False, time, sky) for _ in range(guests)]
+        self.state = Obj(PlayerArray=[object()] * (guests + 1))
+        bases = (GRASS, SNOW, BURN) if sky == "ToD_World_P" else ("Own_Cycle",)
+        self.zones = [Zone("WorldTimeOfDayActor", self.sky, bases[0])]
+        self.zones += [Zone("TimeOfDayVolume", self.sky, base, (i * 1000.0, 400.0)) for i, base in enumerate(bases)] if len(bases) > 1 else []
+        self._saved = saved
+        super().__init__(MOD)
+
+    def travel(self, authority: bool = True) -> None:
+        super().travel(authority)
+        self.stand(0.0)
+        self.pc.IsInputKeyDown = lambda key: key.KeyName in self.held
+        self.held: set[str] = set()
+
+    def stand(self, x: float) -> None:
+        self.pc.Pawn.K2_GetActorLocation = lambda: Obj(X=x, Y=0.0, Z=0.0)
+
+    def _own_clock(self) -> None:
+        super()._own_clock()
+        if self._saved is not None:
+            for option in every_option(self.package):
+                if option.identifier in self._saved:
+                    option.value = self._saved[option.identifier]
+
+    @property
+    def guests(self) -> list[Sky]:
+        return self.sky.guests
+
+    @property
+    def director(self) -> Any:
+        return self.package.director
+
+    @property
+    def settings(self) -> Any:
+        return self.part("settings")
+
+    def join(self, file: bool = False) -> Sky:
+        guest = Sky(vanilla_layers(self.sky.sky.casefold()) | (new_layers() if file else set()), False, 0.0, self.sky.sky)
+        guest.receive(self.sky.everything())
+        self.sky.guests.append(guest)
+        self.state.PlayerArray.append(object())
+        return guest
+
+    def run(self, seconds: float, frame: float = 0.05) -> None:
+        for _ in range(round(seconds / frame)):
+            self._now += frame
+            for modifier in range(2):
+                standins.call(standins.TICK, standins.Thing("CameraModifier"))
+            for sky in (self.sky, *self.guests):
+                sky.tick(frame)
+            self.sky.send()
+
+    def do(self, wish: Any, seconds: float = 1.5) -> None:
+        self.director.wishes.append(wish)
+        self.run(seconds)
+
+    # --- the window
+    def click(self, label: str) -> None:
+        window = self.package.window
+        found = [b for b in window.buttons if b.label == label or b.label.startswith(label + ":")]
+        assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
+        widget = found[0].widget()
+        widget.hovered = widget.pressed = True
+        self.run(0.1)
+        widget.pressed = False
+        self.run(0.1)
+
+
+standins.Widget.SetBrushColor = lambda self, tint: setattr(self, "tint", tint)
+standins.Widget.SetColorAndOpacity = lambda self, tint: setattr(self, "tint", tint.SpecifiedColor)
+standins.Widget.SetFont = lambda self, font: setattr(self, "size_of_font", font.Size)
+
+
+def drawn(game: Session) -> list[Any]:
+    """The widgets on the screen, bottom first, with place, size, tint and text."""
+    found = [child for widget in game.widgets if widget.in_view for child in widget.WidgetTree.RootWidget.children]
+    return [Obj(cls=str(w.Class.Name), x=w.Slot.place.X, y=w.Slot.place.Y, w=w.Slot.size.X, h=w.Slot.size.Y, z=getattr(w.Slot, "z", 0),
+                tint=getattr(w, "tint", None), text=w.Text, font=getattr(w, "size_of_font", 0)) for w in found]
+
+
+standins.Widget.SetZOrder = lambda self, z: setattr(self, "z", z)

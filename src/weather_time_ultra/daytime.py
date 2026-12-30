@@ -1,0 +1,183 @@
+"""The clock, without the game: hours and fractions of the game's day, and what the time should do next.
+
+The game counts a day as a fraction 0..1 of 6730 seconds that starts in the morning. Players think in hours, so the fraction is
+mapped to a 24 hour clock at the points where the sky says so: sunrise 6:00, noon 12:00, sunset 20:00, midnight.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+DAY_SECONDS = 6730.0
+NIGHT_FROM, NIGHT_TO = 5220.0, 6580.0            # the game's own states: Evening ends, Morning begins
+DAWN, NIGHTFALL = 6590.0 / DAY_SECONDS, 5230.0 / DAY_SECONDS
+# (second of the cycle, hour), from midnight to midnight
+_ANCHORS = ((5970.0, 0.0), (6640.0, 6.0), (9337.0, 12.0), (11910.0, 20.0), (12700.0, 24.0))
+MOMENTS = {"dawn": 5.6, "morning": 8.0, "noon": 12.0, "afternoon": 16.0, "golden": 19.0, "dusk": 20.1, "night": 22.0,
+           "midnight": 0.0, "witching": 3.0}
+SAME = 2e-4                                      # about one second of the game's day
+
+
+def hour_of(fraction: float) -> float:
+    second = (fraction % 1.0) * DAY_SECONDS
+    if second < _ANCHORS[0][0]:
+        second += DAY_SECONDS
+    for (s0, h0), (s1, h1) in zip(_ANCHORS, _ANCHORS[1:]):
+        if second <= s1:
+            return (h0 + (second - s0) / (s1 - s0) * (h1 - h0)) % 24.0
+    return 0.0
+
+
+def fraction_of(hour: float) -> float:
+    hour %= 24.0
+    for (s0, h0), (s1, h1) in zip(_ANCHORS, _ANCHORS[1:]):
+        if hour <= h1:
+            return ((s0 + (hour - h0) / (h1 - h0) * (s1 - s0)) / DAY_SECONDS) % 1.0
+    return 0.0
+
+
+def is_night(fraction: float) -> bool:
+    return NIGHT_FROM <= (fraction % 1.0) * DAY_SECONDS < NIGHT_TO
+
+
+def clock_text(fraction: float) -> str:
+    minutes = int(hour_of(fraction) * 60.0 + 0.5) % 1440
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def distance(a: float, b: float) -> float:
+    """Shortest way from a to b around the day, -0.5..0.5."""
+    return (b - a + 0.5) % 1.0 - 0.5
+
+
+class Do(Enum):
+    RUN = "run"          # the game's own clock runs
+    HOLD = "hold"        # the clock stands at the fraction
+    MOVE = "move"        # a small step to the fraction; the clock of the game stands meanwhile
+    JUMP = "jump"        # a big step
+
+
+@dataclass(frozen=True)
+class Order:
+    do: Do
+    at: float
+    then_run: bool = False                        # after a jump the clock goes on by itself
+
+
+@dataclass
+class StoryTime:
+    """What a story does with the clock. Only followed while the player has not taken the time himself."""
+    speed: float = 1.0
+    stop: bool = False
+    goal: float | None = None                     # fraction to reach
+    seconds: float = 0.0                          # 0 = jump
+
+
+@dataclass
+class Clock:
+    """mode: game, freeze, speed, real, loop. ``step`` is asked again and again and never keeps a wish of its own."""
+    mode: str = "game"
+    frozen_at: float | None = None
+    day_speed: float = 1.0
+    night_speed: float = 1.0
+    skip: str = "none"                            # none, night, day
+    loop_from: float = 18.0                       # hours
+    loop_to: float = 21.0
+    loop_speed: float = 1.0
+    scrub: int = 0                                # -1 rewind, 1 forward
+    scrub_hours: float = 1.5                      # hours of the clock per real second
+    day_length: float = DAY_SECONDS
+    story: StoryTime | None = None
+    jump_to: float | None = None                  # a wish of the player, done once
+    _way: int = field(default=1, repr=False)
+    _was_scrubbing: bool = field(default=False, repr=False)
+
+    def freeze(self, at: float) -> None:
+        self.mode, self.frozen_at = "freeze", at % 1.0
+
+    def go(self, at: float) -> None:
+        """The player picks a time: a frozen clock stands there from now on, a running one goes on from there."""
+        self.jump_to = at % 1.0
+        if self.mode == "freeze":
+            self.frozen_at = self.jump_to
+
+    def step(self, now: float, dt: float, real_hour: float) -> Order:
+        """now: the fraction the game shows; dt: real seconds since the last call."""
+        now %= 1.0
+        if self.scrub:
+            self._was_scrubbing, self.jump_to = True, None
+            target = fraction_of(hour_of(now) + self.scrub * self.scrub_hours * dt)
+            return Order(Do.MOVE, target)
+        if self._was_scrubbing:
+            self._was_scrubbing = False
+            if self.mode == "freeze":
+                self.frozen_at = now
+        if self.jump_to is not None and self.mode != "real":
+            target, self.jump_to = self.jump_to, None
+            return Order(Do.JUMP, target, then_run=self.mode == "game")
+        self.jump_to = None
+        if self.mode == "freeze":
+            if self.frozen_at is None:
+                self.frozen_at = now
+            return self._to(now, self.frozen_at, Do.HOLD)
+        if self.mode == "real":
+            return self._to(now, fraction_of(real_hour), Do.MOVE)
+        if self.mode == "loop":
+            return self._loop(now, dt)
+        if self.story is not None and (order := self._tell(now, dt)) is not None:
+            return order
+        if self.skip == "night" and is_night(now):
+            return Order(Do.JUMP, DAWN, then_run=True)
+        if self.skip == "day" and not is_night(now):
+            return Order(Do.JUMP, NIGHTFALL, then_run=True)
+        return self._run(now, dt, 1.0)
+
+    # --- the parts
+    def _to(self, now: float, target: float, near: Do) -> Order:
+        return Order(near if abs(distance(now, target)) < 0.01 else Do.JUMP, target)
+
+    def _run(self, now: float, dt: float, factor: float) -> Order:
+        speed = factor
+        if self.mode == "speed":
+            speed *= self.night_speed if is_night(now) else self.day_speed
+        if abs(speed - 1.0) < 1e-3:
+            return Order(Do.RUN, now)
+        if speed <= 0.0:
+            return Order(Do.HOLD, now)
+        return Order(Do.MOVE, (now + dt * speed / self.day_length) % 1.0)
+
+    def _loop(self, now: float, dt: float) -> Order:
+        """Back and forth between two times, so nothing ever jumps in the sky."""
+        start, end = fraction_of(self.loop_from), fraction_of(self.loop_to)
+        span = (end - start) % 1.0
+        if span < SAME:
+            return self._to(now, start, Do.HOLD)
+        place = (now - start) % 1.0
+        if place > span + 0.01 and place < 1.0 - 0.01:
+            self._way = 1
+            return Order(Do.JUMP, start)
+        if place > 0.5 + span / 2:
+            place = 0.0                           # a hair before the start
+        place += self._way * dt * max(self.loop_speed, 0.01) / self.day_length
+        if place >= span:
+            place, self._way = span, -1
+        elif place <= 0.0:
+            place, self._way = 0.0, 1
+        return Order(Do.MOVE, (start + place) % 1.0)
+
+    def _tell(self, now: float, dt: float) -> Order | None:
+        told = self.story
+        if told is None:
+            return None
+        if told.goal is not None:
+            way = distance(now, told.goal)
+            if told.seconds <= 0.0 or abs(way) <= SAME:
+                goal, told.goal = told.goal, None
+                return Order(Do.JUMP if abs(way) > 0.01 else Do.MOVE, goal, then_run=not told.stop)
+            share = min(1.0, dt / told.seconds)
+            told.seconds -= dt
+            return Order(Do.MOVE, (now + way * share) % 1.0)
+        if told.stop:
+            return Order(Do.HOLD, now)
+        return self._run(now, dt, told.speed) if abs(told.speed - 1.0) > 1e-3 else None

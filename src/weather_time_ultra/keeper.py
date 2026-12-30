@@ -1,0 +1,147 @@
+"""Keeps the wanted weather in every region, for every player.
+
+Knows no game functions, only a ``Sky`` that can be asked. What it takes care of (all read in the game's code, docs/how-it-works.md):
+- the game draws a new weather after each jump of the clock and on a new map: whatever is not ours any more is asked again;
+- a player without the weather file ignores a name he does not know and keeps the weather before. So the closest vanilla weather goes
+  out first and the new one a moment later: he stays on the first, everybody else moves on to the second;
+- some new weathers colour the snow or take the colours out of the picture. Before a vanilla weather follows, a neutral one sets
+  everything back;
+- a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable
+from dataclasses import dataclass, field
+from typing import Protocol
+
+from .catalog import LEAVES_TRACES, RESET_LAYER, Shown
+
+HAND_OVER = 0.8                                   # seconds between the vanilla weather and the new one: enough for one update to every guest
+RESET_FADE, RESET_WAIT = 6.0, 7.0
+CHECK_AFTER = 4.0
+TRIES = 3
+
+
+@dataclass(frozen=True)
+class Region:
+    """One weather zone of the current map: the sky record, its base layer and the layer it shows now."""
+    sky: str
+    base: str
+    shown: str
+
+    @property
+    def key(self) -> tuple[str, str]:
+        return self.sky, self.base
+
+
+class Sky(Protocol):
+    def request(self, region: Region, layer: str, fade: float) -> bool: ...
+    def give_back(self, region: Region, layer: str, fade: float) -> None: ...
+
+
+_NOTHING = Shown("")
+
+
+@dataclass
+class _Slot:
+    want: Shown | None = None
+    steps: list[tuple[str, float, float]] = field(default_factory=list)      # (layer, fade, seconds until the next step)
+    next_at: float = 0.0
+    asked: str = ""                               # the layer asked last
+    asked_at: float = 0.0
+    fade: float = 20.0
+    tries: int = 0
+
+
+@dataclass
+class Keeper:
+    guests: bool = False
+    slots: dict[tuple[str, str], _Slot] = field(default_factory=dict)
+    refused: set[tuple[str, str]] = field(default_factory=set)               # (sky, layer) the game does not know
+    notes: list[str] = field(default_factory=list)
+
+    def forget(self) -> None:
+        """New map: the game has forgotten everything."""
+        self.slots.clear()
+
+    def again(self) -> None:
+        """After a jump of the clock, or when somebody joined: ask for everything once more, at once."""
+        for slot in self.slots.values():
+            if slot.want is not None and slot.want.layer:
+                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True), 0.0, 0
+
+    def _way(self, old: str, want: Shown, fade: float, repeat: bool = False) -> list[tuple[str, float, float]]:
+        steps = []
+        if old in LEAVES_TRACES and not want.layer.startswith("WTU_"):
+            steps.append((RESET_LAYER, RESET_FADE, RESET_WAIT))
+        new = want.layer.startswith("WTU_")
+        if new and self.guests and want.plain and (repeat or old != want.plain):
+            steps.append((want.plain, fade, HAND_OVER))
+        steps.append((want.layer, fade, 0.0))
+        return steps
+
+    def step(self, now: float, wanted: Iterable[tuple[Region, Shown | None]], fade: float, sky: Sky) -> None:
+        for region, want in wanted:
+            slot = self.slots.setdefault(region.key, _Slot())
+            if want is not None and (region.sky, want.layer) in self.refused:
+                want = Shown(want.plain, want.plain) if want.plain else None
+            if want is None:
+                if slot.want is not None:
+                    self._let_go(region, slot, fade, sky, now)
+                continue
+            if slot.want is None or slot.want.layer != want.layer:
+                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, want, fade), 0.0, 0
+                slot.fade = fade
+            slot.want = want
+            self._work(region, slot, now, sky)
+
+    def _let_go(self, region: Region, slot: _Slot, fade: float, sky: Sky, now: float) -> None:
+        slot.want, slot.steps = _NOTHING, []      # not None: this slot still has something to give back
+        if slot.asked in LEAVES_TRACES and slot.asked != RESET_LAYER:
+            sky.request(region, RESET_LAYER, RESET_FADE)
+            slot.asked, slot.next_at = RESET_LAYER, now + RESET_WAIT
+            return                                # the next call after the wait gives the sky back
+        if now < slot.next_at:
+            return
+        if slot.asked:
+            sky.give_back(region, slot.asked, fade)
+        self.slots[region.key] = _Slot()
+
+    def _work(self, region: Region, slot: _Slot, now: float, sky: Sky) -> None:
+        if slot.steps:
+            if now < slot.next_at:
+                return
+            layer, fade, wait = slot.steps.pop(0)
+            sky.request(region, layer, fade)
+            slot.asked, slot.asked_at, slot.next_at = layer, now, now + wait
+            return
+        if region.shown.casefold() == slot.asked.casefold():
+            slot.tries = 0
+            return
+        if now - slot.asked_at < CHECK_AFTER:
+            return
+        slot.tries += 1
+        if slot.tries >= TRIES:
+            self.refused.add((region.sky, slot.asked))
+            self.notes.append(f"the sky {region.sky} never showed {slot.asked}: left out until the game is started again")
+            sky.give_back(region, slot.asked, 5.0)
+            slot.want, slot.steps, slot.asked, slot.tries = None, [], "", 0
+            return
+        sky.request(region, slot.asked, min(slot.fade, 5.0))
+        slot.asked_at = now
+
+    @property
+    def busy(self) -> bool:
+        """Something is due before the next slow turn."""
+        return any(slot.steps for slot in self.slots.values())
+
+    def give_all_back(self, regions: Iterable[Region], sky: Sky) -> None:
+        """The mod is switched off: no time for a slow way back."""
+        for region in regions:
+            slot = self.slots.get(region.key)
+            if slot is not None and slot.asked:
+                if slot.asked in LEAVES_TRACES:
+                    sky.request(region, RESET_LAYER, 2.0)
+                sky.give_back(region, RESET_LAYER if slot.asked in LEAVES_TRACES else slot.asked, 5.0)
+        self.slots.clear()

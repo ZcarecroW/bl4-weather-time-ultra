@@ -1,0 +1,293 @@
+"""Everything the mod asks of the game. The only file that touches game objects; a name that changes in a patch is corrected here.
+
+Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md has the details):
+- One WorldTimeOfDayActor per map owns clock and weather. Each player's game counts the time by itself and only follows the host when
+  the host's actor sends something. ``TimeOfDay`` is compared and sent with every update of the actor; ``bTimeOfDayPaused`` and the
+  weather lists are push-model properties: writing them from outside is never sent, only the game's own functions mark them as changed.
+- A change of weather fades by a timer, but the sky is only drawn anew when the clock moves or a new time arrives. A clock that stands
+  would show the new weather late or never, on every machine. So a standing clock is nudged by a blink, five times a second.
+- The "cinematic" time of the same actor is not replicated at all and stops the host's clock without a word to the guests.
+"""
+
+from __future__ import annotations
+
+import ctypes
+from pathlib import Path
+from typing import Any
+
+import unrealsdk
+from mods_base import ENGINE, MODS_DIR, get_pc
+from unrealsdk.unreal import WeakPointer
+
+from . import catalog
+from .daytime import DAY_SECONDS, SAME, Do, Order, distance
+from .keeper import Region
+
+HOLD_FOR = 1.0e6                                  # seconds: "until something else is asked"
+PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock into its property a frame later: send again
+NUDGE, NUDGE_EVERY = 1.0e-5, 2                    # 0.07 seconds of the game's day, at every second step of the clock
+FILE_PATTERN = "WeatherTimeUltra*.pak"
+
+
+def _library(name: str) -> Any:
+    return unrealsdk.find_class(name).ClassDefaultObject
+
+
+def _name(value: Any) -> str:
+    text = str(value)
+    return "" if text == "None" else text
+
+
+def set_flag(holder: Any, name: str, value: bool) -> None:
+    """Writes a bool as the byte 0 or 1. The SDK writes 0xFF for true, and the game's weather code compares with exactly 1."""
+    prop = (getattr(holder, "_type", None) or holder.Class)._find_prop(name)
+    if getattr(prop, "FieldMask", 0) != 0xFF:     # a bit field: the SDK does it right
+        setattr(holder, name, value)
+        return
+    ctypes.c_uint8.from_address(holder._get_address() + prop.Offset_Internal).value = 1 if value else 0
+
+
+def file_installed() -> bool:
+    """Whether the optional weather file lies in the game folder. (A file copied while the game runs counts after a restart; until then
+    the keeper notices that the layer never shows and falls back.)"""
+    try:
+        return any((Path(MODS_DIR).parent / "OakGame" / "Content" / "Paks").rglob(FILE_PATTERN))
+    except OSError:
+        return False
+
+
+class World:
+    """The sky of the current map, as the host sees it. Ask ``refresh`` first; it is False where there is nothing to control."""
+
+    def __init__(self) -> None:
+        self._pc = WeakPointer()
+        self._actor = WeakPointer()
+        self._address = 0
+        self.new_map = False
+        self.host = False
+        self.guests = 0
+        self.sky = ""
+        self.base = ""                            # base sky of a combination, empty = the game's own
+        self._zones: dict[tuple[str, str], Any] = {}
+        self._based: set[int] | None = None       # zones that got their base sky from us; None: we never changed one on this map
+        self._paused_by_us = False
+        self._pushes: list[float] = []
+        self._stand: float | None = None          # where the clock stands
+        self._steps = 0
+
+    # --- finding things ------------------------------------------------------------------------------------------------------------
+    @staticmethod
+    def _actors(pc: Any, cls: str) -> list[Any]:
+        found = _library("GameplayStatics").GetAllActorsOfClass(pc, unrealsdk.find_class(cls), [])
+        actors = found[-1] if isinstance(found, tuple) else found
+        return [actors[i] for i in range(len(actors))]
+
+    def refresh(self) -> bool:
+        """Looks at the map anew (under a tenth of a millisecond). False on the title screen, while loading, and for guests."""
+        self.new_map = False
+        self._zones = {}
+        pc = get_pc(possibly_loading=True)
+        if pc is None or pc.Pawn is None:
+            return False
+        actors = self._actors(pc, "WorldTimeOfDayActor")
+        if not actors:
+            return False
+        actor = actors[0]
+        self.host = bool(actor.HasAuthority())
+        self.sky = self._sky_of(actor)
+        if self.sky.startswith("tod_cycle_mainmenu"):
+            return False
+        self._pc, self._actor = WeakPointer(pc), WeakPointer(actor)
+        if (address := actor._get_address()) != self._address:
+            self._address, self.new_map, self.base, self._paused_by_us = address, True, "", False
+            self._pushes, self._based = [], None
+        if not self.host:
+            return False
+        state = ENGINE.GameViewport.World.GameState
+        self.guests = max(0, len(state.PlayerArray) - 1) if state is not None else 0
+        self.refresh_zones()
+        return True
+
+    @staticmethod
+    def _sky_of(zone: Any) -> str:
+        if sky := _name(getattr(zone.TimeOfDayCycleDef, "_name", "None")).casefold():
+            return sky
+        return catalog.WORLD if _name(zone.StartLayer).casefold() in catalog.WORLD_BASES else ""
+
+    def _base_of(self, sky: str, zone: Any) -> str:
+        if self.base and sky == catalog.WORLD:
+            return self.base
+        return _name(zone.StartLayer) or catalog.DEFAULT_BASE.get(sky, "")
+
+    def here(self) -> tuple[str, str]:
+        """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none."""
+        pc, actor = self._pc(), self._actor()
+        if pc is None or actor is None or pc.Pawn is None:
+            return self.sky, self.base
+        found = (self.sky, self._base_of(self.sky, actor))
+        spot, best = pc.Pawn.K2_GetActorLocation(), None
+        vector = unrealsdk.make_struct
+        for zone in self._actors(pc, "TimeOfDayVolume"):
+            centre, half = zone.GetActorBounds(False, vector("Vector"), vector("Vector"), False)[-2:]
+            inside = all(abs(getattr(spot, axis) - getattr(centre, axis)) <= getattr(half, axis) for axis in "XYZ")
+            if inside and (best is None or int(zone.Priority) > best):
+                best = int(zone.Priority)
+                sky = self._sky_of(zone)
+                found = (sky, self._base_of(sky, zone))
+        return found
+
+    # --- weather -------------------------------------------------------------------------------------------------------------------
+    def regions(self) -> list[Region]:
+        actor = self._actor()
+        if actor is None:
+            return []
+        shown = {}
+        for i in range(min(len(actor.WorldWeatherData), 64)):
+            entry = actor.WorldWeatherData[i]
+            shown[str(entry.ForecastCurveId).casefold()] = _name(entry.CurrentWeather)
+        return [Region(sky, base, shown.get(f"{sky}_{base}_forecast".casefold(), "")) for sky, base in self._zones if sky in catalog.SKIES]
+
+    @staticmethod
+    def _forecast(layer: str, fade: float, limited: bool) -> Any:
+        forecast = unrealsdk.make_struct("TimeOfDayWeatherForecast", layer=layer, Chance=1.0, MinimumDuration=0.0 if limited else HOLD_FOR,
+                                         TransitionTime=float(fade), MaxDuration=1.0 if limited else 0.0, TransitionOutTime=float(fade))
+        set_flag(forecast, "bLimitDuration", limited)
+        return forecast
+
+    def request(self, region: Region, layer: str, fade: float) -> bool:
+        zone, actor = self._zones.get(region.key), self._actor()
+        if zone is None or actor is None:
+            return False
+        if not bool(actor.bEnableWeather):        # a map without weather: only then the list goes to the guests
+            set_flag(actor, "bEnableWeather", True)
+        zone.TransitionWeatherLayer(self._forecast(layer, fade, False))
+        self.push()
+        return True
+
+    def give_back(self, region: Region, layer: str, fade: float) -> None:
+        """Our weather ends in a second; then the game's own forecast takes over."""
+        zone = self._zones.get(region.key)
+        if zone is not None:
+            zone.TransitionWeatherLayer(self._forecast(layer, fade, True))
+            self.push()
+
+    def set_base(self, base: str, fade: float) -> bool:
+        """Puts one base sky over the whole open world, or gives every region its own back. True when something changed."""
+        if base == self.base or self.sky != catalog.WORLD:
+            return False
+        if self._pc() is None or self._actor() is None:
+            return False
+        self.base, self._based = base, set()
+        self.refresh_zones(fade)
+        self.push()
+        return True
+
+    def refresh_zones(self, fade: float = 5.0) -> None:
+        """The zones that are loaded now. The world loads and drops them while you travel: a new one gets the base sky of the others."""
+        pc, actor = self._pc(), self._actor()
+        self._zones = {}
+        if pc is None or actor is None:
+            return
+        for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
+            sky = self._sky_of(zone)
+            if self._based is not None and sky == catalog.WORLD and (address := zone._get_address()) not in self._based:
+                self._based.add(address)
+                zone.TransitionBaseLayer(self.base or _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky], float(fade))
+            if sky in catalog.SKIES or zone is actor:
+                self._zones.setdefault((sky, self._base_of(sky, zone)), zone)
+
+    # --- time ----------------------------------------------------------------------------------------------------------------------
+    @property
+    def time(self) -> float | None:
+        actor = self._actor()
+        return float(actor.TimeOfDay) if actor is not None else None
+
+    @property
+    def day_length(self) -> float:
+        return catalog.DAY_SECONDS.get(self.sky, DAY_SECONDS)
+
+    def follow(self, order: Order) -> bool:
+        """Carries out one order for the clock. True when the clock jumped: the game has then drawn a new weather."""
+        pc, actor = self._pc(), self._actor()
+        if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
+            return False                          # in a cutscene the light belongs to the director of the scene
+        if order.do is Do.RUN and not self._paused_by_us:
+            return False
+        library = _library("TimeOfDayBlueprintLibrary")
+        jumped = order.do is Do.JUMP
+        if jumped:
+            library.SetTimeOfDay(pc, order.at)    # the game's own way: also moves its events and forecasts
+        if order.do is Do.RUN or (jumped and order.then_run):
+            if self._paused_by_us:
+                library.StartTimeOfDay(pc)
+                self._paused_by_us = False
+                self.push()
+        else:
+            if not bool(actor.bTimeOfDayPaused):
+                library.PauseTimeOfDay(pc)
+                self._paused_by_us = True
+                self.push()
+            if order.do is Do.HOLD:
+                self._keep(actor, order.at)
+            elif not jumped:
+                self._draw_at(actor, order.at)
+        if order.do is not Do.HOLD:
+            self._stand = None
+        if jumped:
+            actor.TimeOfDay = order.at
+            self.push()
+        return jumped
+
+    @staticmethod
+    def _draw_at(actor: Any, at: float) -> None:
+        """Draws the sky for this time, here and, with the next update, on every other machine. No new weather is drawn by lot."""
+        actor.TimeOfDay = at
+        actor.OnRep_TimeOfDay()
+        actor.ForceNetUpdate()
+
+    def _keep(self, actor: Any, at: float) -> None:
+        """The clock stands, the sky lives: weather, fog and the way from one region to the next go on fading."""
+        if self._stand is None or abs(distance(self._stand, at)) > SAME:
+            self._stand = at                      # never the nudged time itself, or the clock would creep
+        self._steps += 1
+        if self._steps % NUDGE_EVERY == 0:
+            self._draw_at(actor, (self._stand + (NUDGE if self._steps % (2 * NUDGE_EVERY) else 0.0)) % 1.0)
+
+    def run_free(self) -> None:
+        """The clock belongs to the game again."""
+        pc = self._pc()
+        if pc is not None and self._actor() is not None and self._paused_by_us:
+            _library("TimeOfDayBlueprintLibrary").StartTimeOfDay(pc)
+            self.push_now()
+        self._paused_by_us = False
+
+    # --- telling the guests --------------------------------------------------------------------------------------------------------
+    def push(self) -> None:
+        self._pushes = list(PUSHES)
+        self._pushed_at = 0.0
+
+    def push_now(self) -> None:
+        if (actor := self._actor()) is not None:
+            actor.ForceNetUpdate()
+
+    def push_due(self, now: float) -> None:
+        """Call every turn: sends what changed, and again shortly after, because the actor takes over a new time one frame later."""
+        if not self._pushes:
+            return
+        if self._pushed_at == 0.0:
+            self._pushed_at = now
+        sent = False
+        while self._pushes and now - self._pushed_at >= self._pushes[0]:
+            self._pushes.pop(0)
+            sent = True
+        if sent:
+            self.push_now()
+
+    _pushed_at = 0.0
+
+
+def language() -> str:
+    try:
+        return str(_library("KismetInternationalizationLibrary").GetCurrentLanguage())[:2].casefold()
+    except Exception:  # noqa: BLE001 - only decides between two languages
+        return "en"

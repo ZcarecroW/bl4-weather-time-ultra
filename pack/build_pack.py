@@ -1,0 +1,154 @@
+"""Turns recipes.py into layers of the game's sky and builds the optional weather file.
+
+    python -I pack/build_pack.py --toolkit "C:/path/to/BL4 Modding Skills" [--out build/pack]
+
+The toolkit (private, standard library only) reads the installed game and writes the pak; this script only decides what goes
+into it. Nothing of the game is copied: the layers hold the numbers of recipes.py, the parameter ids the game needs to find
+its own parameters again, and references to cloud assets of the base game.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import recipes  # noqa: E402
+
+LAYER = "oak2.proto_352400"
+BUILD = 26007962
+# Skies that know the precipitation parameters. Interiors, vaults and cutscene skies are left alone.
+CYCLES = ("ToD_World_P", "ToD_Cowbell_P", "ToD_Harmonica", "ToD_Banjo", "ToD_Cello_P", "ToD_Mandolin_P", "ToD_Harp_P", "ToD_Tuba",
+          "ToD_Raid1_P", "ToD_Raid2", "ToD_City")
+# Seconds of the game's day of 6730 s. Between DUSK and NIGHT the game swaps sun and moon in a dark gap (light colour 1,1,1).
+DAY_LENGTH = 6730.0
+DAY_FROM, DAY_TO, NIGHT_FROM, NIGHT_TO, MORNING = 1.0, 4800.0, 5235.0, 6544.0, 6700.0
+# The brightness of the sun follows the gap, or the evening would flash.
+LIGHT_KEYS = ((1.0, "day"), (5180.0, "day"), (5220.0, "night"), (6583.9, "night"), (6640.0, "day"))
+PAIR_KEYS = ((DAY_FROM, "day"), (DAY_TO, "day"), (NIGHT_FROM, "night"), (NIGHT_TO, "night"), (MORNING, "day"))
+LIGHTS = {"sun_power"}
+SOUND = {"rain": "Rain", "snow": "Snow", "dust": "Sandstorm"}
+STATE_IDS = {
+    "Rain": ("-985178845", "1294551850", "1551929763", "-116151580"),
+    "Snow": ("270442130", "1321324072", "911927740", "-922929006"),
+    "Sandstorm": ("-678832717", "1280662770", "2117192092", "-1505722440"),
+}
+TYPE = "Asset'/Script/GbxTimeOfDay.TimeOfDay{}'"
+
+
+def number(value: float) -> str:
+    return f"{float(value):.6f}"
+
+
+def is_pair(value: object) -> bool:
+    """(day, night): two numbers or two colours. A colour itself has three or four numbers."""
+    return isinstance(value, tuple) and len(value) == 2
+
+
+def _colour(value: tuple) -> dict[str, str]:
+    r, g, b, a = (*value, 1.0)[:4]
+    return {"r": number(r), "g": number(g), "b": number(b), "a": number(a)}
+
+
+def _property(short: str, value: object) -> dict:
+    kind, name = recipes.PROPERTIES[short]
+    if kind == "Float":
+        data: object = number(value)
+    elif kind == "Boolean":
+        data = bool(value)
+    elif kind == "LinearColor":
+        data = _colour(value)
+    elif kind == "Color":
+        r, g, b, a = (*value, 255)[:4]
+        data = {"b": str(int(b)), "g": str(int(g)), "r": str(int(r)), "a": str(int(a))}
+    else:
+        data = dict(zip("xyzw", map(number, value), strict=True))
+    return {"structtype": TYPE.format("PropertyParameter" + kind), "data": data, "id": "WorldTimeOfDay" + name}
+
+
+def _lists(values: dict, ids: dict[str, dict]) -> dict[str, list]:
+    """The three override lists of a layer or a key. Parameters the sky of this map does not know are left out."""
+    out: dict[str, list] = {"overridescalarparameters": [], "overridevectorparameters": [], "overridepropertyparameters": []}
+    for short, value in values.items():
+        if (name := recipes.SCALARS.get(short)) is not None:
+            if name in ids:
+                out["overridescalarparameters"].append({"defaultvalue": number(value), "parametername": name, "id": ids[name]})
+        elif (name := recipes.VECTORS.get(short)) is not None:
+            if name in ids:
+                out["overridevectorparameters"].append({"defaultvalue": _colour((*value, 0.0)[:4]), "parametername": name, "id": ids[name]})
+        else:
+            out["overridepropertyparameters"].append(_property(short, value))
+    return {key: items for key, items in out.items() if items}
+
+
+def layer(recipe: recipes.Recipe, ids: dict[str, dict], length: float) -> dict:
+    """One layer of the game. Pairs become keys at the times of the day, everything else holds all day."""
+    values = recipes.values_of(recipe)
+    if "sun_kelvin" in values:
+        values.setdefault("sun_use_kelvin", True)
+    pairs = {short: value for short, value in values.items() if is_pair(value)}
+    fixed = {short: value for short, value in values.items() if short not in pairs}
+    first = {short: value[0] for short, value in pairs.items()}
+    stretch = length / DAY_LENGTH
+    keys: list[dict] = [{"structtype": TYPE.format("CloudscapeKey"), "cloudscapedata": recipes.CLOUDS[recipe.clouds],
+                         "transitiontime": number(recipe.in_seconds)}]
+    moments: dict[float, dict] = {}
+    for short, (day, night) in pairs.items():
+        for at, phase in LIGHT_KEYS if short in LIGHTS else PAIR_KEYS:
+            moments.setdefault(at, {})[short] = day if phase == "day" else night
+    for at in sorted(moments):
+        keys.append({"structtype": TYPE.format("ParameterKey"), **_lists(moments[at], ids), "keytime": number(at * stretch)})
+    result = {"layername": recipe.name, "defaultweatherlayer": "None", **_lists({**fixed, **first}, ids), "keys": keys,
+              "bisweatherlayer": True}
+    if (state := SOUND.get(recipe.carrier)) is not None:
+        result["weatherstate"] = {"statename": state, "stateid": dict(zip("abcd", STATE_IDS[state], strict=True))}
+    return result
+
+
+def sky_record(toolkit: Path, cycle: str) -> dict:
+    run = subprocess.run([sys.executable, "-I", str(toolkit / "tools" / "bl4.py"), "data", "show", "timeofdaycycle", cycle, "--resolved"],
+                         capture_output=True, text=True, encoding="utf-8", check=False)
+    if run.returncode or "{" not in run.stdout:
+        sys.exit(f"{cycle}: {run.stderr or run.stdout}")
+    return json.loads(run.stdout[run.stdout.index("{"):])
+
+
+def edit(cycle: str, sky: dict) -> dict:
+    ids = {item["parametername"]: item["id"] for kind in ("allowedscalarparameters", "allowedvectorparameters")
+           for item in sky.get(kind) or [] if isinstance(item, dict)}
+    taken = {item["layername"] for item in sky.get("weatherlayers") or []}
+    if clash := sorted(taken & {recipe.name for recipe in recipes.ALL}):
+        sys.exit(f"{cycle}: the game has layers with our names: {clash}")
+    layers = [layer(recipe, ids, float(sky.get("cyclelength") or DAY_LENGTH)) for recipe in recipes.ALL]
+    base = {"type": "timeofdaycycle", "entry": cycle, "path": ["weatherlayers"], "value": layers}
+    return {**base, "op": "append"} if taken else {**base, "op": "set", "new": True}
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--toolkit", type=Path, default=os.environ.get("BL4_TOOLKIT"), help="folder of the BL4 toolkit (or BL4_TOOLKIT)")
+    parser.add_argument("--out", type=Path, default=HERE.parent / "build" / "pack")
+    args = parser.parse_args()
+    if args.toolkit is None:
+        parser.error("--toolkit or the environment variable BL4_TOOLKIT is needed")
+    with ThreadPoolExecutor(6) as pool:
+        skies = dict(zip(CYCLES, pool.map(lambda cycle: sky_record(Path(args.toolkit), cycle), CYCLES), strict=True))
+    mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.9.0", "build": BUILD, "layer": LAYER,
+           "notes": "Adds the WTU_ weathers to the skies of the open world and the DLC maps. Changes nothing the game has.",
+           "edits": [edit(cycle, sky) for cycle, sky in skies.items()]}
+    args.out.mkdir(parents=True, exist_ok=True)
+    source = args.out / "mod.json"
+    source.write_text(json.dumps(mod, indent=1), encoding="utf-8")
+    print(f"{source}: {len(recipes.ALL)} weathers for {len(CYCLES)} skies")
+    return subprocess.run([sys.executable, "-I", str(Path(args.toolkit) / "tools" / "bl4.py"), "layer", "build", str(source), "-o", str(args.out)],
+                          check=False).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())

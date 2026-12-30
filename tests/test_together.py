@@ -174,6 +174,29 @@ class TogetherTest(unittest.TestCase):
                 self.assertLess(self.dark(friend), 17, (name, wait))
                 self.assertLess(self.dark(game.sky), 17, (name, wait))
 
+    def test_one_click_on_the_time_bar(self) -> None:
+        """The sun goes from evening to noon in a single step of the hand. That is no slow walk, although nothing had moved for a while."""
+        for frozen in (True, False):
+            for start, hour in ((0.8337, 14.0), (0.8337, 23.5), (0.387, 0.5), (0.387, 9.0)):
+                game = self.game(time=start, guests=1)
+                if frozen:
+                    game.do(lambda game=game: game.director.freeze(True), 5)
+                game.press("F2")
+                game.run(1)
+                game.package.window._live["slider"]().value = hour
+                game.run(6)
+                self.at(game.sky, hour, 4)
+                for sky in (game.sky, game.guests[0]):
+                    self.assertLess(self.dark(sky), 5, (frozen, start, hour))
+
+    def test_a_friend_comes_during_a_slow_loop(self) -> None:
+        for speed in (0.1, 0.5, 1.0, 2.0, 5.0):
+            game = self.game(time=0.4)
+            game.do(lambda game=game, speed=speed: game.director.set_loop(10.0, 20.0, speed), 30)
+            friend = game.join()
+            game.run(45)
+            self.assertLess(self.dark(friend), 31, speed)
+
     # --- the photo mode
     def test_the_slider_of_the_photo_mode_works(self) -> None:
         """Whatever holds the clock lets it go as long as somebody takes a photo, and has it back afterwards."""

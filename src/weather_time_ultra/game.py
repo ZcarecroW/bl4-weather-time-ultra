@@ -351,10 +351,8 @@ class World:
     def settle(self) -> None:
         """A friend has arrived. His sky began at another time, and his world has the light of that: the clock rests until it is right."""
         self._settled, self._rest_until = self._now, self._now + SETTLES
-        if self._crawls:
-            self._hand_until = self._rest_until
-        if self._stopped > self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None):                # it still ran when he came
-            self._light_anew()
+        if self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None and self._stopped > self._came):
+            self._light_anew()                    # the clock has gone on since he came: the time cannot just sink below his
 
     def look_for_pause(self) -> None:
         """In co-op the game never pauses."""
@@ -388,8 +386,8 @@ class World:
             if by_hand and self._now < self._rest_until:                     # a hair further, but the friends' light was still on its way
                 self._light_anew()
             return
-        self._strolls = not jumped and self._lit is not None and self._now - self._lit_when >= 1.0
-        self._run_past = self.guests > 0 and not jumped and self._lit is not None and not self._strolls
+        self._strolls = not (jumped or by_hand) and self._lit is not None and self._now - self._lit_when >= 1.0        # a hand can leap
+        self._run_past = self.guests > 0 and not jumped and (by_hand or self._lit is not None) and not self._strolls
         if jumped or self._run_past:
             self._rest_until = self._now + SETTLES
         if jumped or by_hand:                     # not for a fast clock: it would stop for this again and again

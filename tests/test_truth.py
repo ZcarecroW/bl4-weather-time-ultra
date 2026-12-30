@@ -128,7 +128,10 @@ class TruthTest(unittest.TestCase):
         """What the other monkey does not know."""
         what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene"))
         if what == "pause" and not game.guests:
-            game.pause(rng.uniform(1, 90), 0.1)
+            game.pause(rng.uniform(1, 90), 0.1, rng.random() < 0.8)
+            if rng.random() < 0.4:                # a key while the menu is open
+                rng.choice([bind for bind in game.mod.keybinds if "(hold)" not in bind.identifier and "window" not in bind.identifier])()
+                game.pause(rng.uniform(0.1, 30), 0.1)
         elif what == "photo" or what == "photo alone" and game.guests:
             game.package.window.close()
             game.photo_mode()

@@ -16,6 +16,8 @@
 - Quiet time between stories "balanced" by default, adjustable. World logic on by default, can be switched off. Dense weather stays dense.
 - Control centre with tabs; messages only for own actions by default; continue after a restart by default. All of it adjustable.
 
+- **The mod leaves nothing behind** (very important to the owner, 2026-12-30): no file besides the settings file, nothing in the save, everything given back when it goes. Every new feature is checked for that first and added to `tests/test_leaving.py`; the facts stand in `docs/how-it-works.md`.
+
 ## Open until the live test
 
-Everything in `docs/live-test.md`. Weakest points: how the 22 new weathers look (numbers are safe, taste is not proven), whether the neutral layer is needed or enough, DLC maps with `bEnableWeather` off.
+Everything in `docs/live-test.md`. Weakest points: how the 24 new weathers look (numbers are safe, taste is not proven), whether the neutral layer is needed or enough, DLC maps with `bEnableWeather` off.

@@ -17,6 +17,7 @@ _ANCHORS = ((5970.0, 0.0), (6640.0, 6.0), (9337.0, 12.0), (11910.0, 20.0), (1270
 MOMENTS = {"dawn": 5.6, "morning": 8.0, "noon": 12.0, "afternoon": 16.0, "golden": 19.0, "dusk": 20.1, "night": 22.0,
            "midnight": 0.0, "witching": 3.0}
 SAME = 2e-4                                      # about one second of the game's day
+_PHASES = ((400.0, "Day"), (4800.0, "Evening"), (5220.0, "Night"), (6580.0, "Morning"))     # when the game's own states begin
 
 
 def hour_of(fraction: float) -> float:
@@ -39,6 +40,18 @@ def fraction_of(hour: float) -> float:
 
 def is_night(fraction: float) -> bool:
     return NIGHT_FROM <= (fraction % 1.0) * DAY_SECONDS < NIGHT_TO
+
+
+def phase(fraction: float) -> str:
+    """The game's word for this part of the day."""
+    second = (fraction % 1.0) * DAY_SECONDS
+    return next((word for begin, word in reversed(_PHASES) if second >= begin), "Morning")
+
+
+def goes_on(start: float, before: float) -> bool:
+    """The game keeps only the part of the day and begins it anew with every start and every map. True when the clock can go on where
+    it stood instead: the same part of the day, so a time that the story has set is left alone."""
+    return phase(start) == phase(before) and abs(distance(start, before)) > 0.003
 
 
 def clock_text(fraction: float) -> str:

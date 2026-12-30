@@ -349,6 +349,74 @@ class Coop(unittest.TestCase):
         self.assertEqual(fresh.sky.log, [])
         self.assertFalse(fresh.sky.bTimeOfDayPaused)
 
+    def test_the_day_goes_on_after_a_restart_and_on_the_next_map(self) -> None:
+        """The game begins the part of the day anew each time: whoever plays for less than an hour would never see a night."""
+        begin = 400 / se.DAY
+        game = self.game(time=begin)
+        game.run(500)
+        stood = game.sky.now
+        self.assertGreater(apart(stood, begin), 450)
+        game = self.game(time=begin, saved=dict(se.SAVED), guests=1)
+        self.assertLess(apart(game.sky.now, stood), 125, "the file is written every two minutes")
+        self.assertLess(apart(game.guests[0].now, game.sky.now), 1)
+        self.assertFalse(game.sky.bTimeOfDayPaused)
+        # the next map, on the same evening
+        game.run(60)
+        stood = game.sky.now
+        game.pc.Pawn = None
+        game.run(3)
+        saved = dict(se.SAVED)["state"]["time"]
+        self.assertLess(apart(saved, stood), 5, "on the way out it is written at once")
+        sky = se.Sky(se.vanilla_layers(), True, begin)
+        game.travel()
+        game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS)]
+        game.run(3)
+        self.assertLess(apart(sky.now, stood), 8)
+        self.assertFalse(sky.bTimeOfDayPaused)
+
+    def test_the_day_goes_on_only_where_that_disturbs_nothing(self) -> None:
+        begin, night = 400 / se.DAY, 6000 / se.DAY
+        for name, saved, start, wanted in (
+                ("the story has set another part of the day", {"state": {"time": 0.5}}, night, night),
+                ("switched off", {"state": {"time": 0.5}, "The day goes on": False}, begin, begin),
+                ("frozen time stands where it was frozen", {"state": {"time": 0.5, "frozen": 0.2}, "Freeze time": True}, begin, 0.2),
+                ("damaged", {"state": {"time": "noon"}}, 0.5, 0.5)):
+            with self.subTest(name):
+                game = self.game(time=start, saved=saved)
+                self.assertLess(apart(game.sky.now, wanted), 5)
+
+    def test_a_clock_the_game_itself_has_stopped_stays_stopped(self) -> None:
+        game = self.game()
+        game.sky.pause(True)
+        game.run(5)
+        stood = game.sky.now
+        game.do(game.director.toggle_freeze)
+        game.do(game.director.toggle_freeze)
+        game.mod.disable()
+        self.assertTrue(game.sky.bTimeOfDayPaused, "that was not ours to start")
+        self.assertLess(apart(game.sky.now, stood), 1)
+
+    def test_the_clock_alone_seldom_writes_the_file(self) -> None:
+        game = self.game()
+        writes, before = 0, game.settings_path.stat().st_mtime_ns
+        for _ in range(600):
+            game.run(1)
+            if (now := game.settings_path.stat().st_mtime_ns) != before:
+                writes, before = writes + 1, now
+        self.assertIn(writes, range(3, 7))
+
+    def test_playlist(self) -> None:
+        game = self.game(saved={"Weather lottery": True, "Lottery as a playlist": True, "Lottery: at least (minutes)": 1,
+                                "Lottery: at most (minutes)": 1, "lottery_tickets": {"rain": 1, "clear": 2, "foggy": 1}})
+        seen: list[tuple[str, int]] = []
+        for second in range(300):
+            game.run(1)
+            now = game.director.lottery.current
+            if not seen or seen[-1][0] != now:
+                seen.append((now, second))
+        self.assertEqual([name for name, _ in seen][:4], ["rain", "clear", "foggy", "rain"])
+        self.assertAlmostEqual((seen[2][1] - seen[1][1]) / (seen[3][1] - seen[2][1]), 2, delta=0.2)
+
     def test_damaged_settings(self) -> None:
         for state in ("x", [1], {"look": 5, "left": "a", "frozen": math.nan, "story": {"story": "summer_storm", "beat": "?"}}, {"story": 3}):
             with self.subTest(state=state):

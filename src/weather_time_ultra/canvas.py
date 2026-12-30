@@ -117,12 +117,12 @@ class Overlay:
 class _N: overlay: Overlay | None = None; until = 0.0
 
 
-def notice(pc: Any, value: str, seconds: float = 4.0) -> None:
+def notice(pc: Any, value: str, seconds: float = 4.0, width: float = 600.0) -> None:
     clear_notice()
     _N.overlay = o = Overlay(pc, 20)
     o.root.SetVisibility(HIT_TEST_INVISIBLE)
-    o.box(660, 150, 600, 64, colour(0.02, 0.07, 0.10, 0.85))
-    o.text(684, 165, 552, 44, value, 24)
+    o.box(960 - width / 2, 150, width, 64, colour(0.02, 0.07, 0.10, 0.85))
+    o.text(984 - width / 2, 165, width - 48, 44, value, 24)
     _N.until = time.monotonic() + seconds
 
 

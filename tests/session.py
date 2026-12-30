@@ -247,9 +247,13 @@ class Options:
     @staticmethod
     def save(_option: Any = None) -> None:
         import json
-        mod = standins.CURRENT.game.package
+        package = standins.CURRENT.game.package
+        file = package.mod.settings_file
+        if file is None:                          # what the SDK does then: nothing
+            return
         SAVED.clear()
-        SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(mod)})))
+        SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(package)})))
+        file.write_text(json.dumps(SAVED), encoding="utf-8")
 
 
 def every_option(package: Any) -> list[Any]:
@@ -261,6 +265,11 @@ def every_option(package: Any) -> list[Any]:
         if type(option).__name__ not in ("GroupedOption", "ButtonOption"):
             found.append(option)
     return found
+
+
+def _deregister(mod: Any) -> None:
+    mod.disable()
+    standins.CURRENT.game.listed = False
 
 
 _original = standins._modules
@@ -275,6 +284,7 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
     unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
     base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
     base.command = lambda name, **_named: lambda function: Obj(name=name, run=lambda: function(None))
+    base.deregister_mod = _deregister
     base.get_ordered_mod_list = lambda: standins.CURRENT.game.other_mods
     sdk.logging = Obj(error=standins.ERRORS.append, warning=print, info=lambda text: standins.CURRENT.game.lines.append(text))
     base.MODS_DIR = standins.CURRENT.game.folder / "sdk_mods"
@@ -292,7 +302,7 @@ class SavedMod(standins.Mod):
     def __init__(self, **named: Any) -> None:
         super().__init__(**named)
         self.name, self.version, self.is_enabled = "Weather & Time Ultra", "test", False
-        self.settings_file = Obj(exists=lambda: standins.CURRENT.game.has_settings)
+        self.settings_file: Path | None = standins.CURRENT.game.settings_path
 
     def enable(self) -> None:
         self.by_itself = self.by_itself or not hasattr(standins.CURRENT.game, "mod")      # nobody has switched it on yet
@@ -322,7 +332,11 @@ class Session(standins.Game):
 
     def __init__(self, tmp: Path, file: bool = True, guests: int = 0, guest_file: bool = False, sky: str = "ToD_World_P",
                  saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en", has_settings: bool = True) -> None:
-        self.folder, self.language, self.has_settings = tmp, language, has_settings
+        self.folder, self.language = tmp, language
+        self.settings_path = tmp / "sdk_mods" / "settings" / "weather_time_ultra.json"
+        self.settings_path.parent.mkdir(parents=True, exist_ok=True)
+        self.settings_path.write_text("{}", encoding="utf-8") if has_settings else self.settings_path.unlink(missing_ok=True)
+        self.listed = True                        # in the SDK's list of mods
         self.lines: list[str] = []                # what the mod wrote to the log
         self.other_mods: list[Any] = []
         self.contexts: list[str] = []

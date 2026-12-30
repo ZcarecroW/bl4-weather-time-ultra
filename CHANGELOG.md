@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.11.0-alpha (2026-12-30)
+
+- **Leaves nothing behind.** SETTINGS, REMOVE THE MOD: sky, clock and input go back, the settings and the mod are deleted. The clock goes to where it would stand if the mod had never been there. Only the weather file has to be deleted by hand, because the game holds it open. There is nothing of the mod in a save; what exactly is written where stands in docs/how-it-works.md.
+- **The day goes on** where it stood, after a restart and on the next map. The game itself begins the morning, day, evening or night anew each time, so short sessions never saw a night ("perpetual daytime" in the Steam forum). Can be switched off.
+- The lottery can be a playlist: weathers one after another, in your order; two tickets = twice as long.
+- Two new weathers against the most frequent complaints about this sky: Crystal air (no grey fog, far view) and Bright night (a night in which you can see). They need the new weather file.
+- `wtu` also says what the mod costs per frame and which files belong to it.
+- A clock that the game itself has stopped is never started by the mod.
+
 ## 0.10.0-alpha (2026-12-30)
 
 Learned from taking apart about twenty published mods and from what their users complain about. Still without the running game.

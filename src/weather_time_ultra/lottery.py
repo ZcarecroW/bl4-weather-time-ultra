@@ -1,4 +1,5 @@
-"""The weather lottery: every weather has a number of tickets, the draw decides, and nothing wins twice in a row."""
+"""The weather lottery: every weather has a number of tickets, the draw decides, and nothing wins twice in a row. Or, as a playlist,
+one after another in the order in which they got their tickets; two tickets then mean twice as long."""
 
 from __future__ import annotations
 
@@ -18,19 +19,24 @@ class Lottery:
     current: str = ""
     until: float = 0.0
 
-    def draw(self, tickets: dict[str, int], minutes: tuple[float, float], now: float) -> str:
-        options = {name: count for name, count in tickets.items() if count > 0}
-        if len(options) > 1:
-            options.pop(self.current, None)
-        self.current = self.rng.choices(list(options), list(options.values()))[0] if options else ""
+    def draw(self, tickets: dict[str, int], minutes: tuple[float, float], now: float, in_order: bool = False) -> str:
+        options, times = {name: count for name, count in tickets.items() if count > 0}, 1
+        if in_order and options:
+            names = list(options)
+            self.current = names[(names.index(self.current) + 1) % len(names)] if self.current in options else names[0]
+            times = options[self.current]
+        else:
+            if len(options) > 1:
+                options.pop(self.current, None)
+            self.current = self.rng.choices(list(options), list(options.values()))[0] if options else ""
         low, high = sorted(minutes)
-        self.until = now + 60.0 * self.rng.uniform(max(low, 0.5), max(high, 0.5))
+        self.until = now + 60.0 * times * self.rng.uniform(max(low, 0.5), max(high, 0.5))
         return self.current
 
-    def step(self, tickets: dict[str, int], minutes: tuple[float, float], now: float) -> bool:
+    def step(self, tickets: dict[str, int], minutes: tuple[float, float], now: float, in_order: bool = False) -> bool:
         if self.current and now < self.until:
             return False
-        self.draw(tickets, minutes, now)
+        self.draw(tickets, minutes, now, in_order)
         return True
 
 

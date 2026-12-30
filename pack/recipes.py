@@ -185,6 +185,10 @@ MOODS = (
        saturation=(0.86, 0.86, 0.86, 1), gain=(1.08, 1.05, 1.08, 1), wind=0.1),
     _r("BlueHour", "clear", "fair", sun_power=(520.0, 25.12), sun_kelvin=12000, sky_scatter=((0.16, 0.34, 1.0), (0.2, 0.4, 1.0)),
        sky_tint=((0.32, 0.46, 0.92), (0.24, 0.32, 0.62)), stars=(0.6, 1.0), sky_power=(0.9, 1.3), exposure=(0.3, 0.23)),
+    # the two most frequent complaints about this sky: "everything is covered in grey fog" and "at night I see nothing"
+    _r("CrystalAir", "clear", "fair", fog=0.0008, fog_thickness=0.1, haze=(0.001, 0.0005), stars=(0.35, 1.0), wind=0.1),
+    _r("BrightNight", "clear", "fair", fog=0.002, fog_thickness=0.2, moon_power=(1256.0, 420.0), moon_colour=(206, 222, 255),
+       sky_power=(1.0, 2.6), exposure=(0.23, 0.8), stars=(0.35, 1.0), sky_tint=((0.86, 0.92, 1.0), (0.5, 0.58, 0.78)), wind=0.1),
 )
 
 NEW = STORMS + SKIES + COLOURS + MOODS

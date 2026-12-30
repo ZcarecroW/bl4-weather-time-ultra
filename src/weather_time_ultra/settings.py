@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from mods_base import BoolOption, DropdownOption, GroupedOption, HiddenOption, SliderOption, SpinnerOption
+from mods_base import BoolOption, DropdownOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
 
 from . import catalog, lottery
 from .stories import THEMES
@@ -20,6 +20,8 @@ QUIET = {"always": 1, "balanced": 17, "rare": 50}
 language = SpinnerOption("Language", "Auto", LANGUAGES, True, description="Language of the window and the messages / Sprache des Fensters.")
 messages = SpinnerOption("Messages", MESSAGES[0], MESSAGES, True, description="Short texts on the screen.")
 resume = BoolOption("Continue after a restart", True, description="Frozen time, weather, story and lottery go on where you left the game.")
+carry = BoolOption("The day goes on", True, description="The game keeps only morning, day, evening or night and begins it anew with every start "
+                   "and every map: whoever plays for less than an hour never sees a night. On: the clock goes on where it stood.")
 world_logic = BoolOption("World logic", True, description="Weather fits the region: a storm is rain in the Fadefields, snow in the Terminus "
                          "Range and dust in the Carcadia Burn. Off: any weather anywhere, DLC maps too (those need the weather file).")
 fade = SliderOption("Change of weather (seconds)", 20, 2, 120, 1, description="How long a weather that you choose takes to arrive.")
@@ -43,6 +45,8 @@ quiet = SliderOption("Quiet time between stories (minutes)", QUIET["balanced"], 
                      "17 = balanced, 50 = rare.")
 themes = {theme: BoolOption(f"Stories: {title}", True) for theme, title in zip(THEMES, ("Nature", "Dread", "Cosmic", "Madness"), strict=True)}
 lottery_on = BoolOption("Weather lottery", False, description="Random weather with your own chances.")
+lottery_order = BoolOption("Lottery as a playlist", False, description="No draw: the weathers come one after another, in the order in which "
+                           "you gave them tickets. Two tickets = twice as long.")
 lottery_from = SliderOption("Lottery: at least (minutes)", 5, 1, 120, 1)
 lottery_to = SliderOption("Lottery: at most (minutes)", 15, 1, 120, 1)
 
@@ -59,10 +63,12 @@ HIDDEN = (state, tickets, favourites, regions, greeted)
 def groups(buttons: dict[str, Any]) -> list[Any]:
     return [
         GroupedOption("Weather", [weather, buttons["apply"], buttons["free"], fade, minutes, world_logic]),
-        GroupedOption("Time", [freeze, hour, buttons["time"], clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub]),
+        GroupedOption("Time", [freeze, hour, buttons["time"], carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub]),
         GroupedOption("Stories", [stories_on, quiet, *themes.values(), buttons["story"], buttons["story_end"]]),
-        GroupedOption("Lottery", [lottery_on, lottery_from, lottery_to]),
+        GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to]),
         GroupedOption("General", [language, messages, resume]),
+        NestedOption("Remove the mod", [buttons["remove"]], description="Takes everything of this mod out of the game: weather and clock go "
+                     "back, the settings and the mod itself are deleted. There is nothing of it in your save."),
         *HIDDEN,
     ]
 

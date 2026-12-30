@@ -10,13 +10,14 @@ import time
 from typing import Any
 
 import unrealsdk
-from mods_base import ButtonOption, EInputEvent, build_mod, command, get_ordered_mod_list, get_pc, hook, keybind
+from mods_base import ButtonOption, EInputEvent, build_mod, command, deregister_mod, get_ordered_mod_list, get_pc, hook, keybind
 from unrealsdk import logging
 from unrealsdk.hooks import Type
 from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
 
-from . import canvas, settings
+from . import canvas, leaving, settings
 from .director import Director
+from .game import weather_files
 from .helpers import attempt, guarded, problems
 from .texts import NAMES
 from .window import Window
@@ -35,7 +36,7 @@ def notice(text: str) -> None:
 
 
 director = Director(notice)
-window = Window(director)
+window = Window(director, lambda: take_out())
 
 
 class _Turn:
@@ -43,6 +44,8 @@ class _Turn:
     keys_at = 0.0
     key_was_down = True
     greeted = False
+    gone_at = 0.0                                 # the mod has been taken out; at this moment its last words go too
+    frames, spent, worst = 0, 0.0, 0.0            # what the mod costs, in seconds
 
 
 # --- keys: only the window has one by default ----------------------------------------------------------------------------------------
@@ -118,8 +121,36 @@ BUTTONS = {
     "free": ButtonOption("The game's own weather", on_press=_wish(lambda: director.free())),
     "time": ButtonOption("Set this time", on_press=_wish(lambda: director.set_hour(settings.number(settings.hour)))),
     "story": ButtonOption("Tell a story now", on_press=_wish(lambda: director.tell(None))),
+    "remove": ButtonOption("Yes, delete everything of this mod", on_press=lambda *_: take_out()),
     "story_end": ButtonOption("End the story", on_press=_wish(lambda: director.end_story())),
 }
+
+
+# --- taking the mod out ----------------------------------------------------------------------------------------------------------------
+def take_out() -> None:
+    """Everything goes: first what the mod changed in the game, then its files. The last words stay a moment, then the mod is gone."""
+    if _Turn.gone_at:
+        return
+    _Turn.gone_at = time.perf_counter() + 12.0
+    attempt("close the window", window.close)
+    attempt("leave the game as it was", director.leave)
+    settings_file, mod.settings_file = mod.settings_file, None       # from here on nobody writes it again
+    files = leaving.traces(settings_file, __file__, weather_files())
+    left = leaving.delete(files)
+    for file in files:
+        logging.info(f"[wtu] {'STILL THERE, please delete it after closing the game' if file in left else 'deleted'}: {file}")
+    text = director.t("gone_but", ", ".join(file.name for file in left)) if left else director.t("gone")
+    logging.info(f"[wtu] {text}")
+    pc = get_pc(possibly_loading=True)
+    if mod.is_enabled and pc is not None and pc.Pawn is not None:
+        attempt("the last words", canvas.notice, pc, text, 11.0, 1300.0 if left else 600.0)
+    else:
+        _say_goodbye()                            # switched off: no turn will come any more
+
+
+def _say_goodbye() -> None:
+    attempt("clear the notice", canvas.clear_notice)
+    deregister_mod(mod)
 
 
 # --- "it does not work": what the mod knows about itself ------------------------------------------------------------------------------
@@ -148,7 +179,9 @@ def report() -> list[str]:
         f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
         f"weather: {director.status()}",
         f"weather file: {'found' if director.file else 'not found'}",
+        f"cost: {1000 * _Turn.spent / max(_Turn.frames, 1):.3f} ms per frame on average, {1000 * _Turn.worst:.1f} ms at worst",
     ]
+    lines += [f"file of this mod: {file}" for file in leaving.traces(mod.settings_file, __file__, weather_files())]
     for region in attempt("read the regions", world.regions, otherwise=[]):
         slot = director.keeper.slots.get(region.key)
         lines.append(f"  {region.base}: shows {region.shown or '-'}, asked for {slot.asked if slot is not None and slot.asked else '-'}")
@@ -195,6 +228,16 @@ def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunc
     if now < _Turn.next_at:
         return
     _Turn.next_at = now + FRAME
+    if _Turn.gone_at:
+        if now > _Turn.gone_at:
+            _say_goodbye()
+        return
+    _turn(now)
+    spent = time.perf_counter() - now
+    _Turn.frames, _Turn.spent, _Turn.worst = _Turn.frames + 1, _Turn.spent + spent, max(_Turn.worst, spent)
+
+
+def _turn(now: float) -> None:
     canvas.notice_tick()
     pc = get_pc(possibly_loading=True)
     if director.clock.scrub and not window.is_open and (pc is None or not any(_held(pc, bind.key) for bind in SCRUB_KEYS)):
@@ -217,8 +260,9 @@ def on_enable() -> None:
 
 def on_disable() -> None:
     attempt("close the window", window.close)
-    attempt("clear the notice", canvas.clear_notice)
-    director.stop()
+    if not _Turn.gone_at:
+        attempt("clear the notice", canvas.clear_notice)
+        director.stop()
 
 
 mod = build_mod(options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,

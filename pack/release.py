@@ -29,15 +29,17 @@ NOTES = """{status}
 
 **Install** (only the host; needs the [Python SDK](https://bl-sdk.github.io/oak2-mod-db/))
 - **Quick:** put `{sdkmod}` into `Borderlands 4/sdk_mods/`. Do not unpack it.
-- **With the 22 new weathers:** unpack `{both}` into the folder `Borderlands 4`. It holds the same mod and the weather file.
+- **With the new weathers:** unpack `{both}` into the folder `Borderlands 4`. It holds the same mod and the weather file.
 - Friends who want to see the new weathers only need `{pak}` in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
+
+**Updating?** Close the game and replace the files. **Removing?** In the window: SETTINGS, REMOVE THE MOD. Nothing of it stays.
 
 Start the game and press **F2** in the world. Nothing happens? Type `wtu` into the SDK console and add its answer to a [report]({repo}/issues).
 
 {changes}
 """
 ALPHA = ("> **Alpha: not yet tried in the running game.** Built for build 26007962 (v1.11) and tested in a simulated co-op session only. "
-         "It writes nothing into your saves; a copy of them is still a good idea.")
+         "There is nothing of it in your saves; a copy of them is still a good idea.")
 
 
 def run(*command: object, cwd: Path = ROOT) -> str:

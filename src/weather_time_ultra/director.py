@@ -15,7 +15,7 @@ from typing import Any
 
 from . import settings as s
 from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, resolve
-from .daytime import Clock, clock_text, fraction_of, hour_of
+from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of
 from .game import World, file_installed, language
 from .helpers import attempt
 from .keeper import Keeper, Region
@@ -26,6 +26,7 @@ from .texts import MOOD_NAMES, NAMES, T
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
 SAVE_EVERY = 30.0
+SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 JOINED_WAIT = 12.0                                # a friend needs some seconds until his sky is there
 FREE, HOLD = "free", "hold"
 
@@ -49,6 +50,10 @@ class Director:
         self._lottery_was_on = False
         self._auto = "en"
         self._loaded = False
+        self.natural: float | None = None         # where the game's clock would stand without the mod
+        self._last_time: float | None = None      # where it stood last, to go on there
+        self._go_on: float | None = None
+        self._time_saved_at = 0.0
         self.wishes: list[Callable[[], None]] = []
 
     # --- words -----------------------------------------------------------------------------------------------------------------------
@@ -85,6 +90,8 @@ class Director:
         self.mode, self.look = (HOLD, look) if isinstance(look, str) and look in LOOKS else (HOLD if s.region_looks() and saved else FREE, "")
         left = saved.get("left")
         self.hold_until = self.played + _number(left, 1.0, 1e5, 60.0) if left is not None else math.inf
+        stood = saved.get("time")
+        self._last_time = _number(stood, 0.0, 1.0, 0.5) if stood is not None else None
         frozen = saved.get("frozen")
         self.clock.frozen_at = _number(frozen, 0.0, 1.0, 0.5) if frozen is not None else None
         if s.freeze.value and self.clock.frozen_at is not None:
@@ -92,9 +99,10 @@ class Director:
         self.teller.load(saved.get("story"), self.played)
         self._plan_story()
 
-    def save(self) -> None:
+    def save(self, time_too: bool = False) -> None:
         if not self._loaded:
             return
+        old = s.state.value if isinstance(s.state.value, dict) else {}
         data: dict[str, Any] = {"story": self.teller.save(self.played)}
         if self.mode == HOLD and self.look:
             data["look"] = self.look
@@ -102,13 +110,24 @@ class Director:
                 data["left"] = round(max(1.0, self.hold_until - self.played), 1)
         if self.clock.mode == "freeze" and self.clock.frozen_at is not None:
             data["frozen"] = round(self.clock.frozen_at, 6)
-        if data != s.state.value:
+        same = data == {key: value for key, value in old.items() if key != "time"}
+        if s.carry.value and self._last_time is not None:
+            data["time"] = round(self._last_time, 4)
+        if not same or (data != old and (time_too or self.played >= self._time_saved_at)):
+            self._time_saved_at = self.played + SAVE_TIME_EVERY
             s.state.value = data
             s.state.save()
 
+    def leave(self) -> None:
+        """The mod is taken out for good: the clock goes to where it would stand if the mod had never been here."""
+        if self.ready and self.world.moved and self.natural is not None:
+            attempt("give back the time", self.world.follow, Order(Do.JUMP, self.natural, then_run=True))
+        self._loaded = False                      # nothing to remember any more
+        self.stop()
+
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
-        self.save()
+        self.save(True)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if attempt("look at the world", self.world.refresh, otherwise=False):
             attempt("give back the base sky", self.world.set_base, "", 5.0)
@@ -142,10 +161,13 @@ class Director:
     def _look_around(self) -> None:
         was_ready, self.ready = self.ready, self.world.refresh()
         if not self.ready:
+            if was_ready:
+                self.save(True)                   # the way to another map, to the title screen or out of the game
             return
         if not self._loaded:
             self._load()
         if self.world.new_map:
+            self._go_on = self._last_time
             self.keeper.forget()
             self.file = self.file or file_installed()
         if not was_ready:
@@ -175,7 +197,14 @@ class Director:
     def _time(self, dt: float) -> None:
         if (now := self.world.time) is None:
             return
+        self.natural = now if self.natural is None or not self.world.moved else (self.natural + dt / self.world.day_length) % 1.0
         self._options_to_clock(now)
+        if self._go_on is not None:
+            before, self._go_on = self._go_on, None
+            if s.carry.value and self.clock.mode in ("game", "speed") and goes_on(now, before):
+                self.clock.go(before)
+                now = before
+        self._last_time = now
         local = time.localtime()
         order = self.clock.step(now, dt, local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0)
         if self.world.follow(order):
@@ -220,7 +249,7 @@ class Director:
         if on and not self._lottery_was_on and self.mode == HOLD:
             self.mode, self.look = FREE, ""       # whoever switches the lottery on wants to see it
         if on and self.mode == FREE and not self.teller.telling:
-            self.lottery.step(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played)
+            self.lottery.step(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played, bool(s.lottery_order.value))
         if not on:
             self.lottery.current = ""
         self._lottery_was_on = on
@@ -341,7 +370,8 @@ class Director:
         self.teller.stop()
         self.mode, self.look = FREE, ""
         s.lottery_on.value = self._lottery_was_on = True
-        if name := self.lottery.draw(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played):
+        if name := self.lottery.draw(s.ticket_counts(), (s.number(s.lottery_from), s.number(s.lottery_to)), self.played,
+                                     bool(s.lottery_order.value)):
             self.say(self.t("m_lottery", self.name(name)))
 
     def toggle_freeze(self) -> None:

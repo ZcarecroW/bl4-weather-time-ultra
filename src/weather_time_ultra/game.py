@@ -47,13 +47,17 @@ def set_flag(holder: Any, name: str, value: bool) -> None:
     ctypes.c_uint8.from_address(holder._get_address() + prop.Offset_Internal).value = 1 if value else 0
 
 
+def weather_files() -> list[Path]:
+    try:
+        return sorted((Path(MODS_DIR).parent / "OakGame" / "Content" / "Paks").rglob(FILE_PATTERN))
+    except OSError:
+        return []
+
+
 def file_installed() -> bool:
     """Whether the optional weather file lies in the game folder. (A file copied while the game runs counts after a restart; until then
     the keeper notices that the layer never shows and falls back.)"""
-    try:
-        return any((Path(MODS_DIR).parent / "OakGame" / "Content" / "Paks").rglob(FILE_PATTERN))
-    except OSError:
-        return False
+    return bool(weather_files())
 
 
 class World:
@@ -71,6 +75,7 @@ class World:
         self._zones: dict[tuple[str, str], Any] = {}
         self._based: set[int] | None = None       # zones that got their base sky from us; None: we never changed one on this map
         self._paused_by_us = False
+        self.moved = False                        # whether the clock ever went another way than the game's own
         self._pushes: list[float] = []
         self._stand: float | None = None          # where the clock stands
         self._steps = 0
@@ -214,6 +219,7 @@ class World:
         if order.do is Do.RUN and not self._paused_by_us:
             return False
         library = _library("TimeOfDayBlueprintLibrary")
+        self.moved = True
         jumped = order.do is Do.JUMP
         if jumped:
             library.SetTimeOfDay(pc, order.at)    # the game's own way: also moves its events and forecasts

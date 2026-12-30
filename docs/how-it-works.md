@@ -40,11 +40,33 @@ Writing a push-model property from Python marks nothing, so `actor.bTimeOfDayPau
 
 ## The weather file
 
-One small data table layer (`oak2.proto_352400`) in a pak. It adds 33 layers with own numbers to 11 skies and changes nothing the game has. The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+One small data table layer (`oak2.proto_352400`) in a pak. It adds 35 layers with own numbers to 11 skies and changes nothing the game has. The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+
+## The day goes on
+
+The game does not keep the time. When the clock passes into another part of the day, it writes that one word (`Morning`, `Day`, `Evening`, `Night`) into the save, `globals.time_of_day`. Every start and every map asks for that word and puts the clock to the fixed point that belongs to it. [code: 1457bca8b registers it, 14604bd3e and 146008df6 read it; data: new characters begin with `Morning`]
+
+A day lasts 112 minutes, its bright part alone 73. Whoever plays for less than that starts at the same point again and again and never sees a night; the Steam forum has several threads about "perpetual daytime". This mod remembers the exact time in its settings file and lets the clock go on there, as long as it is still the same part of the day. If a mission has set another one, that counts.
+
+## What stays behind when the mod is gone
+
+**In the save: nothing.** Clock, day counter, pause, weather and base skies are all marked `Transient` in the game's type data: they are never written. [data] The only thing about time in a save is the word above. The game writes it with or without a mod, only on the host's PC, and overwrites it when the next part of the day begins. The names of the new weathers appear nowhere in a save. The mod itself calls no function that saves, gives, counts or completes anything.
+
+**On the disk: three files**, and the mod writes only the first one itself.
+
+| File | What |
+|---|---|
+| `sdk_mods/settings/weather_time_ultra.json` | the settings, written by the SDK |
+| `sdk_mods/weather_time_ultra.sdkmod` | the mod |
+| `OakGame/Content/Paks/WeatherTimeUltra_999_P.pak` | the weather file, only if you put it there |
+
+The lines in `unrealsdk.log` disappear with the next start: the SDK empties that file each time. [code: `logging.cpp`, `trunc`]
+
+**REMOVE THE MOD** in the window does it in this order: weather and base skies back to the game; the clock to the time it would show if the mod had never been there, so that even the word in the save is the game's own; input free; settings file deleted, and nobody can write it again; mod file deleted; mod out of the SDK's list. Only the weather file has to wait: the game holds it open while it runs, so the mod names it and you delete it afterwards. `tests/test_leaving.py` plays an evening with everything the mod can do and then compares every file of the game folder and the state of the sky with the time before. [sim]
 
 ## Security
 
-- No network code, no files except the SDK's own settings file, no other programs, no third-party packages.
+- No network code, no files except the SDK's own settings file, no other programs, no third-party packages. The only files it can delete are the three named above, by their exact names, and only after two clicks.
 - One direct memory write: the byte 0 or 1 of a reflected bool (`set_flag` in `game.py`), at the offset the running game reports. No fixed addresses, no code patches.
 - Values from the settings file are checked for type and range before use.
 - As a guest the mod asks the game for nothing.

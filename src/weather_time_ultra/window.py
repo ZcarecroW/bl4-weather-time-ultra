@@ -85,8 +85,10 @@ class _LetGo:
 
 
 class Window:
-    def __init__(self, director: Director) -> None:
+    def __init__(self, director: Director, take_out: Callable[[], None]) -> None:
         self.d = director
+        self.take_out = take_out                  # removes the whole mod
+        self._sure = False                        # the button for it was pressed once
         self.tab = "weather"
         self.region = ""                          # climate the weather tiles apply to, empty = everywhere
         self.overlay: Overlay | None = None
@@ -105,6 +107,7 @@ class Window:
         self._keys = WeakPointer()
         self._number = 0
         self._said, self._said_until = "", 0.0
+        self._asked = False
 
     @property
     def is_open(self) -> bool:
@@ -210,6 +213,8 @@ class Window:
 
     def _do(self, pc: Any, action: Callable[[], None], now: float) -> None:
         self._used_at = now
+        asked, self._sure = self._sure, False     # any other click takes the question back
+        self._asked = asked
         attempt("a click", action)
         if self.is_open:
             self._draw(pc)
@@ -455,6 +460,7 @@ class Window:
         d, t = self.d, self.d.t
         self._switch(x, y, 230, t("tab_lottery").capitalize(), s.lottery_on)
         self._button(x + 240, y, 170, 40, t("draw_now"), d.draw, size=16)
+        self._switch(x + 420, y, 330, t("lottery_order"), s.lottery_order)
         self._button(x + 1000, y, 170, 40, t("defaults"), self._set(s.tickets, dict(DEFAULT)), size=16)
         self._button(x + 1180, y, 176, 40, t("none_all"), self._set(s.tickets, {}), size=16)
         self._stepper(x, y + 48, t("at_least"), s.lottery_from, (1, 2, 5, 10, 15, 20, 30, 45, 60, 120))
@@ -463,15 +469,16 @@ class Window:
         tickets = s.ticket_counts()
 
         def change(name: str, by: int) -> Callable[[], None]:
-            return self._set(s.tickets, {**tickets, name: min(MOST, max(0, tickets.get(name, 0) + by))})
+            changed = {**tickets, name: min(MOST, max(0, tickets.get(name, 0) + by))}
+            return self._set(s.tickets, {key: count for key, count in changed.items() if count})      # the order is the playlist
 
         for i, look in enumerate(LOOKS.values()):
-            left, top, count = x + i // 14 * 341, y + i % 14 * 41, tickets.get(look.name, 0)
+            left, top, count = x + i // 15 * 341, y + i % 15 * 38.4, tickets.get(look.name, 0)
             stripe = FILE if look.needs_file else DLC if look.group == "dlc" else EVERYONE
-            self._button(left, top, 206, 37, d.name(look.name), None, size=14, stripe=stripe, faint=not count)
-            self._button(left + 208, top, 30, 37, "-", change(look.name, -1) if count else None, faint=not count)
-            self._button(left + 240, top, 58, 37, f"{chance(tickets, look.name):.0%}", None, size=14, faint=not count)
-            self._button(left + 300, top, 30, 37, "+", change(look.name, 1) if count < MOST else None, faint=count >= MOST)
+            self._button(left, top, 206, 35, d.name(look.name), None, size=14, stripe=stripe, faint=not count)
+            self._button(left + 208, top, 30, 35, "-", change(look.name, -1) if count else None, faint=not count)
+            self._button(left + 240, top, 58, 35, f"{chance(tickets, look.name):.0%}", None, size=14, faint=not count)
+            self._button(left + 300, top, 30, 35, "+", change(look.name, 1) if count < MOST else None, faint=count >= MOST)
 
     # --- time
     def _tab_time(self, x: float, y: float) -> None:
@@ -494,6 +501,9 @@ class Window:
                 ("loop_from", s.loop_from, hours, clock), ("loop_to", s.loop_to, hours, clock),
                 ("loop_speed", s.loop_speed, SPEEDS[1:], lambda v: f"{v:g}x"), ("scrub", s.scrub, (0.25, 0.5, 1, 1.5, 2, 3, 4, 6), lambda v: f"{v:g}"))):
             self._stepper(x, y + i * 52, t(key), option, values, show)
+        self._switch(x + 760, y, 420, t("carry"), s.carry)
+        for i in range(3):
+            self._label(x + 760, y + 54 + i * 26, WIDTH - 2 * PAD - 760, t(f"carry_{i}"), 15)
 
     # --- settings
     def _tab_settings(self, x: float, y: float) -> None:
@@ -511,6 +521,16 @@ class Window:
         for i, (value, key) in enumerate(zip(s.MESSAGES, ("msg_own", "msg_story", "msg_none"), strict=True)):
             self._button(x + 200 + i * 236, y, 228, 42, t(key), self._set(s.messages, value), on=s.messages.value == value)
         self._label(x, y + 76, WIDTH - 2 * PAD, t("file_yes" if d.file else "file_no"), 17, EVERYONE if d.file else AMBER)
+        y += 190
+        self._button(x, y, 560, 44, t("remove_sure" if self._sure else "remove"), self._remove, on=self._sure, size=17)
+        for i in range(2):
+            self._label(x, y + 54 + i * 26, WIDTH - 2 * PAD, t(f"remove_{i}"), 15)
+
+    def _remove(self) -> None:
+        if self._asked:
+            self.take_out()
+        else:
+            self._sure = True
 
 
 assert WORLD in SKIES

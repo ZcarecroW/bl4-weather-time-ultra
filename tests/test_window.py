@@ -311,6 +311,22 @@ class WindowTest(unittest.TestCase):
             self.assertIn(expected, text)
         self.assertNotIn("Off", text.replace("Office", ""))
 
+    def test_other_mod_menus_can_show_every_option(self) -> None:
+        """Mod Settings (Nexus 388) leaves out a list with more than 64 choices and everything after the 100th row of a page."""
+        game = se.Session(self.tmp)
+        rows, waiting = 0, [(option, 1) for option in game.mod.options]
+        while waiting:
+            option, level = waiting.pop()
+            if option.is_hidden or type(option).__name__ == "HiddenOption":
+                continue
+            rows += 1
+            self.assertLessEqual(len(option.display_name), 80)
+            self.assertLessEqual(len(option.description), 600)
+            self.assertLessEqual(len(getattr(option, "choices", [])), 64, option.identifier)
+            self.assertLessEqual(level, 4)
+            waiting += [(child, level + 1) for child in getattr(option, "children", [])]
+        self.assertLessEqual(rows + len(game.mod.keybinds) + 3, 100)
+
     def test_new_map_while_open(self) -> None:
         game = self.open()
         game.travel()

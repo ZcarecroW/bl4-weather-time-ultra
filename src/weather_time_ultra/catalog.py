@@ -159,6 +159,7 @@ _NEW = (
     _n("black_rain", "colour", "fall3", "BlackRain"),
     _n("golden_hour", "film", "haze", "GoldenHour"), _n("noir", "film", "fall2", "Noir"), _n("silent_ash", "film", "fog", "SilentAsh"),
     _n("pastel_dream", "film", "haze", "PastelDream"), _n("blue_hour", "film", "calm", "BlueHour"),
+    _n("crystal_air", "film", "calm", "CrystalAir"), _n("bright_night", "film", "calm", "BrightNight"),
 )
 LOOKS: dict[str, Look] = {look.name: look for look in (*_VANILLA, *_DLC, *_COMBOS, *_NEW)}
 assert not set(LOOKS) & set(MOODS)               # a story means the mood, a player the look

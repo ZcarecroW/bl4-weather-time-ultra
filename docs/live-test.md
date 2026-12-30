@@ -25,3 +25,7 @@ What only the running game can show, most important first. Solo first, then with
 | 16 | Arrow keys right after opening, and again after a click with the mouse. Then the controller: choose a button in the mod menu, open the window, D-pad and A | every tile can be reached and pressed | |
 | 17 | Switch to another program and back while the window is open | mouse and buttons still work | |
 | 18 | A DLC map, world logic off, Rain | rain | note the map |
+| 19 | Note the clock, quit, start again | the clock goes on within two minutes of where it stood | `wtu`, note the time shown |
+| 20 | LOTTERY, "As a playlist", three weathers with one ticket each, 1 minute | they come one after another | |
+| 21 | Crystal air at noon, Bright night at midnight | far view without grey; night in which you can see | too bright or too dark |
+| 22 | **Last of all:** SETTINGS, REMOVE THE MOD, twice | message; the sky goes back; `sdk_mods` holds neither `weather_time_ultra.sdkmod` nor `settings/weather_time_ultra.json`; after closing the game the `.pak` can be deleted | note which file is still there |

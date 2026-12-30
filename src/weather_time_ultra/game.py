@@ -88,7 +88,7 @@ class World:
         self._pushes: list[float] = []
         self._stand: float | None = None          # where the clock stands
         self._sunk = 0.0                          # how far below that the time is that was sent last
-        self._steps = 0
+        self._steps, self._forth = 0, False
         self._now = 0.0
         self._change = 0.0                        # seconds that the change needs which was just begun
         self._light_until = self._light_at = 0.0
@@ -302,11 +302,11 @@ class World:
             self._draw_at(actor, self._stand)
             actor.TimeOfDay = self._stand + 1.1 * LIGHT_RULE * (1 if self._stand < 0.9 else -1)      # only sent: here nobody sees it
         elif self._now < self._rest_until:
-            self._sunk += SINK
+            self._sunk, self._forth = self._sunk + SINK, False
             self._draw_at(actor, (self._stand - self._sunk) % 1.0)
         elif self._steps % DRAW_EVERY == 0:
-            forth = self._steps % (2 * DRAW_EVERY) != 0
-            self._draw_at(actor, (self._stand - self._sunk + (HAIR if forth else 0.0)) % 1.0)
+            self._forth = not self._forth
+            self._draw_at(actor, (self._stand - self._sunk + (HAIR if self._forth else 0.0)) % 1.0)
 
     # --- the light -----------------------------------------------------------------------------------------------------------------
     def _sky_changes(self, seconds: float) -> None:

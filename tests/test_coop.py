@@ -455,7 +455,7 @@ class Coop(unittest.TestCase):
     def test_the_players_choice_ends_a_story(self) -> None:
         game = self.game()
         game.do(lambda: game.director.tell("the_long_night"), 2)
-        game.do(lambda: game.director.choose("clear"), 3)
+        game.do(lambda: game.director.choose("clear"), 10)                 # some skies of this story need a neutral one in between
         self.assertFalse(game.director.teller.telling)
         self.assertEqual(game.sky.weather[se.GRASS], "G_Clear")
 

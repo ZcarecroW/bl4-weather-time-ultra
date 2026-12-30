@@ -13,6 +13,7 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
   the clock stands. So whoever changes the sky has to ask for light again and again until two rounds are over: "the light" below.
 - The photo mode has a slider for the time of day. It moves the sky alone, not the actor's number, and puts the time from its beginning
   back at the end. In co-op the world goes on meanwhile. A mod that draws the time it holds would take the photographer's light away.
+- Alone, the game is paused in each of its menus. Clock, weather and the list of weathers stand then, but the mod still gets its turns.
 """
 
 from __future__ import annotations
@@ -107,6 +108,8 @@ class World:
         self._strolls = False                     # it is being moved slowly: the light follows in steps
         self._crawls = False                      # so slowly that a friend's game does not ask for new light for a long time
         self._scene = False                       # a cutscene or the photo mode has the light
+        self._left = 0.0                          # so long the sky was still changing when that began
+        self.paused = False                       # the world stands, the mod gets its turns all the same
         self.photo = False                        # the host takes a photo
         self._photo_at = 0.0                      # the time his picture shows
 
@@ -353,15 +356,21 @@ class World:
         if self._stopped > self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None):                # it still ran when he came
             self._light_anew()
 
+    def look_for_pause(self) -> None:
+        """In co-op the game never pauses."""
+        self.paused = not self.guests and (pc := self._pc()) is not None and bool(_library("GameplayStatics").IsGamePaused(pc))
+
     def in_a_scene(self) -> bool:
         """Whether a cutscene or the photo mode has sky and clock. They have a light of their own, too, so the world needs new one
         afterwards, here and at the guests."""
         was, actor = self._scene, self._actor()
         self._scene = actor is not None and (self.photo or bool(actor.bUseCinematicTimeOfDay))
+        if self._scene and not was:
+            self._left = max(0.0, self._light_until - self._now - SETTLES)
         if self._scene and self.photo:
             attempt("light for the photo", self._light_for_the_photo)
         if was and not self._scene:
-            self._sky_changes(0.0)
+            self._sky_changes(self._left)
             self.settle()
             self.push()                           # the friends' clocks went on meanwhile, or show the time of the photo
         return self._scene
@@ -395,6 +404,8 @@ class World:
         """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it. Whoever makes it
         night and pauses the game gets no turn for minutes: the light still has to come afterwards."""
         passed, self._turned_at = now - self._turned_at, now
+        if self.paused and not self.photo:
+            return                                # a weather does not go on meanwhile, so its light has to wait for it
         self._now = now = self._now + min(max(passed, 0.0), LONGEST_TURN)
         if self._change:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0

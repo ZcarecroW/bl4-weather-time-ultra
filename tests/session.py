@@ -75,6 +75,7 @@ class Sky:
         self.draws = self.updates = self.disturbed = 0
         self.fades: dict[str, float] = {}
         self.log: list[tuple[str, str]] = []
+        self.asked: list[tuple[str, Any]] = []    # weathers that were asked for and not begun yet
         self.picture: dict[str, str] = {}         # what the player really sees when a fade is over
         self.fading: dict[str, float] = {}        # base sky -> seconds left
         self.gap = self.longest_gap = 0.0         # seconds without a new picture during a fade
@@ -96,6 +97,7 @@ class Sky:
         self.light.frame(self.shown)
 
     def _tick(self, seconds: float) -> None:
+        self._carry_out()
         before, self.fading = self.fading, {base: left - seconds for base, left in self.fading.items()}
         if any(left > 0 >= self.fading[base] for base, left in before.items()):
             self.ask_for_light(True)              # 143c26eb0: the new clouds have arrived, on every machine
@@ -163,10 +165,18 @@ class Sky:
         if not self.authority or forecast.layer.casefold() not in self.layers:
             return
         self.log.append((base, forecast.layer))
-        self.ask_for_light(True)                  # 1418431ec
-        self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
-        (self.held.discard if forecast.bLimitDuration else self.held.add)(base)
-        self.ForceNetUpdate()
+        self.asked.append((base, forecast))
+        if not standins.CURRENT.game.paused:
+            self._carry_out()
+
+    def _carry_out(self) -> None:
+        """The game does it in its next tick (143c26eb0), list and light too: while it is paused nothing of it happens."""
+        while self.asked:
+            base, forecast = self.asked.pop(0)
+            self.ask_for_light(True)              # 1418431ec
+            self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
+            (self.held.discard if forecast.bLimitDuration else self.held.add)(base)
+            self.ForceNetUpdate()
 
     def ForceNetUpdate(self) -> None:
         self.updates += 1
@@ -299,6 +309,9 @@ class Library(standins.Library):
 
     def StartTimeOfDay(self, _ctx: Any) -> None:
         standins.CURRENT.game.sky.pause(False)
+
+    def IsGamePaused(self, _ctx: Any) -> bool:
+        return standins.CURRENT.game.paused
 
     def GetTimeOfDay(self, _ctx: Any) -> float:
         """What the sky shows, also in the photo mode, when the actor's own number stands still."""
@@ -487,11 +500,18 @@ class Session(standins.Game):
                 standins.call(standins.TICK, standins.Thing("CameraModifier"))
             self.sky.send()
 
-    def pause(self, seconds: float, frame: float = 0.05) -> None:
-        """The game is paused (alone only): the world stands, no camera is asked, so the mod gets no turn. The picture is still drawn."""
+    paused = False
+
+    def pause(self, seconds: float, frame: float = 0.05, turns: bool = True) -> None:
+        """The game is paused, in every one of its menus as long as one is alone: the world stands, the picture is still drawn. The mod
+        gets its turns all the same (bl4-fix has measured it with the same hook); ``turns``: whether it does."""
+        self.paused = True
         for _ in range(round(seconds / frame)):
             self._now += frame
+            if turns:
+                standins.call(standins.TICK, standins.Thing("CameraModifier"))
             self.sky.light.frame(self.sky.shown)
+        self.paused = False
 
     def hitch(self, seconds: float) -> None:
         """One single frame that takes so long, for example while the next part of the world is loaded."""
@@ -513,11 +533,8 @@ class Session(standins.Game):
         self.zones.remove(self._photo)
 
     def photo_frames(self, seconds: float, frame: float = 0.05) -> None:
-        """Alone, with the world paused: the camera moves, so the mod gets its turns, but nothing else goes on."""
-        for _ in range(round(seconds / frame)):
-            self._now += frame
-            standins.call(standins.TICK, standins.Thing("CameraModifier"))
-            self.sky.light.frame(self.sky.shown)
+        """Alone one can stop the world in it."""
+        self.pause(seconds, frame)
 
     def do(self, wish: Any, seconds: float = 1.5) -> None:
         self.director.wishes.append(wish)

@@ -220,9 +220,10 @@ class Director:
                 attempt("weather", self._weather)
         if not self.ready:
             return
-        if not self.world.photo:                  # nothing changes by itself while somebody looks for the right moment
+        if not (self.world.paused or self.world.photo):                      # nothing changes by itself in a menu, or before a photo is taken
             self.played += dt
         if now >= self._step_at:
+            attempt("pause", self.world.look_for_pause)
             passed = min(now - self._step_at + (STEP_SCRUB if self.clock.scrub else STEP), 0.5) if self._step_at else 0.0
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
             attempt("time", self._time, passed)
@@ -270,8 +271,8 @@ class Director:
         clock.story = self.teller.time if self.teller.telling else None
 
     def _time(self, dt: float) -> None:
-        if self.world.in_a_scene() or (now := self.world.time) is None:
-            return                                # a cutscene: whatever is wished for waits until it is over
+        if self.world.in_a_scene() or self.world.paused or (now := self.world.time) is None:
+            return                                # a cutscene, a photo, a pause: whatever is wished for waits until it is over
         if self.natural is None or not self.world.moved:
             self.natural, self._off_at = now, None
         else:

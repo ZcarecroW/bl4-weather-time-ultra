@@ -49,15 +49,16 @@ class TogetherTest(unittest.TestCase):
     # --- the game is paused, or stutters
     def test_the_light_comes_after_a_pause(self) -> None:
         """Make it night and press Escape at once: the seconds of the pause must not count, or the world stays as bright as at noon."""
-        for frozen in (False, True):
-            for soon in (0.1, 0.4, 1.0):
-                game = self.game(time=0.387)
-                if frozen:
-                    game.do(lambda game=game: game.director.freeze(True))
-                game.do(lambda game=game: game.director.set_hour(0.0), soon)
-                game.pause(60)
-                game.run(4)
-                self.assertLess(self.dark(game.sky), 4, (frozen, soon))
+        for turns in (True, False):
+            for frozen in (False, True):
+                for soon in (0.1, 0.4, 1.0):
+                    game = self.game(time=0.387)
+                    if frozen:
+                        game.do(lambda game=game: game.director.freeze(True))
+                    game.do(lambda game=game: game.director.set_hour(0.0), soon)
+                    game.pause(60, turns=turns)
+                    game.run(4)
+                    self.assertLess(self.dark(game.sky), 4, (turns, frozen, soon))
 
     def test_the_light_comes_when_the_game_stutters(self) -> None:
         """The light needs frames, not seconds."""
@@ -70,24 +71,58 @@ class TogetherTest(unittest.TestCase):
         self.assertLess(self.dark(game.sky), 4)
 
     def test_a_storm_that_comes_up_during_a_pause(self) -> None:
-        game = self.game()
-        game.do(lambda: game.director.freeze(True))
-        game.do(lambda: game.director.choose("heavy_rain"), 2)
-        game.pause(120)
-        game.run(30)
-        self.assertEqual(game.sky.light.seen[1], game.sky.shown[1])
+        for turns in (True, False):
+            game = self.game()
+            game.do(lambda game=game: game.director.freeze(True))
+            game.do(lambda game=game: game.director.choose("heavy_rain"), 2)
+            game.pause(120, turns=turns)
+            game.run(30)
+            self.assertEqual(game.sky.light.seen[1], game.sky.shown[1], turns)
 
     def test_nothing_runs_on_during_a_pause(self) -> None:
+        """Ten minutes in the backpack: the sun does not race on behind it, and "keep my weather" does not run out."""
+        clocks = {"speed": lambda d: d.set_clock("speed"), "loop": lambda d: d.set_loop(6.0, 20.0, 30.0), "game": lambda d: None}
+        for turns in (True, False):
+            for name, clock in clocks.items():
+                game = self.game()
+                game.settings.day_speed.value = 8.0
+                game.do(lambda game=game, clock=clock: clock(game.director), 1)
+                game.do(lambda game=game: game.director.choose("rain"), 3)
+                game.do(lambda game=game: game.director.keep_for(1.0), 1)
+                before, natural = game.sky.now, game.director.natural
+                game.pause(600, 0.1, turns)
+                self.assertLess(abs(game.sky.now - before) * se.DAY, 0.2 * 30, (name, turns))
+                game.run(1)
+                self.assertLess(abs((game.sky.now - before + 0.5) % 1.0 - 0.5) * se.DAY, 30 * 1.7, (name, turns))
+                self.assertLess((game.director.natural - natural) % 1.0 * se.DAY, 2, (name, turns))
+                self.assertEqual(game.director.look, "rain", (name, turns))
+
+    def test_no_weather_is_given_up_because_of_a_pause(self) -> None:
+        """The game's list of weathers stands while it is paused. Who asks for a weather then must not think the game does not
+        know it."""
+        for wait in (0.02, 0.5, 3.0):
+            game = self.game()
+            s, director = game.settings, game.director
+            s.tickets.value, s.lottery_from.value, s.lottery_to.value = {"rain": 1, "foggy": 1}, 1, 1
+            game.do(lambda director=director: director.wish(director.rules.lottery(True)), 2)
+            left = (director.lottery.until - director.played) + wait
+            game.run(max(left - 1.0, 0.1))
+            game.pause(300, 0.1)
+            game.run(20)
+            self.assertEqual(director.keeper.refused, set(), wait)
+            game.do(lambda director=director: director.choose("rain"), 0.02)
+            game.pause(60)
+            game.run(20)
+            self.assertEqual(director.keeper.refused, set(), wait)
+            self.assertEqual(game.sky.weather[se.GRASS], "G_Rain_Medium")
+
+    def test_a_story_waits_too(self) -> None:
         game = self.game()
-        game.director.set_clock("speed")
-        game.settings.day_speed.value = 8.0
-        game.do(lambda: game.director.choose("rain"), 3)
-        game.do(lambda: game.director.keep_for(1.0), 1)
-        before = game.sky.now
-        game.pause(300)
-        game.run(1)
-        self.assertLess((game.sky.now - before) % 1.0 * se.DAY, 8 * 1.7)
-        self.assertEqual(game.director.look, "rain")
+        game.do(lambda: game.director.tell(next(iter(game.director.teller.stories))), 2)
+        teller = game.director.teller
+        before = teller.beat, teller.look, round(teller.left(game.director.played))
+        game.pause(900, 0.1)
+        self.assertEqual((teller.beat, teller.look, round(teller.left(game.director.played))), before)
 
     def test_the_very_first_jump_brings_a_friend_his_light(self) -> None:
         """"The day goes on" jumps in the first moment of a session: also then the clock rests for the friends who are already there."""

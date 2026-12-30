@@ -125,6 +125,7 @@ class Clock:
     jump_to: float | None = None                  # a wish of the player, done once
     drag: float | None = None                     # the sun hangs on the player's mouse
     soft: bool = False                            # a weather is on its way: nothing may jump now that can wait
+    at_once: bool = False                         # the player has just chosen what to leave out: that does not wait
     _way: int = field(default=1, repr=False)
     _was_scrubbing: bool = field(default=False, repr=False)
     _owed: float = field(default=0.0, repr=False)                            # seconds that the way back of a loop has not gone yet
@@ -179,8 +180,10 @@ class Clock:
             return self._loop(now, dt)
         if self.story is not None and (order := self._tell(now, dt)) is not None:
             return order
-        if self.story is None and self.skip != "none" and not self.soft and is_night(now) == (self.skip == "night"):
+        if self.story is None and self.skip != "none" and (self.at_once or not self.soft) and is_night(now) == (self.skip == "night"):
+            self.at_once = False
             return Order(Do.JUMP, DAWN if self.skip == "night" else NIGHTFALL, then_run=True)
+        self.at_once = False
         return self._run(now, dt, 1.0)
 
     # --- the parts

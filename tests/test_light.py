@@ -92,15 +92,18 @@ class Light(unittest.TestCase):
             game.do(lambda: game.director.choose("heavy_rain"))
             for _ in range(5):                    # and while it comes up, not only when it is there
                 game.run(3.0)
-                lit, seen = (next(left for base, _layer, left in look[1] if base == GRASS) for look in (game.sky.light.seen, game.sky.shown))
-                self.assertLess(abs(lit - seen), 3.5)
+                lit, seen = (next(float(part.split()[-1]) for base, *parts in look[1] if base == GRASS for part in parts if "G_Rain_Heavy" in part)
+                             for look in (game.sky.light.seen, game.sky.shown))
+                self.assertLess(abs(lit - seen), 0.18)
             game.run(15.0)
+            game.arrive()
             self.assertEqual(game.sky.picture[GRASS], "G_Rain_Heavy")
             self.assertTrue(game.sky.light_is_right, frozen)
             if frozen:                            # with a running clock a guest's light follows as slowly as in the game without the mod
                 self.assertTrue(game.guests[0].light_is_right)
             game.do(game.director.free)
-            game.run(40.0)
+            game.arrive()
+            game.run(4.0)
             self.assertTrue(game.sky.light_is_right, frozen)
 
     def test_again_and_again_in_a_frozen_night(self) -> None:

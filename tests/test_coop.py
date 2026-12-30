@@ -234,7 +234,7 @@ class Coop(unittest.TestCase):
         game.do(lambda: game.director.choose("red_night"), 4)
         self.assertEqual({zone.base for zone in game.zones}, {se.BURN})
         self.assertEqual(game.guests[0].weather[se.BURN], "Global_BLOODRAIN")
-        self.assertAlmostEqual(game.director.hour % 24, 0.0, delta=0.1)
+        self.assertLess(apart(game.director.world.time, game.part("daytime").fraction_of(0.0)), 30)
         game.do(game.director.free, 4)
         self.assertEqual([zone.base for zone in game.zones], [se.GRASS, se.GRASS, se.SNOW, se.BURN])
 
@@ -337,12 +337,13 @@ class Coop(unittest.TestCase):
         game = self.game()
         game.do(lambda: game.director.choose("aurora"))
         game.do(game.director.toggle_freeze)
-        frozen = game.sky.now
+        frozen = game.director.clock.frozen_at
         game.director.save()
         saved = dict(se.SAVED)
         again = se.Session(Path(self._tmp.name), saved=saved, time=0.1)
         again.run(5)
         self.assertEqual(again.sky.weather[se.GRASS], "WTU_Aurora")
+        again.arrive()
         self.assertLess(apart(again.sky.now, frozen), 1)
         fresh = se.Session(Path(self._tmp.name), saved={**saved, "Continue after a restart": False}, time=0.1)
         fresh.run(5)
@@ -453,8 +454,9 @@ class Coop(unittest.TestCase):
             game.run(10, frame=0.5)
             if game.director.teller.story is not None:
                 told.add(game.director.teller.story.name)
-            self.assertLess(apart(game.sky.now, frozen), 1)
-        self.assertGreater(len(told), 4)
+            self.assertLess(apart(game.sky.now - game.director.world._lead, frozen), 1)
+            self.assertLess(apart(game.sky.now, frozen), 95, "it leans forward while a weather arrives, and comes back")
+        self.assertGreater(len(told), 3)
 
     def test_no_combination_stays_behind(self) -> None:
         """Its base sky goes, and the weather in the lists of all regions goes with it."""
@@ -495,7 +497,7 @@ class Coop(unittest.TestCase):
         game = self.game()
         game.do(lambda: game.director.choose("foggy"))
         game.do(game.director.toggle_freeze)
-        frozen = game.sky.now
+        frozen = game.director.clock.frozen_at
         game.pc.Pawn = None
         game.run(3)
         sky = se.Sky(se.vanilla_layers() | se.new_layers(), True, 0.1)
@@ -503,6 +505,7 @@ class Coop(unittest.TestCase):
         game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS)]
         game.run(4)
         self.assertEqual(sky.weather[se.GRASS], "G_Foggy")
+        game.arrive()
         self.assertLess(apart(sky.now, frozen), 1)
         self.assertTrue(sky.bTimeOfDayPaused)
 

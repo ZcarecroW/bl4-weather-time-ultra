@@ -127,6 +127,7 @@ class MonkeyTest(unittest.TestCase):
         game.run(0.5)
         game.click("start.reset")
         game.run(game.settings.number(game.settings.fade) + 25)               # the weather takes its time to go
+        game.arrive()
         last = (seed, done[-12:])
         self.assertEqual(game.sky.held, set(), last)
         self.assertFalse(game.sky.bTimeOfDayPaused, last)

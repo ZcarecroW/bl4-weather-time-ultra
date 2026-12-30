@@ -295,6 +295,7 @@ class RulesTest(unittest.TestCase):
             self.shake(game, rng)
             game.run(2)
             d = game.director
+            game.arrive()
             who = d.who_weather()[d.deciding()][0]
             self.assertEqual(who == "who.game", d.ruling == "" and d.mode != "hold", (seed, who, d.ruling))
             before = game.sky.now

@@ -185,6 +185,7 @@ class TruthTest(unittest.TestCase):
                 if not busy:
                     break
                 game.run(5, 0.1)
+            game.arrive()
             if wrong := Referee(game).look():
                 return [f"{seed}: {text}" for text in wrong] + [f"   after {done[-9:]}"]
             if standins.ERRORS:

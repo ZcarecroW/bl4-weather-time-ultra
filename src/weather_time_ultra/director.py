@@ -563,7 +563,7 @@ class Director:
 
     def set_skip(self, part: str) -> None:
         s.put(s.skip, next(text for text, word in s.SKIPS.items() if word == part))
-        self.clock.skip = part
+        self.clock.skip, self.clock.at_once = part, True
 
     def set_hour(self, hour: float) -> None:
         self.clock.go(fraction_of(hour))

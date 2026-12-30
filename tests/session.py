@@ -592,6 +592,15 @@ class Session(standins.Game):
         """Alone one can stop the world in it."""
         self.pause(seconds, frame)
 
+    def arrive(self) -> None:
+        """Until every weather is there and the sun has come back to the clock."""
+        world = self.director.world
+        for _ in range(400):
+            if not (world.soft or world._lead or any(blend.left > 0.0 for sky in (self.sky, *self.guests) for blend in sky.blends.values())):
+                break
+            self.run(1.0, 0.1)
+        self.run(1.0)
+
     def do(self, wish: Any, seconds: float = 1.5) -> None:
         self.director.wishes.append(wish)
         self.run(seconds)

@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.14.0-alpha (2026-12-30)
+
+Everything has to work together: this version was checked for what happens **between** the parts. Found by reading the mod and the game's code again, by a second reader, and by a referee who compares after thousands of random plays what the mod promises with what everybody sees. Tested in the simulation only. The weather file is the same as in 0.13.0.
+
+- **The game's menus.** Alone, the game stands still in backpack, map and pause menu, but the mod went on: the sun raced on behind the menu, stories and "Keep my weather" ran out unseen, and a weather that was drawn meanwhile could be given up for the rest of the evening. Now everything waits until you are back.
+- **Photo mode.** With frozen time, a loop or the real clock the mod took the photo mode's own time slider away again within a moment. Now it lets go of the clock while you take photos, and neither a story nor the lottery changes the sky.
+- **The light of the world**, again:
+  - whoever made it night and opened a menu at once, or whose game stuttered, kept a bright world;
+  - a click on the time bar with frozen time left a friend's world lit as before;
+  - the first jump of each session and of each map ("The day goes on") gave friends no light at all;
+  - a friend who joined shortly before time was frozen, or during a slow loop such as "Endless sunset", kept the light of another time of day;
+  - "Freeze time" alone kept light that was up to half an hour of the game's day old. Now it is renewed once more.
+- **Wishes during a cutscene** build on each other: night, then "Freeze time" freezes the night. The sun that you pull meanwhile counts too, and what you ask for goes before "The day goes on".
+- **Favourites:** "Keep the current one" really keeps the weather you see, also from a story, from a region of its own or from the game.
+- **The lottery goes on after a restart** where it was. A playlist no longer begins with its first weather.
+- **Colours:** after weathers that colour the world (Noir, for example) a second wish within seven seconds left some of it behind, and so did switching the mod off.
+- A region that was not loaded when you let go of a weather kept it for good. It is given back when you come there again. The same when the mod is switched off while you have no body.
+- The window follows the keys: a setting changed by a key or by pulling the sun is shown at once, and with the questions switched off a message says what gave way.
+- "Remove the mod", pressed once, is forgotten when the window closes.
+- A combination with a time of day also sets the clock while a loop runs that comes past that time.
+- "Who decides" no longer names a story for the time after its part with the clock is over.
+- The language chosen in the SDK's menu counts at once. A guest who presses a key of the mod is told why nothing happens. A message can no longer stay on the screen when the mod is switched off.
+
 ## 0.13.0-alpha (2026-12-30)
 
 The first version after the mod was tried in the running game. What is new here was tested in the simulation only.

@@ -6,7 +6,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 [Deutsch weiter unten](#deutsch)
 
-> **Status: alpha (0.13.0-alpha).** The version before was tried in the running game and worked; what is new in this one, above all the light of the world, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
+> **Status: alpha (0.14.0-alpha).** Version 0.12.0 was tried in the running game and worked; what is new since then, above all the light of the world and how the mod gets along with menus and photo mode, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
 
 ![The window: point at a button and the column on the right explains it](docs/window.png)
 
@@ -55,9 +55,9 @@ Step by step, with every folder: [the installation guide](https://zcarecrow.gith
 
 1. Install the [Borderlands 4 Python SDK](https://bl-sdk.github.io/oak2-mod-db/) (oak2-mod-manager 0.3 or newer).
 2. Download one of the two:
-   - **Quick:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra.sdkmod). Put it into `Borderlands 4/sdk_mods/`, do not unpack it.
-   - **With the 94 new weathers:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra_with_weather_file.zip). Unpack it into the folder `Borderlands 4`.
-3. Friends who want to see the new weathers too only need [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
+   - **Quick:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/weather_time_ultra.sdkmod). Put it into `Borderlands 4/sdk_mods/`, do not unpack it.
+   - **With the 94 new weathers:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/weather_time_ultra_with_weather_file.zip). Unpack it into the folder `Borderlands 4`.
+3. Friends who want to see the new weathers too only need [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
 4. Start the game and press **F2** in the world. The mod is on from the first start; switch it off and on in the SDK's mod menu (`mods` in the console).
 
 The window works with the mouse, the arrow keys and a controller (D-pad, A, B, shoulder buttons for the tabs; choose a button that opens it in the mod menu). All other keys are unbound; you find them in the same place: freeze, rewind, fast forward, day/night, next weather, surprise, tell a story, four favourites.
@@ -90,6 +90,8 @@ Type `wtu` into the SDK console. The mod then says what it sees: host or guest, 
 ## Good to know
 
 - Do not run it together with another mod that controls weather or time (for example Nexus 352). Two hands on one clock do not work. Less Fog (Nexus 336) fits: it changes other values of the same table.
+- **Photo mode:** the mod lets go of the clock as long as you are in it, so its own time slider works, and the sky does not change before you press the button.
+- Alone, the game stands still in its menus. Weather, stories, lottery and clock wait with it.
 - Dense weather is dense: fog, ash and whiteouts do hide enemies.
 - After a game update wait for a new weather file, or take the old one out. The mod itself only uses names, no addresses.
 - It hardly costs anything: a few hundredths of a millisecond per frame while you play. `wtu` shows what it really takes on your PC.
@@ -110,7 +112,7 @@ Made with the help of AI (Claude). MIT licence. Not affiliated with Gearbox or 2
 
 Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop. **Nur der Host installiert die Mod.**
 
-> **Stand: Alpha (0.13.0-alpha).** Die Version davor wurde im laufenden Spiel ausprobiert und lief; das Neue in dieser, vor allem das Licht der Welt, ist bisher nur in einer simulierten Koop-Sitzung getestet. Was der Live-Test zeigen muss: [docs/live-test.md](docs/live-test.md).
+> **Stand: Alpha (0.14.0-alpha).** Version 0.12.0 wurde im laufenden Spiel ausprobiert und lief; das Neue seitdem, vor allem das Licht der Welt und das Zusammenspiel mit Menüs und Fotomodus, ist bisher nur in einer simulierten Koop-Sitzung getestet. Was der Live-Test zeigen muss: [docs/live-test.md](docs/live-test.md).
 
 - **Zeit, für alle gleich:** anhalten, frei wählen, vor- und zurückspulen, eigenes Tempo für Tag und Nacht, echte Uhr, Schleife zwischen zwei Zeiten, Nacht oder Tag auslassen. Auch wer später beitritt, sieht die angehaltene Zeit.
 - **Die Welt wird so dunkel wie der Himmel.** Nach einem Sprung vom Tag in die Nacht lässt das Spiel selbst die Welt minutenlang taghell, bei angehaltener Zeit sogar für immer. Die Mod fordert beim Spiel das richtige Licht an.
@@ -126,12 +128,14 @@ Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop.
 **Installation** (Schritt für Schritt in [der Anleitung](https://zcarecrow.github.io/bl4-weather-time-ultra/de/install/))
 1. [Python-SDK für Borderlands 4](https://bl-sdk.github.io/oak2-mod-db/) installieren.
 2. Eins von beiden herunterladen:
-   - **Schnell:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra.sdkmod) nach `Borderlands 4/sdk_mods/` legen, nicht entpacken.
-   - **Mit den 94 neuen Wettern:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra_with_weather_file.zip) in den Ordner `Borderlands 4` entpacken.
-3. Freunde, die die neuen Wetter auch sehen möchten, brauchen nur [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, kein SDK. Ohne Datei sehen sie das ähnlichste Originalwetter.
+   - **Schnell:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/weather_time_ultra.sdkmod) nach `Borderlands 4/sdk_mods/` legen, nicht entpacken.
+   - **Mit den 94 neuen Wettern:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/weather_time_ultra_with_weather_file.zip) in den Ordner `Borderlands 4` entpacken.
+3. Freunde, die die neuen Wetter auch sehen möchten, brauchen nur [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.14.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, kein SDK. Ohne Datei sehen sie das ähnlichste Originalwetter.
 4. Spiel starten und in der Welt **F2** drücken. Die Mod ist ab dem ersten Start eingeschaltet; aus und an geht es im Mod-Menü des SDK (`mods` in der Konsole).
 
 Das Fenster lässt sich mit Maus, Pfeiltasten und Controller bedienen. Die Sonne kannst du auf der Zeitleiste ziehen.
+
+**Fotomodus:** Solange du darin bist, lässt die Mod die Uhr los. Sein eigener Zeitregler geht also, und der Himmel ändert sich nicht, bevor du abdrückst.
 
 **Die Konsole** geht mit einer deutschen Tastatur nicht von allein auf: weder `^` noch `Ö`. [So bekommt sie eine andere Taste](https://zcarecrow.github.io/bl4-weather-time-ultra/de/console/).
 

@@ -11,6 +11,8 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
   round of 17 frames, with the sky as it was at the end of the round before; what is asked for meanwhile is forgotten. Nobody notices
   while the day goes its way. After a jump from noon to midnight the world stays as bright as at noon, for minutes, and for ever when
   the clock stands. So whoever changes the sky has to ask for light again and again until two rounds are over: "the light" below.
+- The photo mode has a slider for the time of day. It moves the sky alone, not the actor's number, and puts the time from its beginning
+  back at the end. In co-op the world goes on meanwhile. A mod that draws the time it holds would take the photographer's light away.
 """
 
 from __future__ import annotations
@@ -25,12 +27,14 @@ from unrealsdk.unreal import WeakPointer
 
 from . import catalog
 from .daytime import DAY_SECONDS, SAME, Do, Order, distance
+from .helpers import attempt
 from .keeper import Region
 
 HOLD_FOR = 1.0e6                                  # seconds: "until something else is asked"
 PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock into its property a frame later: send again
 HAIR, DRAW_EVERY = 1.2e-7, 2                      # see World._keep; at every second step of the clock
 SETTLES = 3.0                                     # seconds after the last change until the light is surely right: twice 17 frames at 12 fps
+LONGEST_TURN = SETTLES / 36                       # light needs frames, not seconds: so much of a pause or of a long frame counts, not more
 LIGHT_EVERY, LIGHT_CALMLY = 0.1, 0.5              # seconds between two requests: after a change / while a weather is on its way
 LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
@@ -89,7 +93,7 @@ class World:
         self._stand: float | None = None          # where the clock stands
         self._sunk = 0.0                          # how far below that the time is that was sent last
         self._steps, self._forth = 0, False
-        self._now = 0.0
+        self._now, self._turned_at = 0.0, 0.0     # seconds of turns, without the pauses between them; and when the last turn was
         self._change = 0.0                        # seconds that the change needs which was just begun
         self._light_until = self._light_at = 0.0
         self._lit: float | None = None            # the time of day whose light was asked for last
@@ -98,7 +102,9 @@ class World:
         self._hand_until = 0.0                    # the same for a clock that the mod moves: only after a jump or a hand on the sun
         self._run_past = False                    # it was moved fast: one step too far and back, see _keep
         self._strolls = False                     # it is being moved slowly: the light follows in steps
-        self._scene = False                       # a cutscene has the light
+        self._scene = False                       # a cutscene or the photo mode has the light
+        self.photo = False                        # the host takes a photo
+        self._photo_at = 0.0                      # the time his picture shows
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -124,6 +130,7 @@ class World:
             return False
         before = self._actor()                    # None when that map is gone: the new actor may lie at the same address
         self._pc, self._actor = WeakPointer(pc), WeakPointer(actor)
+        self.photo = bool(attempt("photo mode", self._actors, pc, "KPhotoModePawn", otherwise=()))       # lives as long as the mode is on
         if before is None or before._get_address() != actor._get_address():
             self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
             self._pushes, self._based = [], None
@@ -329,12 +336,23 @@ class World:
             self._hand_until = self._rest_until
 
     def in_a_scene(self) -> bool:
-        """Whether a cutscene has sky and clock. It has a light of its own, too, so the world needs new one afterwards."""
+        """Whether a cutscene or the photo mode has sky and clock. They have a light of their own, too, so the world needs new one
+        afterwards, here and at the guests."""
         was, actor = self._scene, self._actor()
-        self._scene = actor is not None and bool(actor.bUseCinematicTimeOfDay)
+        self._scene = actor is not None and (self.photo or bool(actor.bUseCinematicTimeOfDay))
+        if self._scene and self.photo:
+            attempt("light for the photo", self._light_for_the_photo)
         if was and not self._scene:
             self._sky_changes(0.0)
+            self.settle()
         return self._scene
+
+    def _light_for_the_photo(self) -> None:
+        """The game asks for new light by the actor's number, and that stands while the photographer pulls the sun."""
+        at = float(_library("TimeOfDayBlueprintLibrary").GetTimeOfDay(self._pc()))
+        if abs(distance(self._photo_at, at)) > SAME:
+            self._photo_at = at
+            self._sky_changes(0.0)
 
     def _light_for(self, at: float, jumped: bool, by_hand: bool) -> None:
         """The clock goes to another time. A slow one gets one round of light every now and then, a jump until the light is right."""
@@ -353,8 +371,10 @@ class World:
             self._sky_changes(0.0)
 
     def light(self, now: float) -> None:
-        """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it."""
-        self._now = now
+        """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it. Whoever makes it
+        night and pauses the game gets no turn for minutes: the light still has to come afterwards."""
+        passed, self._turned_at = now - self._turned_at, now
+        self._now = now = self._now + min(max(passed, 0.0), LONGEST_TURN)
         if self._change:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
         if now >= self._light_until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):

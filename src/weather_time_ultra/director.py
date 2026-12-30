@@ -15,7 +15,7 @@ from typing import Any
 
 from . import letters
 from . import settings as s
-from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, resolve
+from .catalog import BARE, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of
 from .game import World, file_installed, language
 from .helpers import attempt
@@ -115,9 +115,9 @@ class Director:
             change.do()
 
     def keep_favourite(self, place: int) -> None:
-        """The weather that rules now gets a place among the favourites."""
-        look = self.look or self.ruling
-        if look in LOOKS:
+        """The weather one sees now gets a place among the favourites, whoever has decided about it."""
+        look = self.seen
+        if look:
             s.put(s.favourites, [look if i == place else s.favourite(i) for i in range(4)])
             self.say(self.t("say.kept", place + 1, self.name(look)))
         else:
@@ -155,6 +155,7 @@ class Director:
         if s.freeze.value and self.clock.frozen_at is not None:
             self.clock.freeze(self.clock.frozen_at)
         self.teller.load(saved.get("story"), self.played)
+        self.lottery.load(saved.get("drawn"), s.ticket_counts(), self.played)
 
     def save(self, time_too: bool = False) -> bool:
         """True when the settings file was written."""
@@ -169,6 +170,8 @@ class Director:
                 data["left"] = round(max(1.0, self.hold_until - self.played), 1)
         if self.clock.mode == "freeze" and self.clock.frozen_at is not None:
             data["frozen"] = round(self.clock.frozen_at, 6)
+        if s.lottery_on.value and self.lottery.current:
+            data["drawn"] = [self.lottery.current, self.lottery_left()]
         same = data == {key: value for key, value in old.items() if key != "time"}
         if s.carry.value and self._last_time is not None:
             data["time"] = round(self._last_time, 4)
@@ -201,7 +204,7 @@ class Director:
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
             attempt("give back the base sky", self.world.set_base, "", 5.0)
-        self.ready, self._off_at = False, self._last or None
+        self.ready, self._off_at = False, self._last or self._off_at
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
     def tick(self, now: float) -> None:
@@ -217,7 +220,8 @@ class Director:
                 attempt("weather", self._weather)
         if not self.ready:
             return
-        self.played += dt
+        if not self.world.photo:                  # nothing changes by itself while somebody looks for the right moment
+            self.played += dt
         if now >= self._step_at:
             passed = min(now - self._step_at + (STEP_SCRUB if self.clock.scrub else STEP), 0.5) if self._step_at else 0.0
             self._step_at = now + (STEP_SCRUB if self.clock.scrub else STEP)
@@ -267,11 +271,14 @@ class Director:
     def _time(self, dt: float) -> None:
         if self.world.in_a_scene() or (now := self.world.time) is None:
             return                                # a cutscene: whatever is wished for waits until it is over
-        self.natural = now if self.natural is None or not self.world.moved else (self._natural_now(self._last) + dt / self.world.day_length) % 1.0
+        if self.natural is None or not self.world.moved:
+            self.natural, self._off_at = now, None
+        else:
+            self.natural = (self._natural_now(self._last) + dt / self.world.day_length) % 1.0
         self._options_to_clock(now)
         if self._go_on is not None:
             before, self._go_on = self._go_on, None
-            if s.carry.value and self.clock.mode in ("game", "speed") and goes_on(now, before):
+            if s.carry.value and self.clock.jump_to is None and self.clock.mode in ("game", "speed") and goes_on(now, before):
                 self.clock.go(before)
                 now = before
         self._last_time = now
@@ -290,6 +297,17 @@ class Director:
         if self.mode == HOLD:
             return self.look
         return self.lottery.current if s.lottery_on.value else ""
+
+    @property
+    def seen(self) -> str:
+        """The look of the weather where the host stands. Empty when it is none of ours."""
+        look = self.ruling
+        if self.mode == HOLD and not self.teller.telling and self.place[0] == WORLD:
+            look = s.region_looks().get(self.climate, look)
+        if look in LOOKS:
+            return look
+        layer = next((region.shown for region in self.world.regions() if region.key == self.place), "")             # a mood, or the game's own
+        return look_of(layer) or next((name for name, own in self._fitting().items() if layer and own == layer), "")
 
     def _wanted(self, region: Region) -> Shown | None:
         climate = climate_of(region.sky, region.base)
@@ -338,8 +356,13 @@ class Director:
         return climate_of(*self.place)
 
     @property
+    def due(self) -> float | None:
+        """Where the clock stands, or will in a moment: during a cutscene a wish has to wait, and the next one builds on it."""
+        return self.world.time if self.clock.jump_to is None else self.clock.jump_to
+
+    @property
     def hour(self) -> float:
-        now = self.world.time
+        now = self.due
         return hour_of(now) if now is not None else 12.0
 
     def _stories(self) -> None:
@@ -422,10 +445,7 @@ class Director:
 
     def layer_name(self, layer: str) -> str:
         """The player's word for a layer of the game."""
-        for look in LOOKS.values():
-            if layer and layer in (look.layer, *look.twins.values()) and not look.base:
-                return self.name(look.name)
-        return layer or self.t("own_weather")
+        return self.name(look) if (look := look_of(layer)) else layer or self.t("own_weather")
 
     def let_go(self) -> None:
         """The weather the player has chosen goes, everything else stays."""
@@ -458,18 +478,18 @@ class Director:
         if self.mode == HOLD:
             self.hold_until = self.played + 60.0 * minutes if minutes else math.inf
 
-    def _fitting(self) -> list[str]:
-        """Every weather that can be had here as it is."""
+    def _fitting(self) -> dict[str, str]:
+        """Every weather that can be had here as it is, and its layer."""
         climate, sky, logic = self.climate, self.place[0], bool(s.world_logic.value)
-        return [name for name, look in LOOKS.items() if not (look.needs_file and not self.file)
-                and (shown := resolve(name, sky, climate, logic, self.file)) is not None and shown.look == name]
+        return {name: shown.layer for name, look in LOOKS.items() if not (look.needs_file and not self.file)
+                and (shown := resolve(name, sky, climate, logic, self.file)) is not None and shown.look == name}
 
     def any_fitting(self) -> str:
         fitting = [name for name in self._fitting() if name != self.look]
         return self.rng.choice(fitting) if fitting else ""
 
     def next_look(self, way: int) -> str:
-        names = self._fitting()
+        names = list(self._fitting())
         if not names:
             return ""
         place = names.index(self.look) if self.look in names else -1 if way > 0 else 0
@@ -489,7 +509,7 @@ class Director:
         return clock_text(now if now is not None else 0.0)
 
     def freeze(self, on: bool) -> None:
-        now = self.world.time
+        now = self.due
         if now is None or on == bool(s.freeze.value):
             return
         s.freeze.value = on
@@ -497,6 +517,7 @@ class Director:
             self.clock.freeze(now)
             self.say(self.t("say.frozen", clock_text(now)))
         else:
+            self.clock.mode = s.clock_mode()
             self.say(self.t("say.running"))
         self.save()
 

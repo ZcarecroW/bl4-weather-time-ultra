@@ -291,6 +291,11 @@ assert not set(LOOKS) & set(MOODS)               # a story means the mood, a pla
 GROUPS = ("vanilla", "dlc", "combo", "storm", "sky", "colour", "film")
 
 
+def look_of(layer: str) -> str:
+    """The look that shows this layer of the game, empty when there is none."""
+    return next((look.name for look in LOOKS.values() if layer and layer in (look.layer, *look.twins.values()) and not look.base), "")
+
+
 @dataclass(frozen=True)
 class Shown:
     """What one region is asked for. ``plain`` is the vanilla layer players without the file get to see."""

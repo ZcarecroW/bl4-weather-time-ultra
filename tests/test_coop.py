@@ -359,6 +359,8 @@ class Coop(unittest.TestCase):
         game = self.game(time=begin, saved=dict(se.SAVED), guests=1)
         self.assertLess(apart(game.sky.now, stood), 125, "the file is written every two minutes")
         self.assertLess(apart(game.guests[0].now, game.sky.now), 1)
+        self.assertTrue(game.sky.bTimeOfDayPaused, "after the jump it rests, for the friend's light")
+        game.run(3)
         self.assertFalse(game.sky.bTimeOfDayPaused)
         # the next map, on the same evening
         game.run(60)
@@ -372,6 +374,7 @@ class Coop(unittest.TestCase):
         game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS)]
         game.run(3)
         self.assertLess(apart(sky.now, stood), 8)
+        game.run(3)
         self.assertFalse(sky.bTimeOfDayPaused)
 
     def test_the_day_goes_on_only_where_that_disturbs_nothing(self) -> None:

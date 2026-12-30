@@ -300,6 +300,10 @@ class Library(standins.Library):
     def StartTimeOfDay(self, _ctx: Any) -> None:
         standins.CURRENT.game.sky.pause(False)
 
+    def GetTimeOfDay(self, _ctx: Any) -> float:
+        """What the sky shows, also in the photo mode, when the actor's own number stands still."""
+        return standins.CURRENT.game.sky.now
+
     def GetCurrentLanguage(self) -> str:
         return standins.CURRENT.game.language
 
@@ -481,6 +485,38 @@ class Session(standins.Game):
             for sky in (self.sky, *self.guests):
                 sky.tick(frame)
             self.sky.send()
+
+    def pause(self, seconds: float, frame: float = 0.05) -> None:
+        """The game is paused (alone only): the world stands, no camera is asked, so the mod gets no turn. The picture is still drawn."""
+        for _ in range(round(seconds / frame)):
+            self._now += frame
+            self.sky.light.frame(self.sky.shown)
+
+    def hitch(self, seconds: float) -> None:
+        """One single frame that takes so long, for example while the next part of the world is loaded."""
+        self.run(seconds, seconds)
+
+    # --- the game's photo mode [143ff111c, 148b7476e, 143ffe226]: a pawn of its own as long as it is on. Its slider moves the sky
+    # alone, not the number in the actor, and at the end the time from the beginning comes back. In co-op the world goes on meanwhile.
+    def photo_mode(self) -> None:
+        self._photo = standins.Thing("KPhotoModePawn")
+        self._photo_from = self.sky.now
+        self.zones.append(self._photo)
+
+    def photo_time(self, hour: float) -> None:
+        self.sky.now = hour / 24.0
+        self.sky.draw()
+
+    def photo_ends(self) -> None:
+        self.photo_time(self._photo_from * 24.0)
+        self.zones.remove(self._photo)
+
+    def photo_frames(self, seconds: float, frame: float = 0.05) -> None:
+        """Alone, with the world paused: the camera moves, so the mod gets its turns, but nothing else goes on."""
+        for _ in range(round(seconds / frame)):
+            self._now += frame
+            standins.call(standins.TICK, standins.Thing("CameraModifier"))
+            self.sky.light.frame(self.sky.shown)
 
     def do(self, wish: Any, seconds: float = 1.5) -> None:
         self.director.wishes.append(wish)

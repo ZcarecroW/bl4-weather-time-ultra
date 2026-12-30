@@ -51,6 +51,8 @@ class _Turn:
 
 # --- keys: only the window has one by default ----------------------------------------------------------------------------------------
 def open_the_window() -> None:
+    if _Turn.gone_at:
+        return                                    # the last words name what has to be deleted by hand: nothing takes their place
     if director.ready:
         window.open(get_pc(), time.perf_counter(), tuple(bind.key for bind in OPENERS))
     else:

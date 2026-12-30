@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
+from typing import Any
 
 MOST = 10
 # Everyday weather often, the spectacular ones as rare surprises.
@@ -32,6 +33,12 @@ class Lottery:
         low, high = sorted(minutes)
         self.until = now + 60.0 * times * self.rng.uniform(max(low, 0.5), max(high, 0.5))
         return self.current
+
+    def load(self, saved: Any, tickets: dict[str, int], now: float) -> None:
+        """[name, minutes left] from the last time, when that weather still has a ticket. So a playlist goes on where it was."""
+        name, left = saved if isinstance(saved, list) and len(saved) == 2 else ("", 0)
+        self.current = name if isinstance(name, str) and tickets.get(name) and type(left) is int and 0 <= left <= 120 * MOST else ""
+        self.until = now + 60.0 * left if self.current else 0.0
 
     def step(self, tickets: dict[str, int], minutes: tuple[float, float], now: float, in_order: bool = False) -> bool:
         if self.current and now < self.until:

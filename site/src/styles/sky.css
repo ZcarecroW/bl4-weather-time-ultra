@@ -13,17 +13,20 @@
 .sk-front { opacity: var(--f3); }
 .sk-bolt { opacity: var(--bo); }
 sky-stage { display: block; }
+.alive > svg, .sk-canvas { will-change: transform; }           /* a sheet of its own for each */
+.alive .sk-rotors { opacity: calc(1 - var(--f2) - var(--f3)); }
 .sk-canvas { position: absolute; inset: 0; inline-size: 100%; block-size: 100%; pointer-events: none; }
 .alive .sk-fall { display: none; }                      /* from here on the canvas draws it */
-.alive .sk-bolt { opacity: var(--flash, 0); }
-.alive::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: calc(var(--flash, 0) * 0.22); pointer-events: none; }
+.alive .sk-bolt { opacity: 0; }
+.sk-glare { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+/* in steps, as if drawn by hand: twelve pictures a second are enough for a comic, and the browser paints the land only that often */
 @media (prefers-reduced-motion: no-preference) {
-  .rotor { animation: spin 11s linear infinite; animation-play-state: var(--spin, paused); }      /* only the living pictures let them turn */
+  .rotor { animation: spin 11s steps(132) infinite; animation-play-state: var(--spin, paused); }      /* only the living pictures let them turn */
   .alive { --spin: running; }
   .alive.frozen { --spin: paused; }
-  .alive .sk-clouds { animation: drift 90s ease-in-out infinite alternate; }
-  .alive .sk-aurora { animation: wave 14s ease-in-out infinite alternate; transform-origin: 50% 40%; }
-  .alive .sk-stars { animation: twinkle 5s ease-in-out infinite alternate; }
+  .alive .sk-clouds { animation: drift 90s steps(340) infinite alternate; }
+  .alive .sk-aurora { animation: wave 14s steps(112) infinite alternate; transform-origin: 50% 40%; }
+  .alive .sk-stars { animation: twinkle 5s steps(12) infinite alternate; }
   .alive.frozen :is(.sk-clouds, .sk-aurora, .sk-stars) { animation-play-state: paused; }
 }
 @keyframes spin { to { transform: rotate(360deg); } }

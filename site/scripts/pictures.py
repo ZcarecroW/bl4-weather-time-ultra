@@ -7,6 +7,7 @@ repository. Needed after every change of the window or of its words. Uses the la
 a window, and sharp from the site's packages."""
 
 import argparse
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -23,14 +24,24 @@ await sharp(from).extract({ left: 130, top: 40, width: 1660, height: 1000 }).web
 
 
 def photograph(browser: str, page: Path, out: Path, width: int, height: int) -> None:
-    with tempfile.TemporaryDirectory(prefix="wtu_edge_", ignore_cleanup_errors=True) as profile:
-        subprocess.run([browser, "--headless=new", "--no-first-run", f"--user-data-dir={profile}", "--hide-scrollbars", "--force-device-scale-factor=1",
-                        f"--window-size={width},{height}", "--virtual-time-budget=2500", f"--screenshot={out}", page.as_uri()], check=True, capture_output=True)
-        for _ in range(60):                       # the browser returns before the file is there
-            if out.is_file() and out.stat().st_size:
-                return
-            time.sleep(0.25)
+    profile = page.with_suffix(".profile")        # one each, or the calls would share a browser
+    subprocess.run([browser, "--headless=new", "--no-first-run", f"--user-data-dir={profile}", "--hide-scrollbars", "--force-device-scale-factor=1",
+                    f"--window-size={width},{height}", "--virtual-time-budget=2500", f"--screenshot={out}", page.as_uri()], check=True, capture_output=True)
+    for _ in range(60):                           # the browser returns before the file is there
+        if out.is_file() and out.stat().st_size:
+            return
+        time.sleep(0.25)
     raise SystemExit(f"no picture: {out.name}")
+
+
+def clear(folder: Path) -> None:
+    """The browsers let go of their profiles a moment after the last picture."""
+    for _ in range(40):
+        shutil.rmtree(folder, ignore_errors=True)
+        if not folder.exists():
+            return
+        time.sleep(0.5)
+    print(f"please delete: {folder}")
 
 
 def main() -> None:
@@ -40,8 +51,8 @@ def main() -> None:
     wish = ask.parse_args()
     target = SITE / "src" / "assets" / "window"
     target.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="wtu_pictures_", ignore_cleanup_errors=True) as tmp, ThreadPoolExecutor(4) as pool:
-        folder = Path(tmp)
+    folder = Path(tempfile.mkdtemp(prefix="wtu_pictures_"))
+    with ThreadPoolExecutor(4) as pool:
 
         def scene(job: tuple[str, str]) -> None:
             tongue, name = job
@@ -55,6 +66,7 @@ def main() -> None:
         list(pool.map(scene, [(tongue, name) for tongue in ("en", "de") for name in SCENES]))
         subprocess.run(["node", str(SITE / "scripts" / "share.mjs"), str(folder / "share.html")], check=True, cwd=SITE)
         photograph(wish.browser, folder / "share.html", SITE / "public" / "og.png", 1200, 630)
+    clear(folder)
     print(f"{2 * len(SCENES)} pictures of the window, 1 to share")
 
 

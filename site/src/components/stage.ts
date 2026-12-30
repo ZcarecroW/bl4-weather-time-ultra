@@ -24,15 +24,17 @@ export class SkyStage extends HTMLElement {
   private from = 12; private way = 0; private trip = 1; private tripFor = 1;
   private speed = 0; private loop?: [number, number]; private back = false;
   private canvas!: HTMLCanvasElement; private pen!: CanvasRenderingContext2D; private grains: Grain[] = [];
-  private seen = false; private last = 0; private dirty = true; private now?: Paint; private then?: Paint;
-  private flash = 0; private nextFlash = 3; private running = 0;
+  private seen = false; private last = 0; private coloured = 0; private slow = 0; private dirty = true; private now?: Paint; private then?: Paint;
+  private bolts: SVGElement[] = []; private glare!: HTMLElement; private flash = 0; private nextFlash = 3; private running = 0;
 
   connectedCallback() {
     const { hour, region, look, sky } = this.dataset;
     this.hour = Number(hour); this.region = region as Region; this.look = look!; this.sky = JSON.parse(sky!) as Sky;
     this.canvas = document.createElement('canvas');
     this.canvas.className = 'sk-canvas';
-    this.append(this.canvas);
+    this.glare = document.createElement('div');
+    this.glare.className = 'sk-glare';
+    this.append(this.canvas, this.glare);
     this.pen = this.canvas.getContext('2d')!;
     new ResizeObserver(() => this.fit()).observe(this);
     new IntersectionObserver(([entry]) => { this.seen = entry.isIntersecting; this.wake(); }).observe(this);
@@ -74,8 +76,8 @@ export class SkyStage extends HTMLElement {
 
   private move(region: Region) {
     this.region = region;
-    const svg = this.querySelector('svg')!;
-    svg.innerHTML = layers(region, this.sky.c > 0.7, this.hasAttribute('data-crew'), svg.classList.contains('wide'));           // only our own fixed names go in here
+    const near = this.querySelector('.near')!, { land, front, spin } = layers(region, this.sky.c > 0.7, this.hasAttribute('data-crew'), near.classList.contains('wide'));
+    near.innerHTML = land + front; this.querySelector('.spin')!.innerHTML = spin;                 // only our own fixed names go in here
   }
 
   private wake() {
@@ -86,16 +88,20 @@ export class SkyStage extends HTMLElement {
     this.running = 0;
     if (!this.seen || document.hidden) return;
     const passed = Math.min((time - this.last) / 1000, 0.1);
+    this.slow = time - this.last > 90 ? this.slow + 1 : 0;
     this.last = time;
+    if (this.slow > 1) {                      // a device that cannot follow gets the finished picture at once instead of a slide show
+      if (this.trip < 1) { this.trip = 1; this.hour = (this.from + this.way + 48) % 24; }
+      this.blend = 1; this.dirty = true; this.slow = 0;
+    }
     const moving = this.blend < 1 || this.trip < 1;
     if (this.blend < 1) { this.blend = Math.min(1, this.blend + passed / this.blendFor); this.dirty = true; }
     if (this.trip < 1) { this.trip = Math.min(1, this.trip + passed / this.tripFor); this.hour = (this.from + this.way * ease(this.trip) + 24) % 24; this.dirty = true; }
     if (this.speed && !this.frozen && !moving) this.tick(passed);
-    if (this.dirty) this.colour();
+    if (this.dirty && (time - this.coloured > 40 || !moving)) { this.coloured = time; this.dirty = false; this.colour(); }      // new colours paint everything: 25 times a second will do
     const still = calm.matches || this.frozen;
     this.fall(still ? 0 : passed);
     if (!still || moving || this.dirty) this.running = requestAnimationFrame((t) => this.frame(t));
-    this.dirty = false;
   }
 
   private tick(passed: number) {
@@ -182,8 +188,13 @@ export class SkyStage extends HTMLElement {
       this.nextFlash -= passed;
       if (this.nextFlash <= 0) { this.flash = 1; this.nextFlash = 4 + Math.random() * 7 / now.bolt; }
     }
-    this.flash = passed ? Math.max(0, this.flash - passed * 1.8) : 0;
-    this.style.setProperty('--flash', this.flash.toFixed(2));
+    // set on the two things that flash, never as a variable of the stage: that would make the browser work out the whole drawing anew in every frame
+    const flash = passed ? Math.max(0, this.flash - passed * 1.8) : 0;
+    if (flash !== this.flash || this.bolts[0] !== this.querySelector('.sk-bolt')) {
+      this.flash = flash; this.bolts = [...this.querySelectorAll<SVGElement>('.sk-bolt')];
+      for (const bolt of this.bolts) bolt.style.opacity = flash.toFixed(2);
+      this.glare.style.opacity = (flash * 0.22).toFixed(2);
+    }
   }
 
   private wrap(g: Grain, w: number, h: number) {

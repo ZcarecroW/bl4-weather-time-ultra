@@ -119,10 +119,16 @@ function pine(x: number, base: number, h: number, ink: Ink, roll: () => number):
     + stroke(ink, line(wobbled, true), 0.7);
 }
 
-function turbine(x: number, base: number, h: number, ink: Ink): string {
-  const blade = `<path d="M-5 0L-9 ${n(-h * 0.2)}L-2 ${n(-h * 0.52)}L5 ${n(-h * 0.2)}L5 0Z" fill="var(--l2)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.6)}" stroke-linejoin="round"/>`;
-  return `<path d="M${n(x - 9)} ${n(base)}L${n(x - 4)} ${n(base - h)}L${n(x + 4)} ${n(base - h)}L${n(x + 9)} ${n(base)}Z" fill="var(--l2s)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.7)}" stroke-linejoin="round"/>`
-    + `<g transform="translate(${n(x)} ${n(base - h)})"><g class="rotor">${blade}<g transform="rotate(120)">${blade}</g><g transform="rotate(240)">${blade}</g><circle r="8" fill="var(--l2)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.6)}"/></g></g>`;
+const MILLS: Point[] = [[1240, 460], [1420, 540], [330, 450]];
+const mast = ([x, top]: Point, base: number, ink: Ink) =>
+  `<path d="M${n(x - 9)} ${n(base)}L${n(x - 4)} ${n(top)}L${n(x + 4)} ${n(top)}L${n(x + 9)} ${n(base)}Z" fill="var(--l2s)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.7)}" stroke-linejoin="round"/>`;
+/** The blades, apart from the land: in the living pictures they turn, and then only they are painted anew. */
+function blades(ink: Ink): string {
+  return MILLS.map(([x, top], i) => {
+    const h = [250, 190, 290][i];
+    const blade = `<path d="M-5 0L-9 ${n(-h * 0.2)}L-2 ${n(-h * 0.52)}L5 ${n(-h * 0.2)}L5 0Z" fill="var(--l2)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.6)}" stroke-linejoin="round"/>`;
+    return `<g transform="translate(${x} ${top})"><g class="rotor">${blade}<g transform="rotate(120)">${blade}</g><g transform="rotate(240)">${blade}</g><circle r="8" fill="var(--l2)" stroke="var(--ink)" stroke-width="${n(ink.width * 0.6)}"/></g></g>`;
+  }).join('');
 }
 
 /** A mast that has seen better days, with cables. */
@@ -168,7 +174,7 @@ export function lands(): Record<string, string> {
     + [250, 300, 372, 430, 980, 1035, 905].map((x, i) => pine(x, 775 + (i % 3) * 6, 84 + r2() * 56, MID, r2)).join('') + FOG(2)
     + [1290, 1370, 1462, 60].map((x) => pine(x, 836, 150 + r2() * 60, NEAR, r2)).join('') + ridge(860, 80, NEAR, r2, 4);
   const grass = hills(650, 130, FAR, r3, 4) + mesa(1010, 640, 230, 260, FAR, r3) + mesa(1290, 640, 150, 180, FAR, r3) + FOG(1)
-    + turbine(1240, 710, 250, MID) + turbine(1420, 730, 190, MID) + hills(770, 120, MID, r3, 3) + turbine(330, 740, 290, MID) + FOG(2) + ridge(860, 90, NEAR, r3, 6);
+    + mast(MILLS[0], 710, MID) + mast(MILLS[1], 730, MID) + hills(770, 120, MID, r3, 3) + mast(MILLS[2], 740, MID) + FOG(2) + ridge(860, 90, NEAR, r3, 6);
   const crater = mesa(-60, 660, 520, 300, FAR, r4) + mesa(1080, 660, 620, 340, FAR, r4) + mesa(520, 660, 240, 90, FAR, r4) + mesa(800, 660, 220, 120, FAR, r4) + FOG(1)
     + fill(MID, 'M-10 748L1610 728V940H-10Z') + `<path d="M560 742L640 756L700 744L790 762L880 746L1010 758L1120 742" fill="none" stroke="var(--lamp)" stroke-width="9" stroke-linejoin="round"/>` + mesa(120, 760, 230, 170, MID, r4) + mesa(1240, 760, 280, 230, MID, r4) + FOG(2)
     + pylon(420, 815, 170, NEAR, -40) + ridge(850, 100, NEAR, r4, 13);
@@ -204,6 +210,7 @@ export function weather(): Record<string, string> {
     snow: `<path fill="none" stroke="var(--p)" stroke-width="13" stroke-linecap="round" d="${scatter(105, (x, y) => `M${n(x)} ${n(y)}h.1`)}"/><path fill="none" stroke="var(--p)" stroke-width="22" stroke-linecap="round" d="${scatter(26, (x, y) => `M${n(x)} ${n(y)}h.1`)}"/>`,
     dust: `<path fill="none" stroke="var(--p)" stroke-width="8" stroke-linecap="round" opacity=".75" d="${scatter(80, (x, y) => `M${n(x)} ${n(y)}q${n(50 + roll() * 50)} ${n(-14 + roll() * 28)} ${n(110 + roll() * 150)} ${n(-6 + roll() * 12)}`)}"/>`,
     pollen: `<path fill="none" stroke="var(--p)" stroke-width="12" stroke-linecap="round" opacity=".9" d="${scatter(60, (x, y) => `M${n(x)} ${n(y)}h.1`)}"/>`,
+    rotors: blades(MID),
     bolt: `<path d="M1085 40L985 300L1062 292L960 560L1190 246L1106 252L1196 40Z" fill="#fff6c8" stroke="var(--ink)" stroke-width="8" stroke-linejoin="round"/>`,
   };
 }

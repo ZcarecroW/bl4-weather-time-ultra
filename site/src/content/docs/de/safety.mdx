@@ -4,6 +4,8 @@ description: Was Weather & Time Ultra auf deinem PC darf und was nicht, was sie 
 lead: Eine Skript-Mod ist ein Programm mit deinen Rechten, also ist die Frage richtig. Hier ist die ganze Antwort.
 sky: { look: cathedral_light, hour: 9, region: grass }
 ---
+import { Code } from '@astrojs/starlight/components';
+import releases from '../../../data/release.json';
 
 ## Was sie auf deinem PC tut
 
@@ -28,9 +30,7 @@ Hol sie dir nur von [dieser Seite](/bl4-weather-time-ultra/de/download/) oder au
 
 Veröffentlichte Versionen sind gesperrt. Niemand kann ihre Dateien danach noch ändern, auch der Autor nicht. Mit der [GitHub CLI](https://cli.github.com/) kannst du dir das bestätigen lassen:
 
-```sh wrap
-gh release verify-asset v0.13.0-alpha weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra
-```
+<Code lang="sh" wrap code={`gh release verify-asset ${releases[0].tag} weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra`} />
 
 Mit Python und dem Quelltext vergleichst du die Mod Datei für Datei:
 

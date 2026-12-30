@@ -4,6 +4,8 @@ description: What Weather & Time Ultra can and cannot do on your PC, what it cos
 lead: A script mod is a program with your rights, so it is right to ask. Here is the whole answer.
 sky: { look: cathedral_light, hour: 9, region: grass }
 ---
+import { Code } from '@astrojs/starlight/components';
+import releases from '../../data/release.json';
 
 ## What it does on your PC
 
@@ -28,9 +30,7 @@ Only take it from [this site](/bl4-weather-time-ultra/download/) or the [release
 
 Published versions are locked. Nobody can change their files afterwards, not even the author. With the [GitHub CLI](https://cli.github.com/) you can have that confirmed:
 
-```sh wrap
-gh release verify-asset v0.13.0-alpha weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra
-```
+<Code lang="sh" wrap code={`gh release verify-asset ${releases[0].tag} weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra`} />
 
 With Python and the source you can compare the mod file by file:
 

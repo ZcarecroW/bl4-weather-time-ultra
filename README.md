@@ -4,7 +4,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 [Deutsch weiter unten](#deutsch)
 
-> **Status: alpha (0.12.0-alpha), not yet tried in the running game.** Everything was built from the game's own code and data (build 26007962, v1.11) and tested in a simulated co-op session. The first live test is still to come; what it has to prove is in [docs/live-test.md](docs/live-test.md).
+> **Status: alpha (0.13.0-alpha).** The version before was tried in the running game and worked; what is new in this one, above all the light of the world, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
 
 ![The window](docs/window.png)
 *Drawn from the layout by the tests, not a screenshot from the game.*
@@ -15,17 +15,23 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 - Freeze time at any moment. It stands for every player, also for friends who join later.
 - Choose any time, pull the sun along the time bar, rewind or fast forward while you hold a key, own speed for day and night (0 to 60x).
 - Real clock of your PC, a loop between two times, or leave out the night (or the day).
+- **The world gets as dark as the sky.** After a jump from day to night the game itself leaves the world lit as before, for minutes, or for ever when time stands still. The mod asks the game for the right light.
+- 18 times of day and 9 ready-made loops: endless sunset, always night, a day in ten minutes.
 - The day goes on where it stood. The game itself begins the morning, day, evening or night anew with every start and every map, so short sessions never see a night.
 
-**58 weathers**
-- 16 vanilla weathers and 14 combinations of the game's own skies: every player sees them, nobody but you needs a file.
-- 24 brand-new ones: crystal air without the grey fog, a night in which you can see, thunder fury, whiteout, ember storm, aurora, solar eclipse, blood moon, golden rain, acid storm, vaporwave, noir and more. They need the optional weather file.
+**174 weathers**
+- 16 vanilla weathers and 60 combinations of the game's own skies: every player sees them, nobody but you needs a file.
+- 94 brand-new ones: crystal air without the grey fog, a night in which you can see, thunder fury, hurricane, wall of dust, aurora in four colours, eclipses, moons, nebula, golden rain, cherry blossoms, confetti, noir, sepia, neon rain and many more. They need the optional weather file.
 - 4 weathers from DLC maps.
 
-**41 weather stories**
+**123 weather stories**
 The sky builds up, hesitates, breaks loose or simply passes by. Stories branch, take detours, end early or come back once more, so the same one never runs twice in the same way. Four moods: real nature, dread, cosmic, madness.
 
-**Weather lottery** with your own chances and durations, or a playlist in your own order.
+**Weather lottery** with your own chances and durations, twelve ready-made mixes (winter, storm chasers, magic nights, cinema ...), or a playlist in your own order.
+
+**A window that explains itself.** Point at anything, and the column on the right says what it does, who sees it, and what else it would change. If two settings exclude each other, the window shows you what would have to give way, and you decide. A start page has the most important things and shows who decides about sky and clock right now.
+
+**In every language of the game**, by itself in the one your game runs in: English, French, Italian, German, Spanish (Spain and Latin America), Brazilian Portuguese, Polish, Russian, Japanese, Korean, Chinese (simplified and traditional), Thai. The translations are made with AI; [better words are welcome](src/weather_time_ultra/words).
 
 **World logic** (can be switched off): a storm is rain in the Fadefields, snow in the Terminus Range and dust in the Carcadia Burn, and DLC maps keep their own weather. Off: any weather anywhere.
 
@@ -43,9 +49,9 @@ The window marks every tile: green = everyone sees it, purple = with the file, b
 
 1. Install the [Borderlands 4 Python SDK](https://bl-sdk.github.io/oak2-mod-db/) (oak2-mod-manager 0.3 or newer).
 2. Download one of the two:
-   - **Quick:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/weather_time_ultra.sdkmod). Put it into `Borderlands 4/sdk_mods/`, do not unpack it.
-   - **With the 24 new weathers:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/weather_time_ultra_with_weather_file.zip). Unpack it into the folder `Borderlands 4`.
-3. Friends who want to see the new weathers too only need [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
+   - **Quick:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra.sdkmod). Put it into `Borderlands 4/sdk_mods/`, do not unpack it.
+   - **With the 94 new weathers:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra_with_weather_file.zip). Unpack it into the folder `Borderlands 4`.
+3. Friends who want to see the new weathers too only need [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, no SDK.
 4. Start the game and press **F2** in the world. The mod is on from the first start; switch it off and on in the SDK's mod menu (`mods` in the console).
 
 The window works with the mouse, the arrow keys and a controller (D-pad, A, B, shoulder buttons for the tabs; choose a button that opens it in the mod menu). All other keys are unbound; you find them in the same place: freeze, rewind, fast forward, day/night, next weather, surprise, tell a story, four favourites.
@@ -54,7 +60,7 @@ All versions: [Releases](https://github.com/ZcarecroW/bl4-weather-time-ultra/rel
 
 ## Remove it, without a trace
 
-In the window: SETTINGS, **REMOVE THE MOD**, twice. Weather, clock and input go back to the game, the settings and the mod file are deleted. If you use the weather file, close the game and delete `OakGame/Content/Paks/WeatherTimeUltra_999_P.pak`: the game holds it open while it runs.
+In the window: Settings, **Remove the mod**, twice. Weather, clock and input go back to the game, the settings and the mod file are deleted. If you use the weather file, close the game and delete `OakGame/Content/Paks/WeatherTimeUltra_999_P.pak`: the game holds it open while it runs.
 
 By hand, with the game closed, it is these three files, and there are no others:
 
@@ -98,28 +104,32 @@ Made with the help of AI (Claude). MIT licence. Not affiliated with Gearbox or 2
 
 Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop. **Nur der Host installiert die Mod.**
 
-> **Stand: Alpha (0.12.0-alpha), noch nicht im laufenden Spiel ausprobiert.** Alles entstand aus dem Code und den Daten des Spiels (Build 26007962, v1.11) und wurde in einer simulierten Koop-Sitzung getestet. Der erste Live-Test steht noch aus: [docs/live-test.md](docs/live-test.md).
+> **Stand: Alpha (0.13.0-alpha).** Die Version davor wurde im laufenden Spiel ausprobiert und lief; das Neue in dieser, vor allem das Licht der Welt, ist bisher nur in einer simulierten Koop-Sitzung getestet. Was der Live-Test zeigen muss: [docs/live-test.md](docs/live-test.md).
 
 - **Zeit, für alle gleich:** anhalten, frei wählen, vor- und zurückspulen, eigenes Tempo für Tag und Nacht, echte Uhr, Schleife zwischen zwei Zeiten, Nacht oder Tag auslassen. Auch wer später beitritt, sieht die angehaltene Zeit.
+- **Die Welt wird so dunkel wie der Himmel.** Nach einem Sprung vom Tag in die Nacht lässt das Spiel selbst die Welt minutenlang taghell, bei angehaltener Zeit sogar für immer. Die Mod fordert beim Spiel das richtige Licht an.
+- **18 Tageszeiten und 9 fertige Schleifen:** endloser Sonnenuntergang, immer Nacht, ein Tag in zehn Minuten.
 - **Der Tag geht weiter**, wo er stand. Das Spiel selbst fängt Morgen, Tag, Abend oder Nacht bei jedem Start und jeder Karte neu an, deshalb sieht man in kurzen Sitzungen nie eine Nacht.
-- **58 Wetter:** 16 Originalwetter und 14 Kombinationen sehen alle ohne Datei. 24 ganz neue brauchen die Wetterdatei, dazu kommen 4 aus DLC-Karten.
-- **41 Wettergeschichten**, die sich verzweigen, Umwege nehmen, verpuffen oder noch einmal zurückkommen.
-- **Wetterlotterie** mit eigenen Chancen oder als Playlist in deiner Reihenfolge.
-- **Weltlogik** (abschaltbar): Ein Sturm ist Regen in den Fadefields, Schnee in der Terminus Range und Staub im Carcadia Burn.
+- **174 Wetter:** 16 Originalwetter und 60 Kombinationen sehen alle ohne Datei. 94 ganz neue brauchen die Wetterdatei, dazu kommen 4 aus DLC-Karten.
+- **123 Wettergeschichten**, die sich verzweigen, Umwege nehmen, verpuffen oder noch einmal zurückkommen.
+- **Wetterlotterie** mit eigenen Chancen, zwölf fertigen Mischungen oder als Playlist in deiner Reihenfolge.
+- **Ein Fenster, das sich selbst erklärt:** Zeig auf etwas, und die Spalte rechts sagt, was es tut, wer es sieht und was sich sonst noch ändert. Schließen sich zwei Einstellungen aus, zeigt dir das Fenster, was weichen müsste, und du entscheidest.
+- **In allen 14 Sprachen des Spiels**, von allein in der, in der dein Spiel läuft.
+- **Weltlogik** (abschaltbar): Ein Sturm ist Regen in den Welkfeldern, Schnee in der Terminus-Weite und Staub im Ödland von Carcadia.
 
 **Installation**
 1. [Python-SDK für Borderlands 4](https://bl-sdk.github.io/oak2-mod-db/) installieren.
 2. Eins von beiden herunterladen:
-   - **Schnell:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/weather_time_ultra.sdkmod) nach `Borderlands 4/sdk_mods/` legen, nicht entpacken.
-   - **Mit den 24 neuen Wettern:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/weather_time_ultra_with_weather_file.zip) in den Ordner `Borderlands 4` entpacken.
-3. Freunde, die die neuen Wetter auch sehen möchten, brauchen nur [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.12.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, kein SDK. Ohne Datei sehen sie das ähnlichste Originalwetter.
+   - **Schnell:** [weather_time_ultra.sdkmod](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra.sdkmod) nach `Borderlands 4/sdk_mods/` legen, nicht entpacken.
+   - **Mit den 94 neuen Wettern:** [weather_time_ultra_with_weather_file.zip](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/weather_time_ultra_with_weather_file.zip) in den Ordner `Borderlands 4` entpacken.
+3. Freunde, die die neuen Wetter auch sehen möchten, brauchen nur [WeatherTimeUltra_999_P.pak](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.13.0-alpha/WeatherTimeUltra_999_P.pak) in `Borderlands 4/OakGame/Content/Paks/`, kein SDK. Ohne Datei sehen sie das ähnlichste Originalwetter.
 4. Spiel starten und in der Welt **F2** drücken. Die Mod ist ab dem ersten Start eingeschaltet; aus und an geht es im Mod-Menü des SDK (`mods` in der Konsole).
 
 Das Fenster lässt sich mit Maus, Pfeiltasten und Controller bedienen. Die Sonne kannst du auf der Zeitleiste ziehen.
 
 **Etwas geht nicht?** `wtu` in die SDK-Konsole eingeben: Die Mod sagt dann, was sie sieht und was schiefging, auch welche andere Mod dieselbe Taste benutzt.
 
-**Restlos entfernen:** Im Fenster unter EINSTELLUNGEN zweimal auf **MOD ENTFERNEN**. Wetter, Uhr und Eingabe gehen ans Spiel zurück, Einstellungen und Mod werden gelöscht. Nur die Wetterdatei löschst du selbst, sobald das Spiel geschlossen ist, weil das Spiel sie offen hält. Von Hand sind es genau diese drei Dateien: `sdk_mods/weather_time_ultra.sdkmod`, `sdk_mods/settings/weather_time_ultra.json` und `OakGame/Content/Paks/WeatherTimeUltra_999_P.pak`.
+**Restlos entfernen:** Im Fenster unter "Einstellungen" zweimal auf **Mod entfernen**. Wetter, Uhr und Eingabe gehen ans Spiel zurück, Einstellungen und Mod werden gelöscht. Nur die Wetterdatei löschst du selbst, sobald das Spiel geschlossen ist, weil das Spiel sie offen hält. Von Hand sind es genau diese drei Dateien: `sdk_mods/weather_time_ultra.sdkmod`, `sdk_mods/settings/weather_time_ultra.json` und `OakGame/Content/Paks/WeatherTimeUltra_999_P.pak`.
 
 **Leistung und Sicherheit:** Beim Spielen kostet die Mod nur wenige hundertstel Millisekunden pro Bild. Sie nutzt kein Netzwerk, startet keine Programme und schreibt nur ihre eine Einstellungsdatei. Mehr dazu, auch wie du einen Download prüfst: [SECURITY.md](SECURITY.md).
 

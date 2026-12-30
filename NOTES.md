@@ -2,7 +2,7 @@
 
 - Layer of the weather file: `oak2.proto_352400`. Never change it: a renamed layer would stand beside an old file instead of replacing it.
 - Names of the new weathers start with `WTU_` and are saved in settings and asked for over the network: never rename one, only add.
-- `src/weather_time_ultra/` is the mod (folder name = package name). Only `game.py`, `window.py` and `canvas.py` touch game objects. Wrap what may fail in `helpers.attempt`: it logs once and shows up in `wtu`.
+- `src/weather_time_ultra/` is the mod (folder name = package name). Only `game.py`, `window.py` and `canvas.py` touch game objects. Who does what: `director.py` decides about sky and clock, `rules.py` knows what excludes what, `window.py` is input and bricks, `pages.py` what stands on the pages, `letters.py` how wide a text is, `words/` the languages, `presets.py` loops and mixes, `book_*.py` the stories. Wrap what may fail in `helpers.attempt`: it logs once and shows up in `wtu`.
 - Performance: only tell the game what changed, and do nothing in most frames. `python -I tests/cost.py -v` shows who asks how often; budgets stand in `tests/test_cost.py`. The window describes itself anew after each change (`Window._draw` makes a list of `Part`s), `canvas.Stage` finds the differences.
 - Security: what the mod may import and call is the list in `tests/test_safety.py`. Whoever adds to it gives the reason in `docs/how-it-works.md` and `SECURITY.md`. Objects of the game that are kept: `WeakPointer`, also in dicts.
 - `tests/session.py` holds the rules of the game's network and clock. If the live test shows something else, correct the rule there first, then the mod.
@@ -10,6 +10,10 @@
 - Releases are **locked** since 2026-12-30 ("immutable releases" in the settings of the repository, switched on at the wish of the owner): after publishing, files and tag can never be changed. A mistake means a new number. The script fills a draft and publishes it at the end, as the lock needs it. Versions up to 0.12.0 are not locked.
 - **Every release is an alpha (`x.y.z-alpha`, a pre-release on GitHub) until the owner has tried the mod in the running game** (2026-12-30). Each one carries the `.sdkmod`, a zip in game layout with the weather file, the pak alone and checksums.
 - After a game patch: rebuild the weather file, run the tests, `sdk check`, compare `docs/how-it-works.md` with the new build if anything about time or weather was in the patch notes.
+
+- **Texts:** `words/en.py` is the original, all other files have the same keys in the same order (a test compares them). A new text goes into all 14 files. Every button needs an explanation (`_about`), a test opens every page in every language and measures.
+- **A new setting that can get in the way of another one** gets its rule in `rules.py`, never a silent change: `tests/test_rules.py` tries random wishes in random states, and complains when something changes that was not announced, or when a wish has no effect. Values that never go together are not offered at all.
+- **Whoever changes the sky** must tell the light (`World._sky_changes`), or the world stays lit as before. `tests/test_light.py`.
 
 ## Decisions of the owner (interview of 2026-12-30)
 
@@ -19,8 +23,10 @@
 - Quiet time between stories "balanced" by default, adjustable. World logic on by default, can be switched off. Dense weather stays dense.
 - Control centre with tabs; messages only for own actions by default; continue after a restart by default. All of it adjustable.
 
+- After the first test in the game (2026-12-30, version 0.12.0: "everything seems to work"): all languages of the game, by default the one the game runs in; everything explained in the window itself, nobody should need a manual; settings that exclude each other are shown and the player decides; three times as many weathers and stories.
+
 - **The mod leaves nothing behind** (very important to the owner, 2026-12-30): no file besides the settings file, nothing in the save, everything given back when it goes. Every new feature is checked for that first and added to `tests/test_leaving.py`; the facts stand in `docs/how-it-works.md`.
 
 ## Open until the live test
 
-Everything in `docs/live-test.md`. Weakest points: how the 24 new weathers look (numbers are safe, taste is not proven), whether the neutral layer is needed or enough, DLC maps with `bEnableWeather` off.
+Everything in `docs/live-test.md`. Weakest points: the light after a jump (read in the code, not seen), how the 94 new weathers look (numbers are safe, taste is not proven), the game's font in the window, DLC maps with `bEnableWeather` off. The translations were made by AI and read by nobody who grew up with the language, except German.

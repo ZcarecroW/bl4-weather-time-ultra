@@ -1,6 +1,6 @@
 # How it works, and how sure that is
 
-Build 26007962 (v1.11.0-4906557). Marks: **[code]** read in the game's machine code or its decompilation, **[data]** read in the game's data tables, **[live]** seen in the running game by the authors of other published mods, **[sim]** tested here in a simulation of the rules marked [code]. Nothing was run in the game by this project yet.
+Build 26007962 (v1.11.0-4906557). Marks: **[code]** read in the game's machine code or its decompilation, **[data]** read in the game's data tables, **[live]** seen in the running game by the authors of other published mods, **[sim]** tested here in a simulation of the rules marked [code]. Version 0.12.0 was tried in the running game by the owner and worked; the section "The light of the world" is newer.
 
 ## Why time ran on for guests
 
@@ -29,6 +29,24 @@ Writing a push-model property from Python marks nothing, so `actor.bTimeOfDayPau
 - **Standing clock:** a weather fades by a timer, but the blend is only drawn when the clock moves or a new time arrives. [code] A clock that really stands would show a new weather late or not at all. So the sky is drawn anew five times a second with `OnRep_TimeOfDay`, which does not ask whether the time is new and passes on only values that changed [code: 1411b2ec4, 1411aad80]: weather and fog move, the sun does not. A guest's game only does this when the number it receives has changed, so with guests the time goes 0.00000012 of a day forth and back: two steps of a 32-bit number, 0.00004 degrees of sun. Unreal ignores less than 0.0001 degrees. This costs a few bytes per second and guest.
 - **Cutscenes** use the cinematic time themselves; the mod keeps its hands off meanwhile.
 
+## The light of the world
+
+The sun is a lamp of its own and follows the clock at once. But most of the light in the shade, and nearly all of it at night, is what the sky throws on the world, and that is a picture of its own (sky light, environment map). Making it costs the graphics card something, so Gearbox renews it only on demand (`r.Gbx.SkyLight.OnDemandSkyEnvMapUpdate`), and the demand has a rule. [code: 140fa3984, 142f8f540]
+
+1. Whenever a value of the sky changes, the actor compares its `TimeOfDay` with the time of the last request. Is it 15 minutes of the game's day later (`SkyLightEnvMapUpdateFrequency`), about 70 seconds, or earlier, it asks for new light. The arrival of new clouds and a new weather also ask.
+2. The renderer makes the picture in a round of 17 frames. Requests that come meanwhile are forgotten: the round ends by clearing the wish.
+3. The sky that a round uses was looked at **when the round before ended**. The world is always one round behind.
+
+As long as the day goes its way nobody can notice: two rounds differ by a few minutes of sun. After a jump from noon to midnight the first round still shows noon, and the next one comes 70 seconds later. With frozen time it never comes, because the time does not move any more. A mod that freezes with the "cinematic" time never moves `TimeOfDay` at all, so there the world stays lit as before in any case.
+
+What this mod does:
+
+- After each jump, while the clock is moved, and while a weather is on its way it calls the game's own `SkyLightComponent.GbxTriggerSkyEnvMapUpdate()`, ten times a second until three seconds after the last change: enough for two rounds even at 12 frames per second. Then it is quiet again.
+- **Guests** have no mod that could ask. Their game asks by itself when the time it receives is earlier than at the last request. So after a jump the clock stands for three seconds and sinks by 0.000001 of a day with each step, 0.0004 degrees of sun: each step is a request. After the sun was pulled fast, the last request may be 14 minutes old; then the guests are sent once beyond the 15 minutes and back. [sim]
+- With a running clock a guest's light follows a change of **weather** as slowly as it does in the game without the mod.
+
+`tests/session.py` has this rule for every machine; the first tests in `tests/test_light.py` show that the mistake is there without the mod's help.
+
 ## The weather here
 
 - `TransitionWeatherLayer` on the actor or on a `TimeOfDayVolume` changes the weather of one region, for everybody. [code, live]
@@ -40,7 +58,19 @@ Writing a push-model property from Python marks nothing, so `actor.bTimeOfDayPau
 
 ## The weather file
 
-One small data table layer (`oak2.proto_352400`) in a pak. It adds 35 layers with own numbers to 11 skies and changes nothing the game has. The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 11 skies and changes nothing the game has. The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+
+## What excludes what
+
+Many settings want the same thing: a chosen weather, a story, the lottery and the game want the sky; frozen time, a loop, the real clock, "leave out the night" and a story want the clock. Who goes first is fixed (the start page shows it), but a lower one would then be without effect, and nobody would know why.
+
+`rules.py` holds every wish of the player as a question: what is wanted, and what would have to give way for it to have an effect. If there is something, the window shows it before anything happens; "no" changes nothing. Things that only wait and go on by themselves are no reason to ask; the page shows them with a button that ends the waiting. By key nobody can be asked: the wish counts, and the message says what gave way. In the SDK's own menu there are only settings that exclude nothing.
+
+`tests/test_rules.py` puts the mod into random states, has random wishes and demands three things: the wish has an effect, nothing changes that was not announced, and "no" means no. [sim]
+
+## Languages
+
+The words are Python files with the same keys, one per language; only the one in use is loaded. The language comes from the game (`KismetInternationalizationLibrary.GetCurrentLanguage`). Names of regions and things (Welkfelder, ヴォルト, Skarbiec) are the ones the game uses in that language. The window writes in the game's own font `Industry`, which has faces for Japanese, Korean, both kinds of Chinese and Thai [data]; if it cannot be found, in the engine's. `letters.py` knows how wide the letters are, breaks lines and makes a text smaller that would not go into its place.
 
 ## The day goes on
 
@@ -56,10 +86,10 @@ Each touch of the game through the SDK costs about a hundredth of a millisecond,
 |---|---|---|
 | playing, with or without frozen time | 0.02 ms | 0.3 ms |
 | window open | 0.2 to 0.4 ms | 0.7 ms |
-| opening a tab for the first time | up to 4.3 ms, for 5 to 21 frames | 4.3 ms |
-| a click | | 0.1 ms |
+| opening a page for the first time | up to 4.3 ms, for 5 to 25 frames | 4.3 ms |
+| a click | | 0.2 ms |
 
-The prices per touch are other people's measurements, so these are estimates; `wtu` measures on your PC. `tests/test_cost.py` keeps the budgets. The graphics card has nothing extra to do: the new weathers use the game's own fog, light and particles within the range of the game's own skies, and the game limits by itself how often the shadows of a moving sun are drawn.
+The prices per touch are other people's measurements, so these are estimates; `wtu` measures on your PC. `tests/test_cost.py` keeps the budgets. The graphics card has little extra to do: while the sky changes, the light of the world is made in one round after the other, as Unreal does it all the time by default, and afterwards only on demand again; the new weathers use the game's own fog, light and particles within the range of the game's own skies, and the game limits by itself how often the shadows of a moving sun are drawn.
 
 ## What stays behind when the mod is gone
 
@@ -82,6 +112,6 @@ The lines in `unrealsdk.log` disappear with the next start: the SDK empties that
 - No network code, no files except the SDK's own settings file, no other programs, no third-party packages. The only files it can delete are the three named above, by their exact names, and only after two clicks.
 - One direct memory write: the byte 0 or 1 of a reflected bool (`set_flag` in `game.py`), at the offset the running game reports. No fixed addresses, no code patches.
 - Values from the settings file are checked for type and range before use. `tests/test_safety.py` fills all of them with rubbish and plays.
-- What the mod may import and call is a fixed list in the same test. Every object of the game that is kept for longer than a frame is a weak pointer.
+- What the mod may import and call is a fixed list in the same test (`importlib` only for the words of the language in use, from a fixed list of names). Every object of the game that is kept for longer than a frame is a weak pointer.
 - [SECURITY.md](../SECURITY.md) says the same for players, and how to report something.
 - As a guest the mod asks the game for nothing.

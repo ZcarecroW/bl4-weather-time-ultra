@@ -6,8 +6,8 @@
 
 A mod for the Python SDK is a program with your rights; the SDK has no sandbox. So this is what the code uses, and `tests/test_safety.py` checks it in the source of every version:
 
-- **No network**, no other programs, no code made from data, no packages of others, no native code.
-- **Files:** it writes `sdk_mods/settings/weather_time_ultra.json` (for a moment under the name `.new` beside it, so that a crash cannot damage it) and deletes only its own files, by their exact names, after you pressed REMOVE THE MOD twice.
+- **No network**, no other programs, no code made from data, no packages of others, no native code. The words of your language are a file of the mod itself, chosen from a fixed list.
+- **Files:** it writes `sdk_mods/settings/weather_time_ultra.json` (for a moment under the name `.new` beside it, so that a crash cannot damage it) and deletes only its own files, by their exact names, after you pressed "Remove the mod" twice.
 - **Memory:** one single direct write, a 0 or 1 into a switch of the game's weather, at the place the running game itself reports.
 - **Co-op:** it takes nothing from other players. As a guest it does nothing at all.
 - **Settings:** every number is checked for type and range before the game gets it.

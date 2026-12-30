@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0-alpha (2026-12-30)
+
+The first version after the mod was tried in the running game. What is new here was tested in the simulation only.
+
+- **Fixed: the world stays bright when it suddenly becomes night.** The sky changed, the light in the world did not. The game renews that light only every 15 minutes of its day, and then with the sky of the round before; after a jump it came minutes late, with frozen time never. Now sky and world change together, also while you pull the sun along the bar and when a storm comes up. After a jump friends without the mod get the right light too. How it works stands in docs/how-it-works.md.
+- **In all 14 languages of the game**, by itself in the one your game runs in, with the game's own names for regions and things.
+- **The window is new and explains itself.** A column on the right says what each button does, who sees it and what else would change. A start page has the most important things and shows who decides about sky and clock right now. It uses the font of the game.
+- **It asks before something else gives way.** Night while "Leave out the night" is on, a weather while the lottery runs, a story that moves the sun while time is frozen: the window shows what would change, and you decide. What only waits is shown with a button that ends the waiting. Can be switched off.
+- **Three times as much:** 174 weathers (58 before), 123 stories (41), 18 times of day and 9 ready-made loops (9), and 12 ready-made mixes for the lottery. The new ones need the new weather file.
+- When you set the clock during a story, the story goes on but no longer moves the sun.
+- "Keep my weather" counts for the weather that is there already.
+- Fixed: after a combination the weather stayed in some regions when the game should decide again.
+- Fixed: weathers of single regions could come back after a restart although the lottery had taken over long ago.
+- The SDK's mod menu only holds language, messages and a few switches now; everything else is in the window (F2), where it can be explained. Your settings are kept.
+
 ## 0.12.0-alpha (2026-12-30)
 
 Performance and security. Counted and tested in the simulation, not yet in the running game.

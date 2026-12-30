@@ -1,20 +1,33 @@
-# First live test
+# Live test
 
-What only the running game can show, most important first. Solo first, then with a friend.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L6; these and N1 to N7 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
 | # | Do | Expected | If not |
 |---|---|---|---|
+| L1 | Noon, open world. Start page, "Make it night" | sky **and** world get dark within about two seconds: ground, walls, your weapon | say what stays bright and for how long; `wtu` |
+| L2 | "Freeze time", then Time, Noon, then Time, Midnight | the same with frozen time, and it stays right | |
+| L3 | Pull the sun quickly from noon to midnight and let go | the world follows, at most two seconds late | |
+| L4 | Clear at noon, then Thunder fury | the world gets darker together with the sky | |
+| L5 | Rewind for ten seconds through a whole day | light follows without flicker | note the time of day |
+| L6 | **Friend without the mod:** L1 and L2 | dark for him too, a second or two later | tell whether time was frozen |
+| N1 | Open the window | writing in the font of the game, in the language of the game, nothing cut off | a picture of the page |
+| N2 | Change the language of the game in Steam or the menu, open the window again | the window speaks it too | which language |
+| N3 | Point at ten buttons on different pages | the column on the right explains each | |
+| N4 | Time, "Leave out: The night". Then "Night" | a question; "Do it and change that" makes it night, Escape changes nothing | |
+| N5 | Settings: language Japanese, then Thai, then back | all characters are there, no boxes | which ones are boxes |
+| N6 | A combination, then "The game decides" | after a minute every region has its own weather again | which region does not |
+| N7 | New weathers of the four groups, two or three each | they look like their name and description | name + what is wrong |
 | 0 | Load into the open world | a short message names the key F2; `wtu` in the console says "no problems so far" | send the lines with `[wtu]` |
 | 1 | Press F2 | window opens, a quick click works, F2 and Escape close it **without** opening the pause menu, the character moves again | note what stays blocked; switching the mod off gives everything back |
-| 2 | TIME, Midnight, then FREEZE. Wait 5 minutes | stays midnight | log |
-| 3 | Clock frozen: WEATHER, Heavy rain | rain fades in within about 20 seconds, without a jump | the nudge does not draw: note whether it comes at all |
+| 2 | Time, Midnight, then "Freeze time". Wait 5 minutes | stays midnight | log |
+| 3 | Clock frozen: Weather, Heavy rain | rain fades in within about 20 seconds, without a jump | the nudge does not draw: note whether it comes at all |
 | 4 | Pull the sun along the time bar, forward and rewind buttons, then Own speed, Day 30x | sun moves smoothly, weather stays | note jerks |
 | 5 | All purple tiles, one after the other | each looks like its name | note name + what is wrong: too bright, too dark, nothing falls |
 | 6 | Noir, then Heavy rain. Volcanic ash, then world logic off, Snow | colours come back, snow is white again | the neutral layer is not enough |
-| 7 | Combination "Frozen desert", then "Game's own weather" | whole world changes and comes back | note regions that stay |
-| 8 | STORIES: tell three of them | changes feel natural | names of those that do not |
+| 7 | Combination "Frozen desert", then "The game decides" | whole world changes and comes back | note regions that stay |
+| 8 | Stories: tell three of them | changes feel natural | names of those that do not |
 | 9 | Quit while frozen with a weather, start again | goes on | log |
 | 10 | **Co-op, friend without any file:** freeze at night, play 30 minutes | friend still has night | the main point of this mod: note his time |
 | 11 | Friend joins while time is frozen | he has the same time within seconds | |
@@ -26,10 +39,10 @@ What only the running game can show, most important first. Solo first, then with
 | 17 | Switch to another program and back while the window is open | mouse and buttons still work | |
 | 18 | A DLC map, world logic off, Rain | rain | note the map |
 | 19 | Note the clock, quit, start again | the clock goes on within two minutes of where it stood | `wtu`, note the time shown |
-| 20 | LOTTERY, "As a playlist", three weathers with one ticket each, 1 minute | they come one after another | |
+| 20 | Lottery, "One after another", three weathers with one ticket each, 1 minute | they come one after another | |
 | 21 | Crystal air at noon, Bright night at midnight | far view without grey; night in which you can see | too bright or too dark |
 | 23 | Open the window, change through all tabs, click quickly on ten weathers | no stutter; the first visit to a tab takes a blink, the second nothing; no old tile is left over | note the tab, `wtu` |
-| 24 | Window open, start a story in the STORIES tab, go to WEATHER | the lit tile follows the story without a click | |
+| 24 | Window open, start a story, go to the page Weather | the lit tile follows the story without a click | |
 | 25 | Play for ten minutes, then `wtu` | "cost": about 1 ms of each second, longest frame about 5 ms | send the line |
 | 26 | Frozen clock, watch a long shadow while a weather changes | the shadow stands, the light changes | with friends: the same on their side |
-| 22 | **Last of all:** SETTINGS, REMOVE THE MOD, twice | message; the sky goes back; `sdk_mods` holds neither `weather_time_ultra.sdkmod` nor `settings/weather_time_ultra.json`; after closing the game the `.pak` can be deleted | note which file is still there |
+| 22 | **Last of all:** Settings, "Remove the mod", twice | message; the sky goes back; `sdk_mods` holds neither `weather_time_ultra.sdkmod` nor `settings/weather_time_ultra.json`; after closing the game the `.pak` can be deleted | note which file is still there |

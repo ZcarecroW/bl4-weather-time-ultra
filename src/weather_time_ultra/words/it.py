@@ -282,6 +282,7 @@ WORDS = {
     "now": "Adesso",
     "left": "ancora {0} min",
     "game_weather": "decide il gioco",
+    "own_weather": "il meteo del gioco",
     "now.story": "Storia “{0}”",
     "now.lottery": "Lotteria: {0}",
     "guests": "Ospiti: {0}",

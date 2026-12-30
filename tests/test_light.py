@@ -88,8 +88,13 @@ class Light(unittest.TestCase):
         for frozen in (False, True):
             game = self.session(guests=1)
             game.settings.freeze.value = frozen
+            game.run(12.0)                        # until the friend has got everything once more
             game.do(lambda: game.director.choose("heavy_rain"))
-            game.run(30.0)
+            for _ in range(5):                    # and while it comes up, not only when it is there
+                game.run(3.0)
+                lit, seen = (next(left for base, _layer, left in look[1] if base == GRASS) for look in (game.sky.light.seen, game.sky.shown))
+                self.assertLess(abs(lit - seen), 3.5)
+            game.run(15.0)
             self.assertEqual(game.sky.picture[GRASS], "G_Rain_Heavy")
             self.assertTrue(game.sky.light_is_right, frozen)
             if frozen:                            # with a running clock a guest's light follows as slowly as in the game without the mod

@@ -82,7 +82,7 @@ class Director:
 
     def shown_name(self, shown: Shown | None) -> str:
         if shown is None:
-            return self.t("game_weather")
+            return self.t("own_weather")
         return self.name(shown.look) if shown.look else self.layer_name(shown.layer)
 
     def say(self, text: str, story: bool = False) -> None:
@@ -394,7 +394,7 @@ class Director:
         for look in LOOKS.values():
             if layer and layer in (look.layer, *look.twins.values()) and not look.base:
                 return self.name(look.name)
-        return layer or self.t("game_weather")
+        return layer or self.t("own_weather")
 
     def let_go(self) -> None:
         """The weather the player has chosen goes, everything else stays."""

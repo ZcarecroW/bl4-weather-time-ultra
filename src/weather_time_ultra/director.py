@@ -51,7 +51,7 @@ class Director:
         self._guests = 0
         self._lottery_was_on = False
         self.t = Words()
-        self.game_language = "en"
+        self.game_language, self._asked_language = "en", None
         self.rules = Rules(self)
         self._told: list[str] | None = None       # while a wish is carried out: what was said about it
         self._loaded = False
@@ -65,7 +65,7 @@ class Director:
     # --- words -----------------------------------------------------------------------------------------------------------------------
     def speak(self) -> bool:
         """The language the player has set, or that of the game. True when it has changed."""
-        self.game_language = tongue(language())
+        self.game_language, self._asked_language = tongue(language()), s.language.value
         wanted = next((code for code, name in LANGUAGES.items() if name == s.language.value), self.game_language)
         letters.use(wanted)
         return self.t.speak(wanted)
@@ -108,11 +108,12 @@ class Director:
         if told or question.changes:
             self.say("\n".join((told[-1] if told else question.title, *(change.text for change in question.changes))))
 
-    @staticmethod
-    def wish_quietly(question: Question) -> None:
+    def make_way(self, question: Question) -> None:
         """Only what has to give way, for a wish that is carried out bit by bit."""
-        for change in question.changes:
-            change.do()
+        if question.changes:
+            for change in question.changes:
+                change.do()
+            self.say("\n".join(change.text for change in question.changes))
 
     def keep_favourite(self, place: int) -> None:
         """The weather one sees now gets a place among the favourites, whoever has decided about it."""
@@ -185,10 +186,14 @@ class Director:
     def leave(self, now: float) -> None:
         """The mod is taken out for good: the clock goes to where it would stand if the mod had never been here. Also when it was only
         switched off until now: the game's clock went on from where the mod had put it."""
-        if self.world.moved and self.natural is not None and (self.ready or attempt("look at the world", self.world.refresh, otherwise=False)):
+        if self.world.moved and self.natural is not None and (self.ready or self._sky_there()):
             attempt("give back the time", self.world.follow, Order(Do.JUMP, self._natural_now(now), then_run=True))
         self._loaded = False                      # nothing to remember any more
         self.stop()
+
+    def _sky_there(self) -> bool:
+        """Also while the host has no body."""
+        return attempt("look at the world", self.world.refresh, otherwise=False) or attempt("look at the sky", self.world.still_there, otherwise=False)
 
     def _natural_now(self, now: float) -> float:
         """``natural``, together with the time the mod was switched off."""
@@ -200,7 +205,7 @@ class Director:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
         self.save(True)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
-        if attempt("look at the world", self.world.refresh, otherwise=False):
+        if self._sky_there():
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
             attempt("give back the base sky", self.world.set_base, "", 5.0)
@@ -218,6 +223,8 @@ class Director:
                 for wish in wishes:
                     attempt("a wish", wish)
                 attempt("weather", self._weather)
+            elif wishes:
+                self.say(self.status())           # a guest, or nothing to control: a key that does nothing at all looks broken
         if not self.ready:
             return
         if not (self.world.paused or self.world.photo):                      # nothing changes by itself in a menu, or before a photo is taken
@@ -241,6 +248,8 @@ class Director:
             return
         if not self._loaded:
             attempt("remember", self._load)
+        if s.language.value != self._asked_language:                         # changed in the SDK's menu
+            attempt("language", self.speak)
         if self.world.new_map:
             self._go_on = self._last_time
             self.keeper.forget()
@@ -429,7 +438,7 @@ class Director:
         keep = s.number(s.minutes)
         self.hold_until = self.played + 60.0 * keep if keep else math.inf
         hour = LOOKS[look].hour
-        if hour is not None and self.world.sky == WORLD and self.clock.mode in ("game", "speed", "freeze"):
+        if hour is not None and self.world.sky == WORLD and self.clock.mode != "real":
             self.clock.go(fraction_of(hour))
         self._explain(look, climate)
 
@@ -546,6 +555,8 @@ class Director:
 
     def drag(self, hour: float | None) -> None:
         """The player pulls the sun along the time bar; None: he let go."""
+        if hour is None and self.clock.drag is not None and self.world.stands_still:
+            self.clock.go(self.clock.drag)        # nothing has moved yet: it counts as soon as the clock goes on
         self.clock.drag = fraction_of(min(hour, 23.99)) if hour is not None else None
 
     def scrub(self, way: int) -> None:

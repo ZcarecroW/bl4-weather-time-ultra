@@ -128,7 +128,7 @@ class Window(Pages):
             return
         attempt("language", self.d.speak)
         self.pc, self.had_cursor, self.question = WeakPointer(pc), bool(pc.bShowMouseCursor), None
-        self._used_at = self._last = now
+        self._used_at, self._last, self._sure = now, now, False
         self._chosen, self._down = None, set(ARROWS) | set(PRESS) | set(TAB_KEYS)
         self._closers = {key: _LetGo() for key in (*keys, *CLOSE_KEYS) if key}
         clear_notice()
@@ -396,7 +396,7 @@ class Window(Pages):
                 self.d.drag(None)
                 self._do(pc, lambda: self.ask(question), now)                  # a clock that would not stay there: ask before it moves
                 return
-            self.d.wish_quietly(question)
+            self.d.make_way(question)
             self._dragged_at = now
             self.d.drag(value)
         elif self._dragged_at is not None and now - self._dragged_at > LET_GO:
@@ -496,10 +496,11 @@ class Window(Pages):
             self._explain(None)
 
     def _state(self) -> tuple[Any, ...]:
-        """What the tiles show and what changes without a click: a story begins, the lottery draws, the host walks into another region."""
+        """What the pages show and what changes without a click: a key was pressed, a story begins, the lottery draws, the host walks into
+        another region."""
         d = self.d
-        return (d.ready, d.mode, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, s.freeze.value, s.lottery_on.value,
-                d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
+        return (d.ready, d.mode, d.look, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, *(option.value for option in s.SHOWN),
+                d.stands_at() if s.freeze.value else "", d.t.language, d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
                 d.minutes_left() if self.tab == "start" else 0)
 
     def _status(self) -> str:

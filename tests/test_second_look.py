@@ -282,6 +282,8 @@ class SecondLookTest(unittest.TestCase):
             game.run(1)
             game.do(lambda end=end: game.director.set_hour(end - 0.05), 5)
             game.director.clock._way = -1
+            game.run(50)
+            game.director.clock._way = -1
             before, rounds = game.sky.now, [sky.light.rounds for sky in (game.sky, game.guests[0])]
             game.run(60, 1 / 60)
             self.assertAlmostEqual((before - game.sky.now + 0.5) % 1.0 - 0.5, 60 * speed / se.DAY, delta=0.0006, msg="it really goes back")

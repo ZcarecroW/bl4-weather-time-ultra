@@ -59,6 +59,8 @@ regions = HiddenOption("regions", {})             # climate -> look, for the ope
 greeted = HiddenOption("greeted", False)
 
 HIDDEN = (state, tickets, favourites, regions, greeted)
+SHOWN = (language, messages, ask_first, resume, carry, world_logic, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
+         loop_speed, scrub, stories_on, quiet, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites, regions)
 # option -> key of its words; its name in the menu, in the player's language, comes from there
 SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other settings change": "ask", "Continue after a restart": "resume"}
 

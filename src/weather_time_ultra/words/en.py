@@ -272,6 +272,7 @@ WORDS = {
     "other.story": "Tell it while time stands still",
     "other.clock": "Tell it without moving the clock",
     "wait.weather": "Stories wait: your weather \"{0}\" stays until you let it go.",
+    "wait.weather_timed": "Stories wait: your weather \"{0}\" goes first, {1} min left.",
     "wait.lottery": "The lottery waits: your weather \"{0}\" goes first.",
     "wait.story": "The lottery waits until the story \"{0}\" has ended.",
     "wait.frozen": "Time stands still. Everything on this page waits until it runs again.",

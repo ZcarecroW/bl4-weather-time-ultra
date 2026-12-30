@@ -38,7 +38,7 @@ class Region:
 
 class Sky(Protocol):
     def request(self, region: Region, layer: str, fade: float) -> bool: ...
-    def give_back(self, region: Region, layer: str, fade: float) -> None: ...
+    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0) -> None: ...
 
 
 _NOTHING = Shown("")
@@ -53,6 +53,8 @@ class _Slot:
     asked_at: float = 0.0
     fade: float = 20.0
     tries: int = 0
+    was: str = ""                                 # the weather before the neutral one,
+    clean_at: float = 0.0                         # and until when its colours are still on their way out
 
 
 @dataclass
@@ -70,6 +72,8 @@ class Keeper:
     def again(self) -> None:
         """After a jump of the clock, or when somebody joined: ask for everything once more, at once."""
         for slot in self.slots.values():
+            if slot.asked == RESET_LAYER and slot.was and (slot.steps or slot.want is _NOTHING):
+                slot.asked = slot.was             # the neutral one was thrown out before it had done its work
             if slot.want is not None and slot.want.layer:
                 slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True), 0.0, 0
 
@@ -95,7 +99,8 @@ class Keeper:
                     self._let_go(region, slot, fade, sky, now)
                 continue
             if slot.want is None or slot.want.layer != want.layer:
-                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, want, fade), 0.0, 0
+                slot.steps, slot.tries = self._way(slot.asked, want, fade), 0
+                slot.next_at = slot.clean_at if slot.asked == RESET_LAYER and not want.layer.startswith("WTU_") else 0.0
                 slot.fade = fade
             slot.want = want
             self._work(region, slot, now, sky)
@@ -104,7 +109,8 @@ class Keeper:
         slot.want, slot.steps = _NOTHING, []      # not None: this slot still has something to give back
         if slot.asked in LEAVES_TRACES and slot.asked != RESET_LAYER:
             sky.request(region, RESET_LAYER, RESET_FADE)
-            slot.asked, slot.next_at = RESET_LAYER, now + RESET_WAIT
+            slot.was, slot.asked, slot.next_at = slot.asked, RESET_LAYER, now + RESET_WAIT
+            slot.clean_at = slot.next_at
             return                                # the next call after the wait gives the sky back
         if now < slot.next_at:
             return
@@ -118,6 +124,8 @@ class Keeper:
                 return
             layer, fade, wait = slot.steps.pop(0)
             sky.request(region, layer, fade)
+            if layer == RESET_LAYER:
+                slot.was, slot.clean_at = slot.asked if slot.asked in LEAVES_TRACES else "", now + RESET_WAIT
             slot.asked, slot.asked_at, slot.next_at = layer, now, now + wait
             return
         if region.shown.casefold() == slot.asked.casefold():
@@ -138,8 +146,10 @@ class Keeper:
         """Before another base sky comes: weathers that colour the world are followed by the neutral one, and that has to be seen first,
         also when the clock jumps meanwhile. True when nothing of them is left."""
         here = list(regions)
-        if any(slot.asked in LEAVES_TRACES for region in here if (slot := self.slots.get(region.key)) is not None):
+        slots = [slot for region in here if (slot := self.slots.get(region.key)) is not None]
+        if any(slot.asked in LEAVES_TRACES for slot in slots):
             self.clean_at = now + RESET_WAIT
+        self.clean_at = max(self.clean_at, *(slot.clean_at for slot in slots if slot.asked == RESET_LAYER), 0.0)
         if now >= self.clean_at:
             return True
         self.step(now, [(region, Shown(RESET_LAYER)) for region in here], RESET_FADE, sky)
@@ -151,11 +161,12 @@ class Keeper:
         return any(slot.steps for key, slot in self.slots.items() if key in self.here)
 
     def give_all_back(self, regions: Iterable[Region], sky: Sky) -> None:
-        """The mod is switched off: no time for a slow way back."""
+        """The mod is switched off, or another base sky comes: no time for a slow way back, the game itself has to end the last weather. A
+        region that is not loaded now cannot be told anything: its slot stays, and it is given back when it is there again."""
         for region in regions:
-            slot = self.slots.get(region.key)
+            slot = self.slots.pop(region.key, None)
             if slot is not None and slot.asked:
-                if slot.asked in LEAVES_TRACES:
-                    sky.request(region, RESET_LAYER, 2.0)
-                sky.give_back(region, RESET_LAYER if slot.asked in LEAVES_TRACES else slot.asked, 5.0)
-        self.slots.clear()
+                if slot.asked in LEAVES_TRACES or slot.asked == RESET_LAYER:
+                    sky.give_back(region, RESET_LAYER, 2.0, RESET_WAIT)
+                else:
+                    sky.give_back(region, slot.asked, 5.0)

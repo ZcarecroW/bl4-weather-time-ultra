@@ -90,6 +90,7 @@ class Order:
     then_run: bool = False                        # after a jump the clock goes on by itself
     by_hand: bool = False                         # the player pulls the sun, or holds rewind or forward
     on_the_way: bool = False                      # the clock only stands until its next step
+    told: bool = False                            # a story lets it stand
 
 
 @dataclass
@@ -221,5 +222,5 @@ class Clock:
             told.seconds -= dt
             return Order(Do.MOVE, (now + way * share) % 1.0)
         if told.stop:
-            return Order(Do.HOLD, now)
+            return Order(Do.HOLD, now, told=True)
         return self._run(now, dt, told.speed) if abs(told.speed - 1.0) > 1e-3 else None

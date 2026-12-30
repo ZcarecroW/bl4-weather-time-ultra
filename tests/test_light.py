@@ -130,10 +130,20 @@ class Light(unittest.TestCase):
             game = self.session()
             game.settings.fade.value = 120        # the longest there is
             game.do(lambda prepare=prepare, game=game: prepare(game), 5)
+            if most < 35:                         # after a jump the light also follows the weather that the game has drawn then
+                game.run(50.0)
             rounds = game.sky.light.rounds
             game.run(60.0, 1 / 60)
             self.assertLessEqual(game.sky.light.rounds - rounds, most)
             self.assertLess(abs(game.sky.light.seen[0] - game.sky.now), 5 / 1440)
+
+    def test_a_jump_is_cheap_too(self) -> None:
+        game = self.session()
+        game.do(game.director.toggle_freeze, 20)
+        rounds = game.sky.light.rounds
+        game.do(lambda: game.director.set_hour(23.0), 1 / 60)
+        game.run(120.0, 1 / 60)
+        self.assertLess(game.sky.light.rounds - rounds, 40)
 
     def test_a_slow_clock_that_stops(self) -> None:
         for frozen in (False, True):

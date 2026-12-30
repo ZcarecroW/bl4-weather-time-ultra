@@ -272,6 +272,7 @@ WORDS = {
     "other.story": "Opowiedz, gdy czas stoi",
     "other.clock": "Opowiedz bez ruszania zegara",
     "wait.weather": "Opowieści czekają: twoja pogoda „{0}” zostaje, dopóki jej nie odpuścisz.",
+    "wait.weather_timed": "Opowieści czekają: twoja pogoda „{0}” ma pierwszeństwo, jeszcze {1} min.",
     "wait.lottery": "Loteria czeka: twoja pogoda „{0}” ma pierwszeństwo.",
     "wait.story": "Loteria czeka, aż skończy się opowieść „{0}”.",
     "wait.frozen": "Czas stoi. Wszystko na tej stronie czeka, aż znów popłynie.",

@@ -35,8 +35,10 @@ HOLD_FOR = 1.0e6                                  # seconds: "until something el
 PUSHES = (0.0, 0.15, 0.6, 2.0)                    # the actor copies the clock into its property a frame later: send again
 HAIR, DRAW_EVERY = 1.2e-7, 2                      # see World._keep; at every second step of the clock
 SETTLES = 3.0                                     # seconds after the last change until the light is surely right: twice 17 frames at 12 fps
+GAME_FADE = 45.0                                  # so long the game's own weathers take at most to arrive (nearly all: 30 or 45 seconds)
 LONGEST_TURN = SETTLES / 36                       # light needs frames, not seconds: so much of a pause or of a long frame counts, not more
-LIGHT_EVERY, LIGHT_CALMLY = 0.1, 0.5              # seconds between two requests: after a change / while a weather is on its way
+LIGHT_EVERY, LIGHT_CALMLY, LIGHT_SELDOM = 0.1, 0.5, 3.0      # seconds between two requests: after a change / while a weather of ours is on its
+#                                                   way / while one may be that the game has drawn after a jump
 LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
@@ -98,6 +100,7 @@ class World:
         self._now, self._turned_at = 0.0, 0.0     # seconds of turns, without the pauses between them; and when the last turn was
         self._change = 0.0                        # seconds that the change needs which was just begun
         self._light_until = self._light_at = 0.0
+        self._drawn_until = 0.0                   # until then a weather may be on its way that the game has drawn after a jump
         self._lit: float | None = None            # the time of day whose light was asked for last
         self._lit_when = 0.0
         self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
@@ -193,10 +196,11 @@ class World:
         return pointer() if pointer is not None else None
 
     @staticmethod
-    def _forecast(layer: str, fade: float, limited: bool) -> Any:
-        forecast = unrealsdk.make_struct("TimeOfDayWeatherForecast", layer=layer, Chance=1.0, MinimumDuration=0.0 if limited else HOLD_FOR,
-                                         TransitionTime=float(fade), MaxDuration=1.0 if limited else 0.0, TransitionOutTime=float(fade))
-        set_flag(forecast, "bLimitDuration", limited)
+    def _forecast(layer: str, fade: float, stay: float = 0.0) -> Any:
+        """``stay``: ends by itself after so many seconds. 0: never."""
+        forecast = unrealsdk.make_struct("TimeOfDayWeatherForecast", layer=layer, Chance=1.0, MinimumDuration=0.0 if stay else HOLD_FOR,
+                                         TransitionTime=float(fade), MaxDuration=float(stay), TransitionOutTime=float(fade))
+        set_flag(forecast, "bLimitDuration", stay > 0.0)
         return forecast
 
     def request(self, region: Region, layer: str, fade: float) -> bool:
@@ -205,17 +209,17 @@ class World:
             return False
         if not bool(actor.bEnableWeather):        # a map without weather: only then the list goes to the guests
             set_flag(actor, "bEnableWeather", True)
-        zone.TransitionWeatherLayer(self._forecast(layer, fade, False))
+        zone.TransitionWeatherLayer(self._forecast(layer, fade))
         self._sky_changes(fade)
         self.push()
         return True
 
-    def give_back(self, region: Region, layer: str, fade: float) -> None:
-        """Our weather ends in a second; then the game's own forecast takes over."""
+    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0) -> None:
+        """Our weather ends in a second, or a little later; then the game's own forecast takes over."""
         zone = self._zone(region)
         if zone is not None:
-            zone.TransitionWeatherLayer(self._forecast(layer, fade, True))
-            self._sky_changes(fade + 1.0)
+            zone.TransitionWeatherLayer(self._forecast(layer, fade, stay))
+            self._sky_changes(fade + stay)
             self.push()
 
     def set_base(self, base: str, fade: float) -> bool:
@@ -227,6 +231,13 @@ class World:
         self.base, self._based = base, {}
         self.refresh_zones(fade)
         self.push()
+        return True
+
+    def still_there(self) -> bool:
+        """For the moment in which the mod is switched off while the host has no body: sky and regions are there all the same."""
+        if not self.host or self._pc() is None or self._actor() is None:
+            return False
+        self.refresh_zones()
         return True
 
     def refresh_zones(self, fade: float = 5.0) -> None:
@@ -287,7 +298,9 @@ class World:
                 library.PauseTimeOfDay(pc)
                 self._paused_by_us, self._stopped = True, self._now
                 self.push()
-                if (order.do is not Do.MOVE or self._crawls) and self._settled > self._came > self._now - NEW_HERE:               # as it ran it would have brought him the light
+                # A clock that runs has light that is up to half an hour old, and goes on renewing it. One that stands or crawls keeps
+                # what it has. After a jump that only matters to a friend who has just come.
+                if order.do is Do.HOLD and not order.told or self._crawls or (jumped and self._settled > self._came > self._now - NEW_HERE):
                     self._light_anew()
             if order.do is Do.HOLD:
                 self._keep(actor, order.at)
@@ -345,6 +358,7 @@ class World:
 
     def _light_anew(self) -> None:
         """Nobody knows when a friend's game asked last, and with which sky: once past its rule and back, then the clock rests."""
+        self._sky_changes(0.0)
         self._run_past, self._rest_until = self.guests > 0, self._now + SETTLES
         self._hand_until = self._rest_until
 
@@ -357,6 +371,11 @@ class World:
     def look_for_pause(self) -> None:
         """In co-op the game never pauses."""
         self.paused = not self.guests and (pc := self._pc()) is not None and bool(_library("GameplayStatics").IsGamePaused(pc))
+
+    @property
+    def stands_still(self) -> bool:
+        """A scene, a photo, a pause: nobody moves the clock now."""
+        return self._scene or self.paused
 
     def in_a_scene(self) -> bool:
         """Whether a cutscene or the photo mode has sky and clock. They have a light of their own, too, so the world needs new one
@@ -395,8 +414,10 @@ class World:
         self._lit, self._lit_when = at, self._now
         if self._strolls:
             self._change = max(self._change, LIGHT_EVERY / 2)                 # one request
-        else:
+        else:                                     # a jump makes the game draw a new weather, and that takes its time
             self._sky_changes(0.0)
+            if jumped:
+                self._drawn_until = self._now + GAME_FADE + SETTLES
 
     def light(self, now: float) -> None:
         """Call every turn: asks the game for new light as long as the sky changes, and until two rounds after it. Whoever makes it
@@ -407,10 +428,15 @@ class World:
         self._now = now = self._now + min(max(passed, 0.0), LONGEST_TURN)
         if self._change:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
-        if now >= self._light_until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
+        until = max(self._light_until, self._drawn_until)
+        if now >= until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
             return
-        left = self._light_until - now
-        self._light_at = now + (LIGHT_EVERY if left <= SETTLES else max(LIGHT_CALMLY, left / LIGHT_STAGES))
+        if now < self._light_until:
+            left = self._light_until - now
+            wait = LIGHT_EVERY if left <= SETTLES else max(LIGHT_CALMLY, left / LIGHT_STAGES)
+        else:
+            wait = LIGHT_EVERY if until - now <= SETTLES else LIGHT_SELDOM
+        self._light_at = now + wait
         if (sky := actor.SkyLightComponent) is not None:
             sky.GbxTriggerSkyEnvMapUpdate()
 

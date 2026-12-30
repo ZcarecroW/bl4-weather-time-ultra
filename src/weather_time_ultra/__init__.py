@@ -27,6 +27,8 @@ LIVELY, CALM = 0.012, 0.03                       # seconds between two turns: wi
 
 
 def notice(text: str) -> None:
+    if not mod.is_enabled:
+        return                                    # no turn will come that takes it away again
     if window.is_open:
         window.say(text)
         return

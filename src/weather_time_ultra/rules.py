@@ -214,7 +214,8 @@ class Rules:
         d, found = self.d, []
         if tab == "stories":
             if s.stories_on.value and d.mode == HOLD and not d.teller.telling:
-                found.append((d.t("wait.weather", d.chosen_names()), d.t("wait.let_go"), d.let_go))
+                text = d.t("wait.weather", d.chosen_names()) if d.hold_until == math.inf else d.t("wait.weather_timed", d.chosen_names(), d.minutes_left())
+                found.append((text, d.t("wait.let_go"), d.let_go))
             if s.freeze.value and (s.stories_on.value or d.teller.telling):
                 found.append((d.t("wait.frozen_story"), d.t("wait.run"), lambda: d.freeze(False)))
         elif tab == "lottery" and s.lottery_on.value:

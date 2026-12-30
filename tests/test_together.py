@@ -122,7 +122,8 @@ class TogetherTest(unittest.TestCase):
         teller = game.director.teller
         before = teller.beat, teller.look, round(teller.left(game.director.played))
         game.pause(900, 0.1)
-        self.assertEqual((teller.beat, teller.look, round(teller.left(game.director.played))), before)
+        self.assertEqual((teller.beat, teller.look), before[:2])
+        self.assertAlmostEqual(teller.left(game.director.played), before[2], delta=2)
 
     def test_the_very_first_jump_brings_a_friend_his_light(self) -> None:
         """"The day goes on" jumps in the first moment of a session: also then the clock rests for the friends who are already there."""

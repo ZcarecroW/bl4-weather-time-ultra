@@ -272,6 +272,7 @@ WORDS = {
     "other.story": "Contarla con el tiempo detenido",
     "other.clock": "Contarla sin mover el reloj",
     "wait.weather": "Las historias esperan: tu clima «{0}» se queda hasta que lo sueltes.",
+    "wait.weather_timed": "Las historias esperan: tu clima «{0}» va primero, quedan {1} min.",
     "wait.lottery": "La lotería espera: tu clima «{0}» va primero.",
     "wait.story": "La lotería espera a que termine la historia «{0}».",
     "wait.frozen": "El tiempo está detenido. Todo lo de esta página espera a que vuelva a correr.",

@@ -272,7 +272,7 @@ class Director:
                 self.world.friend_comes()
             self._guests = self.world.guests
         self.keeper.guests = self._guests > 0
-        self.place = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
+        self.place = self.world.spot = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
 
     # --- time -------------------------------------------------------------------------------------------------------------------------
     def _options_to_clock(self, now: float) -> None:
@@ -347,7 +347,7 @@ class Director:
         look = LOOKS.get(self.ruling)
         base = look.base if look is not None and self.world.sky == WORLD else ""
         fade = max(self.teller.fade / self.story_pace, 5.0) if self.teller.telling else s.number(s.fade)
-        self.world.pace = self.clock.forward(self.world.time or 0.0, fade)
+        self.world.leans = not self.clock.goes_forward(self.world.time or 0.0, fade)
         if base != self.world.base and self.world.sky == WORLD:
             if not self.keeper.clean(self.played, self.world.regions(), self.world):
                 return

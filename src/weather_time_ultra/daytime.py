@@ -139,17 +139,16 @@ class Clock:
         if self.mode == "freeze":
             self.frozen_at = self.jump_to
 
-    def forward(self, now: float, seconds: float) -> float:
-        """How many times faster than in the game this clock will go forward during the next seconds. 0: it will stand, turn or be moved."""
+    def goes_forward(self, now: float, seconds: float) -> bool:
+        """Whether this clock will go forward during the next seconds, at least as fast as in the game."""
         if self.drag is not None or self.scrub or self.mode in ("freeze", "real"):
-            return 0.0
+            return False
         if self.mode == "speed":
-            return self.night_speed if is_night(now) else self.day_speed
+            return (self.night_speed if is_night(now) else self.day_speed) >= 1.0
         if self.mode == "loop":
             start = fraction_of(self.loop_from)
-            goes_on = (now - start) % 1.0 + seconds * self.loop_speed / self.day_length <= (fraction_of(self.loop_to) - start) % 1.0
-            return self.loop_speed if self._way > 0 and goes_on else 0.0
-        return 1.0
+            return self._way > 0 and self.loop_speed >= 1.0 and (now - start) % 1.0 + seconds / self.day_length <= (fraction_of(self.loop_to) - start) % 1.0
+        return True
 
     def step(self, now: float, dt: float, real_hour: float) -> Order:
         """now: the fraction the game shows; dt: real seconds since the last call."""

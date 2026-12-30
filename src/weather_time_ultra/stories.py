@@ -32,7 +32,7 @@ TYPICAL = 3.5                                     # minutes that a beat of the b
 SMALL = 2.5                                       # and up to so many it is a small step on the way
 HIGHLIGHT, REST = 1.5, 1.25                       # so much longer: a rare weather, and the calm after a storm
 GLIDE = 8.0                                       # seconds in which the sun goes to another time instead of jumping there
-LONGEST = 9.0                                     # after so many stays a story does not go round once more
+SHORTEST, LONGEST = 4.0, 7.5                      # so many stays a story lasts at least, mostly; after so many it does not go round once more
 END = "-"
 
 
@@ -123,6 +123,7 @@ class Teller:
     bold: float = 0.0
     recent: list[str] = field(default_factory=list)
     _until: float = 0.0
+    _there: float = 0.0                           # when the weather has fully arrived
     _since: float = 0.0
     _breath_at: float = math.inf
     _now: float = 0.0
@@ -181,14 +182,14 @@ class Teller:
     def set_stay(self, minutes: float, now: float) -> None:
         """The player has moved the scale: it counts for the weather that is there, too."""
         if minutes != self.stay and self.story is not None:
-            left = max(self._until - now, 0.0) * minutes / self.stay
-            self._until, self._breath_at = now + left, math.inf
+            begun = max(self._there, now)         # the way here is no part of it
+            self._until, self._breath_at = begun + max(self._until - begun, 0.0) * minutes / self.stay, math.inf
         self.stay = minutes
 
     def _time_for(self, look: str, minutes: tuple[float, float] = (TYPICAL, TYPICAL)) -> float:
         """Seconds that this weather gets, once it is there: never much less than the player has asked for."""
         kind = min(1.5, max(0.85, sum(minutes) / 2.0 / TYPICAL)) * (HIGHLIGHT if look in self.rare else 1.0)
-        return 60.0 * self.stay * max(0.8, kind * self.rng.triangular(0.78, 1.08) * self.pace ** 0.35)
+        return 60.0 * self.stay * max(0.8, kind * self.rng.triangular(0.84, 1.12) * self.pace ** 0.35)
 
     def _enter(self, name: str, now: float, calm: str = "") -> None:
         """``calm``: the looks of this beat that fit after a storm."""
@@ -202,10 +203,10 @@ class Teller:
         self.look = look
         self.fade = self.rng.uniform(*beat.fade)
         self.time = None if self.hands_off else time_of(beat.time)
-        there, stays = now + self.fade, self._time_for(look, beat.minutes) * (REST if calm else 1.0)
-        self._until = there + stays
+        self._there, stays = now + self.fade, self._time_for(look, beat.minutes) * (REST if calm else 1.0)
+        self._until = self._there + stays
         breathes = beat.breathes and look in _BREATHING and self.rng.random() < DRIFT
-        self._breath_at = there + self.rng.uniform(0.7, 0.9) * stays if breathes else math.inf
+        self._breath_at = self._there + self.rng.uniform(0.8, 0.95) * stays if breathes else math.inf
 
     def _relative(self, look: str) -> str:
         family = self.relatives.get(look)
@@ -214,8 +215,11 @@ class Teller:
     def _go_on(self, name: str, now: float) -> None:
         """To the next beat, sometimes with a detour, or to the end, sometimes with an encore."""
         assert self.story is not None
-        if now - self._since > LONGEST * 60.0 * self.stay:
+        long = (now - self._since) / 60.0 / self.stay
+        if long > LONGEST:
             name = END
+        elif name == END and long < SHORTEST and self.rng.random() < 0.85:
+            return self._not_yet(now)
         elif name == END and not self._encore and len(self._told) > 1 and self.rng.random() < ENCORE:
             self._encore = True
             name = self.rng.choice(self._told[1:])
@@ -234,6 +238,19 @@ class Teller:
         else:
             self._enter(name, now)
 
+    def _not_yet(self, now: float) -> None:
+        """Too early for the end: another way, if there is one, else a calm weather, and then we shall see."""
+        assert self.story is not None
+        ways = " ".join(part for part in self.story.beats[self.beat].next.split() if part.lstrip("!~").partition(":")[0] != END)
+        calm = self._calm(self.palettes.get(self.story.theme, ""))
+        if ways and not self._after and self.look not in self.strong:
+            self._enter(self._draw(ways), now)
+        elif calm:
+            look = self._draw(calm)
+            self._pause(look if look != self.look else self._draw(calm), END, now, REST)
+        else:
+            self.stop()
+
     def _without_small_steps(self, name: str) -> str:
         """Leaves a short beat out now and then, when something follows it."""
         assert self.story is not None
@@ -249,7 +266,8 @@ class Teller:
     def _pause(self, look: str, after: str, now: float, share: float) -> None:
         """A weather between two beats."""
         self.look, self.fade, self.time = look, self.rng.uniform(15.0, 40.0), None
-        self._until, self._breath_at, self._after = now + self.fade + share * self._time_for(look), math.inf, after
+        self._there, self._breath_at, self._after = now + self.fade, math.inf, after
+        self._until = self._there + share * self._time_for(look)
 
     def left(self, now: float) -> float:
         return max(0.0, self._until - now)
@@ -272,14 +290,15 @@ class Teller:
         if not 0 <= place < len(_BREATHING):
             place = 1
         self.look, self.fade = _BREATHING[place], self.rng.uniform(25.0, 60.0)
-        self._until = max(self._until, self._now + self.fade + 0.8 * 60.0 * self.stay)
+        self._there = self._now + self.fade
+        self._until = max(self._until, self._there + 0.8 * 60.0 * self.stay)
         return True
 
     # --- between two sessions ------------------------------------------------------------------------------------------------------
     def save(self, now: float) -> dict[str, Any]:
         data: dict[str, Any] = {"recent": list(self.recent)}
         if self.story is not None:
-            data |= {"clock": self.time is not None, "story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
+            data |= {"after": self._after, "clock": self.time is not None, "story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
                      "pace": round(self.pace, 3), "bold": round(self.bold, 3), "hands_off": self.hands_off}
         return data
 
@@ -303,7 +322,9 @@ class Teller:
             self.look = look
         if self.time is not None and (self.time.goal is not None or data.get("clock") is False):
             self.time = None                      # a jump is not made twice; a clock that stands or crawls goes on doing so
-        self._until, self._breath_at = now + _number(data.get("left"), 5.0, 7200.0, 60.0), math.inf
+        after = data.get("after")
+        self._after = after if isinstance(after, str) and (after == END or after in story.beats) else ""
+        self._until, self._breath_at = max(now + _number(data.get("left"), 5.0, 7200.0, 60.0), self._there + 30.0 * self.stay), math.inf
 
     def _possible(self, story: Story, beat: str) -> set[str]:
         own = {name for name, *_rest in parse(story.beats[beat].looks)}

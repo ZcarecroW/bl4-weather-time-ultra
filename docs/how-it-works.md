@@ -44,9 +44,12 @@ The length of the day cannot be changed while a map runs, except by writing into
 
 - **Stories:** first the weather arrives, then the story slows, stops or hurries the clock. Where the sun used to jump, it glides there in eight seconds.
 - **Frozen time, slow clocks, loops on their way back:** the sky leans ahead of the clock, at the natural pace of the sun, for at most 30 seconds per change (1.6 degrees), and then comes back in small steps. The clock itself stays where it is, and so does what is saved.
-- **Fast clocks:** the game is told a time that is longer by the same factor, at most two minutes.
+- **Fast clocks** go at the natural pace meanwhile, and then on. (Telling the game a longer time would work, too, but then its timer runs on for minutes, and a clock that comes round again in that time would find the old weather.)
+- The game remembers only the last weather that waits. So ten quick clicks cost the sun no more than two.
 - "Leave out the night" waits until the weather is there, unless you have clicked it just now.
 - Weathers that the game draws by itself after a jump are treated the same way.
+- After a cutscene or a photo the sky makes up for the time it stood.
+- One case is left: whoever pulls the sun far back while a weather is arriving sees the old one until the game's timer ends, and then a cut.
 
 Friends without the mod see the same, because their game follows the same clock. `tests/session.py` has the rule for every machine (class `Blend`) and measures the largest change from one picture to the next; `tests/test_soft.py` plays every kind of clock and the stories that move it. [sim; to be seen in the game: L10]
 

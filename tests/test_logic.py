@@ -214,7 +214,8 @@ class Stories(unittest.TestCase):
             self.assertGreaterEqual(there[len(there) // 20], 0.75 * 60 * stay)
             self.assertAlmostEqual(there[len(there) // 2] / 60 / stay, 1.1, delta=0.15)
         long = sorted(sum(fade + full for _look, fade, full in way) / 60 for way in self.weathers(3.0))
-        self.assertTrue(8 <= long[len(long) // 10] and 14 <= long[len(long) // 2] <= 22 and long[-len(long) // 10] <= 32, (long[len(long) // 10], long[len(long) // 2], long[-len(long) // 10]))
+        tenth = len(long) // 10
+        self.assertTrue(11 <= long[tenth] and 15 <= long[5 * tenth] <= 21 and long[9 * tenth] <= 29, (long[tenth], long[5 * tenth], long[9 * tenth]))
 
     def test_time_to_breathe_after_a_storm(self) -> None:
         after = [(one[0], two[0]) for way in self.weathers() for one, two in zip(way, way[1:]) if one[0] in story_book.STRONG]
@@ -230,27 +231,29 @@ class Stories(unittest.TestCase):
         self.assertTrue(1.25 < rare / usual < 1.7, rare / usual)
 
     def test_only_the_strength_changes_within_a_beat(self) -> None:
+        changes = []
         for story in story_book.BOOK.values():
             for seed in range(6):
                 teller, now = self.teller(random.Random(seed)), 0.0
                 teller.begin(story, 0.0)
-                before = teller.beat, teller._after, teller.look, len(teller._told)
+                breathe = teller._breathe
+                teller._breathe = lambda teller=teller, breathe=breathe: (changes.append(teller.look), breathe(), changes.append(teller.look))[1]
                 while teller.telling:
                     now += 2
                     teller.step(now)
-                    here = teller.beat, teller._after, teller.look, len(teller._told)
-                    if here[:2] == before[:2] and here[3] == before[3] and here[2] != before[2]:
-                        self.assertTrue({here[2], before[2]} <= {"fall1", "fall2", "fall3"}, (story.name, before, here))
-                    before = here
+        self.assertGreater(len(changes), 60)
+        self.assertLessEqual(set(changes), {"fall1", "fall2", "fall3"})
 
     def test_the_scale_counts_at_once(self) -> None:
         teller = self.teller(random.Random(3), 3.0)
         teller.begin(story_book.BOOK["summer_storm"], 0.0)
-        left = teller.left(60.0)
-        teller.set_stay(6.0, 60.0)
-        self.assertAlmostEqual(teller.left(60.0), 2 * left, delta=0.1)
-        teller.set_stay(1.0, 60.0)
-        self.assertAlmostEqual(teller.left(60.0), left / 3, delta=0.1)
+        for now in (2.0, 200.0):                  # while it is still arriving, and when it is there
+            left, way = teller.left(now), max(teller._there - now, 0.0)
+            teller.set_stay(6.0, now)
+            self.assertAlmostEqual(teller.left(now), way + 2 * (left - way), delta=0.1)
+            teller.set_stay(1.0, now)
+            self.assertAlmostEqual(teller.left(now), way + (left - way) / 3, delta=0.1, msg="it still arrives")
+            teller.set_stay(3.0, now)
 
     def test_no_story_feels_scripted(self) -> None:
         """The order of the skies alone, without the lengths: at least 25 different ones in 60 runs, for every story."""
@@ -270,6 +273,19 @@ class Stories(unittest.TestCase):
                 longest = max(longest, now)
             self.assertGreaterEqual(len(runs), 25, story.name)
             self.assertLess(longest, 65 * 60, story.name)
+
+    def test_a_loaded_story_shows_its_weather_first(self) -> None:
+        for seed in range(40):
+            teller = self.teller(random.Random(seed))
+            teller.begin(story_book.BOOK["summer_storm"], 0.0)
+            now = teller._until - 6.0
+            teller.step(now)
+            if not teller.telling:
+                continue
+            other = self.teller(random.Random(seed + 1))
+            other.load(teller.save(now), 0.0)
+            self.assertGreaterEqual(other.left(0.0), other.fade + 60, seed)
+            self.assertEqual(other._after, teller._after)
 
     def test_choice_of_stories(self) -> None:
         teller, seen = stories.Teller(story_book.BOOK, random.Random(5)), []

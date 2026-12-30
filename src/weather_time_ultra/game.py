@@ -45,7 +45,7 @@ LIGHT_STAGES = 25                                 # so many times at most until 
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
 LEAN = 30.0                                       # so many seconds a weather may take at most when the clock leans forward for it: 1.6 degrees of sun
-LONGEST_FADE = 120.0                              # the game begins the next weather only when the last one is over
+HASTE = 6.0                                       # so many times faster than usual the sky makes up for a rest
 NEW_HERE = 90.0                                   # so long a friend who has come may still see the light of another time
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
 FILE_PATTERN = "WeatherTimeUltra*.pak"
@@ -115,15 +115,17 @@ class World:
         self._strolls = False                     # it is being moved slowly: the light follows in steps
         self._goes = True                         # it was going until now: by itself, or moved by us
         self._crawls = False                      # so slowly that a friend's game does not ask for new light for a long time
-        self.pace = 1.0                           # how fast the clock goes forward by itself, set by who asks for a weather
+        self.leans = False                        # the clock does not go forward by itself, or too slowly: set by who asks for a weather
         self._went = 0.0                          # seconds the world went on: what the game's own timers count
         self.soft = False                         # a weather is on its way, and only a clock that goes forward shows that
-        self._timer_until = 0.0                   # until then the game's timer for it runs
+        self._runs_until = self._waits = 0.0      # until then the game's timer for one weather runs; seconds of the one that waits for that
         self._broken = False                      # the clock was moved elsewhere meanwhile: then the weather is there at once
-        self._asked_at, self._asked_for = -1.0, 0.0                          # what was asked for in this turn begins together
+        self.spot = ("", "")                      # the region where the host stands
+        self._asked_at = self._begun_at = -1.0    # what is asked for in the same turn begins together
         self._lead = self._lead_end = 0.0         # so far the sky is ahead of the clock now; the time of day at which the weather is there
         self._led_at = self._owed = 0.0
         self._late = False                        # the clock has rested while a weather was on its way
+        self._by_hand = False                     # the last step was made by the player's hand
         self._last: dict[tuple[str, str], str] = {}                          # region -> layer it showed last
         self._ours: dict[tuple[str, str], str] = {}                          # region -> layer we asked for last
         self._scene = False                       # a cutscene or the photo mode has the light
@@ -161,7 +163,7 @@ class World:
             self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
             self._pushes, self._based = [], None
             self._stand, self._lit, self._goes = None, None, True
-            self.soft, self._timer_until, self._lead = False, self._went, 0.0
+            self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
             self._last, self._ours = {}, {}
         if not self.host:
             return False
@@ -209,8 +211,9 @@ class World:
             shown[str(entry.ForecastCurveId).casefold()] = _name(entry.CurrentWeather), float(entry.TransitionTime) if self._paused_by_us else 0.0
         found = [Region(sky, base, *shown.get(f"{sky}_{base}_forecast".casefold(), ("", 0.0))) for sky, base in self._zones if sky in catalog.SKIES]
         for region in found:                      # the game has drawn one by itself: that has to arrive softly as well
-            if self._last.get(region.key, region.shown) != region.shown and self._ours.get(region.key, "").casefold() != region.shown.casefold() and region.takes:
-                self._comes(min(region.takes, GAME_FADE))
+            if region.takes and self._last.get(region.key, region.shown) != region.shown and (self.guests or region.key == self.spot) \
+                    and self._ours.get(region.key, "").casefold() != region.shown.casefold():
+                self._comes(min(region.takes, GAME_FADE), drawn=True)
             self._last[region.key] = region.shown
         return found
 
@@ -288,55 +291,73 @@ class World:
 
     # --- softly --------------------------------------------------------------------------------------------------------------------
     def _fade(self, seconds: float) -> float:
-        """What the game has to be told so that a weather takes so long. With a fast clock more, or it would be there in a moment."""
-        return min(seconds, LEAN) if self.pace < 1.0 else min(seconds * self.pace, max(seconds, LONGEST_FADE))
+        """A clock that leans forward shall not go too far for it."""
+        return min(seconds, LEAN) if self.leans else seconds
 
-    def _comes(self, seconds: float) -> None:
-        """A weather is on its way. What is asked for in the same turn comes together, anything later after it."""
-        actor = self._actor()
+    @property
+    def _timer_until(self) -> float:
+        return self._runs_until + self._waits
+
+    def _comes(self, seconds: float, drawn: bool = False) -> None:
+        """A weather is on its way. The game plays one after another, and remembers only the last one that waits. ``drawn``: by the game
+        itself, in one region: that goes on beside ours."""
+        actor, now = self._actor(), self._went
         if actor is None:
             return
-        if self._asked_at != self._went:
-            self._asked_at, self._asked_for = self._went, 0.0
-        if (more := seconds - self._asked_for) > 0.0:
-            before = max(self._timer_until - self._went, 0.0) - self._asked_for                    # the ones it has to wait for
-            self._asked_for, self._timer_until = seconds, self._went + before + seconds
-            self._lead_end = (float(actor.TimeOfDay) + (before * max(self.pace, 1.0) + seconds) / self.day_length) % 1.0
-            self.soft, self._broken = True, False
-            self._sky_changes(self._timer_until - self._went)
+        if self._waits and now >= self._runs_until:
+            self._runs_until, self._waits = self._runs_until + self._waits, 0.0                    # its turn has come
+        if drawn:
+            self._runs_until = max(self._runs_until, now + seconds)
+        elif now >= self._runs_until or self._begun_at == now:
+            self._runs_until, self._begun_at = max(self._runs_until if self._begun_at == now else 0.0, now + seconds), now
+        else:
+            self._waits = max(seconds, self._waits if self._asked_at == now else 0.0)
+        self._asked_at = now
+        self._lead_end = (float(actor.TimeOfDay) + (self._timer_until - now) / self.day_length) % 1.0
+        self.soft, self._broken = True, False
+        self._sky_changes(self._timer_until - now)
 
-    def _look_softly(self, actor: Any) -> None:
-        """Whether the weather is still on its way. A fast clock is through sooner than the game's timer."""
-        self.soft = self._went < self._timer_until and not self._broken and (
-            self.pace <= 1.0 or distance(float(actor.TimeOfDay), self._lead_end) > 0.0)
+    def _look_softly(self, actor: Any, by_hand: bool) -> None:
+        """Whether the weather is still on its way. After a hand on the sun: only if the way can still be made. Pulled forward the weather is
+        there at once, pulled far back it comes with a cut when the game's timer ends; nothing can be done about that."""
+        left = self._timer_until - self._went
+        if self._broken and not by_hand and self._by_hand and 0.0 < distance(float(actor.TimeOfDay), self._lead_end) * self.day_length < HASTE * left:
+            self._broken, self._late = False, True
+        self._by_hand = by_hand
+        self.soft = left > 0.0 and not self._broken
+
+    def _planned(self, actor: Any) -> float:
+        """Where the sky has to be now so that the weather is there in time."""
+        passed, self._led_at = min(self._went - self._led_at, 0.5), self._went
+        sky, left = float(actor.TimeOfDay), max(self._timer_until - self._went - 0.2, passed, 1e-3)
+        way = max(distance(sky, self._lead_end), 0.0)
+        return sky + min(way * min(1.0, passed / left), HASTE * passed / self.day_length)
 
     def _lean(self, order: Order, actor: Any) -> Order:
-        """While a weather is on its way the sky goes forward at least as fast as in the game, whatever the clock does; afterwards it comes
-        back to the clock in small steps. Nobody sees it: the sun goes at its natural pace, 1.6 degrees in half a minute."""
-        passed, self._led_at = min(self._went - self._led_at, 0.5), self._went
+        """While a weather is on its way the sky goes forward as it does in the game, whether the clock is slower, faster, stands or turns.
+        Afterwards it comes back to the clock in small steps. Nobody sees it: the sun goes at its natural pace, 1.6 degrees in half a
+        minute."""
         if self.soft:
-            sky, left = float(actor.TimeOfDay), max(self._timer_until - self._went - 0.2, passed, 1e-3)
-            sky += min(max(distance(sky, self._lead_end), 0.0) * min(1.0, passed / left), 3.0 * passed / self.day_length)
-            lead = max(0.0, distance(order.at, sky))
-        elif self._lead:
-            self._owed += 2.0 * passed / self.day_length
-            if self._owed < min(STEP_BACK, self._lead):
-                return Order(Do.HOLD, float(actor.TimeOfDay), on_the_way=True)
-            lead, self._owed = max(0.0, self._lead - self._owed), 0.0
-        else:
+            sky = self._planned(actor)
+            self._lead = max(0.0, distance(order.at, sky))                   # a faster clock goes on from where the sky is
+            return Order(Do.MOVE, sky % 1.0, on_the_way=order.on_the_way)
+        passed, self._led_at = min(self._went - self._led_at, 0.5), self._went
+        if not self._lead:
             return order
-        self._lead = lead
-        return Order(Do.MOVE, (order.at + lead) % 1.0, on_the_way=order.on_the_way)
+        self._owed += 2.0 * passed / self.day_length
+        if self._owed < min(STEP_BACK, self._lead):
+            return Order(Do.HOLD, float(actor.TimeOfDay), on_the_way=True)
+        self._lead, self._owed = max(0.0, self._lead - self._owed), 0.0
+        return Order(Do.MOVE, (order.at + self._lead) % 1.0, on_the_way=order.on_the_way)
 
     def _catch_up(self, order: Order, actor: Any) -> Order:
-        """A clock that rested while a weather was on its way runs twice as fast until that is made up for, or the last bit of the weather
-        would come at once. Then it belongs to the game again."""
-        passed, self._led_at = min(self._went - self._led_at, 0.5), self._went
-        sky = float(actor.TimeOfDay)
-        if not self.soft or distance(sky, self._lead_end) <= (self._timer_until - self._went) / self.day_length:
-            self._late = False
+        """A clock that rested while a weather was on its way has to make up for that, or the last bit of the weather would come at once.
+        Then it belongs to the game again."""
+        way = distance(float(actor.TimeOfDay), self._lead_end) * self.day_length
+        if not self.soft or way <= 1.02 * (self._timer_until - self._went):
+            self._late, self._led_at = False, self._went
             return order
-        return Order(Do.MOVE, (sky + 2.0 * passed / self.day_length) % 1.0)
+        return Order(Do.MOVE, self._planned(actor) % 1.0)
 
     # --- time ----------------------------------------------------------------------------------------------------------------------
     @property
@@ -354,7 +375,7 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
-        self._look_softly(actor)
+        self._look_softly(actor, order.by_hand)
         goes = order.do in (Do.RUN, Do.MOVE) or order.on_the_way
         later = self.soft and self._run_past      # one step too far now, and a friend's game would begin the weather there
         if self.guests and not later and (self._now < self._rest_until and order.do is Do.RUN and self._paused_by_us
@@ -364,7 +385,7 @@ class World:
             self._late = self.soft
         elif order.do in (Do.HOLD, Do.MOVE) and not order.by_hand:
             order = self._lean(order, actor)
-        elif order.do is Do.RUN and self._late and self._paused_by_us:
+        elif order.do is Do.RUN and self._late:
             order = self._catch_up(order, actor)
         else:
             self._lead = 0.0
@@ -419,7 +440,7 @@ class World:
             actor.ForceNetUpdate()
 
     def _keep(self, actor: Any, at: float) -> None:
-        """The clock stands, the sky lives: weather, fog and the way from one region to the next go on fading.
+        """The clock stands, the sky lives: clouds and the way from one region to the next go on. (A weather needs more: _lean.)
 
         Here the same time is simply drawn again. A guest's game only draws when the number it gets has changed, so with guests it goes
         a hair forth and back: two steps of a 32 bit number, 0.0008 seconds of the game's day. Unreal ignores a turn of the sun that
@@ -485,6 +506,7 @@ class World:
         if self._scene and self.photo:
             attempt("light for the photo", self._light_for_the_photo)
         if was and not self._scene:
+            self._late = True                     # a weather may have been on its way
             self._sky_changes(self._left)
             self.settle()
             self.push()                           # the friends' clocks went on meanwhile, or show the time of the photo
@@ -553,7 +575,8 @@ class World:
         if pc is not None and self._actor() is not None and self._paused_by_us:
             _library("TimeOfDayBlueprintLibrary").StartTimeOfDay(pc)
             self.push_now()
-        self._paused_by_us = False
+        self._paused_by_us, self._late = False, False
+        self.soft, self._broken, self._lead, self._stand = False, True, 0.0, None                  # it goes on from where the sky is
 
     # --- telling the guests --------------------------------------------------------------------------------------------------------
     def push(self) -> None:

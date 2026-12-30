@@ -99,14 +99,49 @@ class SoftTest(unittest.TestCase):
                 game.run(20)
                 self.assertLess((game.sky.now - before + 0.5) % 1.0 - 0.5, 0, "it goes back again")
 
-    def test_a_fast_clock_is_as_soft_as_it_can(self) -> None:
+    def test_a_fast_clock(self) -> None:
+        """It goes at the natural pace meanwhile, and then on. Two game days later nothing of the old weather comes back."""
         for speed in (15.0, 60.0):
-            game = self.game()
-            s = game.settings
-            s.day_speed.value = s.night_speed.value = speed
-            game.do(lambda game=game: game.director.set_clock("speed"), 5)
-            self.change(game)
-            self.assertLess(game.sky.worst_leap, 0.12, speed)
+            for guests in (0, 1):
+                game = self.game(guests=guests)
+                s = game.settings
+                s.day_speed.value = s.night_speed.value = speed
+                game.do(lambda game=game: game.director.set_clock("speed"), 5)
+                self.change(game, seconds=150.0)
+                before = game.sky.now
+                game.run(10)
+                self.assertAlmostEqual((game.sky.now - before) % 1.0 * se.DAY, 10 * speed % se.DAY, delta=3.2 * speed, msg="it runs again")
+                for sky in (game.sky, *game.guests):
+                    self.assertLess(sky.worst_leap, 0.12, (speed, guests))
+
+    def test_many_quick_clicks(self) -> None:
+        """The game remembers only the last weather that waits: the sun must not go further for the others."""
+        game = self.game()
+        game.do(lambda: game.director.freeze(True), 10)
+        stood, away = game.sky.now, 0.0
+        for look in ("rain", "clear", "foggy", "aurora", "heavy_rain", "pollen", "noir", "clear", "rain", "foggy"):
+            game.do(lambda look=look: game.director.choose(look), 2)
+            away = max(away, (game.sky.now - stood) * 360)
+        for _ in range(60):
+            game.run(1, 0.1)
+            away = max(away, (game.sky.now - stood) * 360)
+        self.assertLess(away, 4.0)
+        self.assertLess(abs(game.sky.now - stood) * 360, 0.05)
+
+    def test_a_scene_or_a_photo_in_between(self) -> None:
+        for frozen in (False, True):
+            for photo in (False, True):
+                game = self.game()
+                game.settings.fade.value = 60
+                if frozen:
+                    game.do(lambda game=game: game.director.freeze(True), 5)
+                game.do(lambda game=game: game.director.choose("heavy_rain"), 5)
+                game.photo_mode() if photo else setattr(game.sky, "bUseCinematicTimeOfDay", True)
+                game.run(10)
+                game.photo_ends() if photo else setattr(game.sky, "bUseCinematicTimeOfDay", False)
+                game.sky.leaps.clear()
+                game.run(70)
+                self.assertLess(game.sky.worst_leap, 0.2, (frozen, photo, game.sky.leaps[:2]))
 
     # --- frozen means frozen
     def test_a_frozen_sun_comes_back(self) -> None:
@@ -125,6 +160,20 @@ class SoftTest(unittest.TestCase):
             self.assertLess(abs(way[-1]), 0.03, "back where it stood")
             self.assertAlmostEqual(game.director.clock.frozen_at, stood, delta=1e-4)
             self.assertIn("frozen", str(se.SAVED.get("state", {})) + "frozen")
+
+    def test_off_and_on_while_the_sun_leans(self) -> None:
+        for wait in (0.1, 5.0, 40.0):
+            game = self.game()
+            game.do(lambda game=game: game.director.freeze(True), 5)
+            game.do(lambda game=game: game.director.choose("heavy_rain"), 15)
+            game.mod.disable()
+            game.run(wait)
+            game.mod.enable()
+            game.run(0.5)
+            game.settings.freeze.value = False
+            game.run(60)
+            before, clock = game.sky.now, game.director.world.time
+            self.assertAlmostEqual(before, clock, delta=1e-7, msg=str(wait))
 
     def test_the_game_changes_its_weather_by_itself(self) -> None:
         """After a jump the game draws one, and that takes half a minute: also under a frozen clock."""

@@ -144,7 +144,11 @@ class Sky:
             blend.left -= seconds
             if blend.left <= 0.0 and base in self.next:
                 layer, fade = self.next.pop(base)
-                self.mix[base] = blend.seen(self.now)
+                there = blend.seen(self.now)      # the marks go: whatever was missing comes at once
+                missing = 1.0 - self.mix.get(base, there).get(blend.new, 0.0)
+                if missing > 0.02:
+                    self.leaps.append((missing, base, blend.new))
+                self.mix[base] = there
                 self._begin(base, layer, fade)
         if any(left > 0 >= self.fading[base] for base, left in before.items()):
             self.ask_for_light(True)              # 143c26eb0: the new clouds have arrived, on every machine

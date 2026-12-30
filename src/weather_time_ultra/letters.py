@@ -29,7 +29,8 @@ def wide(letter: str) -> bool:
     return "\u2e80" <= letter <= "\u9fff" or "\uf900" <= letter <= "\ufaff" or "\uff00" <= letter <= "\uffef"
 
 
-_WIDER = {"ja": 1.2, "ko": 1.2, "zh-Hans": 1.2, "zh-Hant": 1.2}           # there Latin letters come from the font of that language
+_FOREIGN = frozenset({"ja", "ko", "zh-Hans", "zh-Hant", "th"})             # there Latin letters come from the font of that language
+_FULL = frozenset("“”‘’…—")                       # as wide as they are high in Chinese and Japanese
 _language = {"now": "en"}
 
 
@@ -44,8 +45,19 @@ def use(language: str) -> None:
 @lru_cache(4096)
 def width(text: str) -> float:
     """In parts of the letter height; a little too much rather than too little."""
-    wider = _WIDER.get(_language["now"], 1.0)
-    return sum(1.0 if (own := _WIDTH.get(letter)) is None else (0.42 if letter == " " else own * wider) if wider > 1.0 else own for letter in text)
+    now = _language["now"]
+    if now not in _FOREIGN:
+        return sum(_WIDTH.get(letter, 1.0) for letter in text)
+    total = 0.0
+    for letter in text:
+        own = _WIDTH.get(letter, 1.0)
+        if own == 1.0 or letter in _FULL and now != "th":
+            total += 1.0
+        elif "\u0e00" <= letter <= "\u0e7f" or letter == BREAK:
+            total += own
+        else:
+            total += max(own * 1.2, 0.34 if now == "th" else 0.5)
+    return total
 
 
 def plain(text: str) -> str:

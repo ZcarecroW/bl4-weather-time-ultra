@@ -12,7 +12,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-WORKERS = max(2, min(12, (os.cpu_count() or 4) // 2))
+WORKERS = max(2, min(12, (os.cpu_count() or 4) - 2))
 
 
 def names(suite: unittest.TestSuite) -> list[str]:
@@ -43,7 +43,7 @@ def main() -> int:
         for module, tests in found.items():
             parts = max(1, min(WORKERS, len(tests) // 3))
             jobs += [(module, tests[i::parts]) for i in range(parts)]
-        jobs.sort(key=lambda job: job[0] not in ("test_rules", "test_window"))        # the long ones first
+        jobs.sort(key=lambda job: job[0] not in ("test_rules", "test_window", "test_monkey"))        # the long ones first
         results = list(pool.map(shard, jobs))
     expected, done = sum(map(len, found.values())), sum(count for count, _error in results)
     for _count, error in results:

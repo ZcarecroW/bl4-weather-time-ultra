@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), except for the light, rows L1 to L11; these, N1 to N9 and P1 to P3 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9 and P1 to P3 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 

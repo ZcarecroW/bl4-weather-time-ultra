@@ -6,7 +6,7 @@ Weather and time of day for your whole Borderlands 4 session, solo and in co-op.
 
 [Deutsch weiter unten](#deutsch)
 
-> **Status: alpha (0.14.0-alpha).** Version 0.12.0 was tried in the running game and worked; what is new since then, above all the light of the world and how the mod gets along with menus and photo mode, has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
+> **Status: alpha (0.14.0-alpha).** The versions before were tried in the running game; what was noticed there (weathers that came with a cut, stories that changed too often) is repaired in this one. What is new has so far only been tested in a simulated co-op session. Built from the game's own code and data (build 26007962, v1.11). What the live test has to prove: [docs/live-test.md](docs/live-test.md).
 
 ![The window: point at a button and the column on the right explains it](docs/window.png)
 
@@ -112,7 +112,7 @@ Made with the help of AI (Claude). MIT licence. Not affiliated with Gearbox or 2
 
 Wetter und Tageszeit für deine ganze Borderlands-4-Sitzung, allein und im Koop. **Nur der Host installiert die Mod.**
 
-> **Stand: Alpha (0.14.0-alpha).** Version 0.12.0 wurde im laufenden Spiel ausprobiert und lief; das Neue seitdem, vor allem das Licht der Welt und das Zusammenspiel mit Menüs und Fotomodus, ist bisher nur in einer simulierten Koop-Sitzung getestet. Was der Live-Test zeigen muss: [docs/live-test.md](docs/live-test.md).
+> **Stand: Alpha (0.14.0-alpha).** Die Versionen davor wurden im laufenden Spiel ausprobiert; was dabei auffiel (Wetter, die mit einem Schnitt kamen, Geschichten, die zu oft wechselten), ist in dieser behoben. Das Neue ist bisher nur in einer simulierten Koop-Sitzung getestet. Was der Live-Test zeigen muss: [docs/live-test.md](docs/live-test.md).
 
 - **Zeit, für alle gleich:** anhalten, frei wählen, vor- und zurückspulen, eigenes Tempo für Tag und Nacht, echte Uhr, Schleife zwischen zwei Zeiten, Nacht oder Tag auslassen. Auch wer später beitritt, sieht die angehaltene Zeit.
 - **Die Welt wird so dunkel wie der Himmel.** Nach einem Sprung vom Tag in die Nacht lässt das Spiel selbst die Welt minutenlang taghell, bei angehaltener Zeit sogar für immer. Die Mod fordert beim Spiel das richtige Licht an.

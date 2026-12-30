@@ -2,7 +2,7 @@
 
 ## 0.14.0-alpha (2026-12-30)
 
-**Weathers come softly, and stories take their time.** Everything has to work together: this version was checked for what happens **between** the parts. Found by reading the mod and the game's code again, by a second reader, and by a referee who compares after thousands of random plays what the mod promises with what everybody sees. Tested in the simulation only. The weather file is the same as in 0.13.0.
+**Weathers come softly, and stories take their time.** Everything has to work together: this version was checked for what happens **between** the parts. Found by the owner while playing, by reading the mod and the game's code again, by two independent readers, and by a referee who compares after thousands of random plays what the mod promises with what everybody sees. The repairs were tested in the simulation only. The weather file is the same as in 0.13.0.
 
 - **No more cuts.** Every now and then a weather came at once instead of fading in, most of all in stories. The game ties the change to its clock: whenever a story, frozen time, own speed or a loop did something with the clock, the change was cut off. Now the weather arrives first, and the clock goes on with its own thing afterwards. With frozen time the sun leans forward a little meanwhile and comes back; a fast clock takes it slowly for that moment. Friends see the same.
 - **Stories have a calmer rhythm.** A weather used to be fully there for about 72 seconds, often less. Now it stays about three minutes, counted from the moment it has arrived. Fewer small detours, rare skies stay longer, within a chapter only the strength changes, and after a storm there is always a calm weather. A story takes about 15 to 25 minutes.

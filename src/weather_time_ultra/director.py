@@ -343,7 +343,7 @@ class Director:
             self.world.set_base(base, fade)
         if self.played >= self._again_at:
             self._again_at = math.inf             # a friend has arrived
-            self.keeper.again()
+            self.keeper.again(jumped=False)
             self.world.settle()
             self.world.push()
         self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world)

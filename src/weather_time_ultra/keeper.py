@@ -69,10 +69,12 @@ class Keeper:
         """New map: the game has forgotten everything."""
         self.slots.clear()
 
-    def again(self) -> None:
+    def again(self, jumped: bool = True) -> None:
         """After a jump of the clock, or when somebody joined: ask for everything once more, at once."""
         for slot in self.slots.values():
             if slot.asked == RESET_LAYER and slot.was and (slot.steps or slot.want is _NOTHING):
+                if not jumped:
+                    continue                      # what follows is asked for in a moment anyway
                 slot.asked = slot.was             # the neutral one was thrown out before it had done its work
             if slot.want is not None and slot.want.layer:
                 slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True), 0.0, 0
@@ -99,7 +101,7 @@ class Keeper:
                     self._let_go(region, slot, fade, sky, now)
                 continue
             if slot.want is None or slot.want.layer != want.layer:
-                slot.steps, slot.tries = self._way(slot.asked, want, fade), 0
+                slot.steps, slot.tries = self._way(slot.asked, want, fade) if not want.layer == slot.asked == RESET_LAYER else [], 0
                 slot.next_at = slot.clean_at if slot.asked == RESET_LAYER and not want.layer.startswith("WTU_") else 0.0
                 slot.fade = fade
             slot.want = want

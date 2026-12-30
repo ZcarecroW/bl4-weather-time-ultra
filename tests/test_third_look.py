@@ -78,6 +78,14 @@ class ThirdLookTest(unittest.TestCase):
             after = min(when for when, layer, _stay in asked if layer not in ("WTU_Noir", "WTU_Neutral") or _stay)
             self.assertGreaterEqual(after - last, 6.9, (name, asked))
 
+    def test_a_friend_who_comes_does_not_begin_it_anew(self) -> None:
+        game = self.game()
+        asked = self.asked(game, (lambda d: d.choose("noir"), 30))
+        game.join()
+        game.run(9)
+        game.do(lambda: game.director.choose("rain"), 25)
+        self.assertEqual([layer for _when, layer, _stay in asked].count("WTU_Neutral"), 1, asked)
+
     def test_the_game_ends_the_neutral_weather_when_the_mod_goes(self) -> None:
         game = self.game()
         asked = self.asked(game, (lambda d: d.choose("noir"), 30))

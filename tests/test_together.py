@@ -109,6 +109,22 @@ class TogetherTest(unittest.TestCase):
         for seen in (sky, friend):
             self.assertLess(self.dark(seen), 4)
 
+    def test_a_hair_further_while_the_friends_light_is_on_its_way(self) -> None:
+        """Make it night, then pull the sun by a minute or tap "forward": less than the light minds, but it was not there yet."""
+        for frozen in (True, False):
+            for wait in (0.2, 1.0, 2.5):
+                for hours in (0.015, -0.015):
+                    game = self.game(time=0.387, guests=1)
+                    if frozen:
+                        game.do(lambda game=game: game.director.freeze(True))
+                    game.do(lambda game=game: game.director.set_hour(0.5), wait)
+                    game.director.drag(0.5 + hours)
+                    game.run(0.3)
+                    game.director.drag(None)
+                    game.run(6)
+                    for sky in (game.sky, game.guests[0]):
+                        self.assertLess(self.dark(sky), 4, (frozen, wait, hours))
+
     # --- the photo mode
     def test_the_slider_of_the_photo_mode_works(self) -> None:
         """Whatever holds the clock lets it go as long as somebody takes a photo, and has it back afterwards."""

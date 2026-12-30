@@ -478,12 +478,13 @@ class Session(standins.Game):
         return guest
 
     def run(self, seconds: float, frame: float = 0.05) -> None:
+        """Unreal's order (UWorld::Tick): the actors, then the cameras with the mod's turn, then the network sends what stands there now."""
         for _ in range(round(seconds / frame)):
             self._now += frame
-            for modifier in range(2):
-                standins.call(standins.TICK, standins.Thing("CameraModifier"))
             for sky in (self.sky, *self.guests):
                 sky.tick(frame)
+            for modifier in range(2):
+                standins.call(standins.TICK, standins.Thing("CameraModifier"))
             self.sky.send()
 
     def pause(self, seconds: float, frame: float = 0.05) -> None:

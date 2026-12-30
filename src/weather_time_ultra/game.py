@@ -345,6 +345,7 @@ class World:
         if was and not self._scene:
             self._sky_changes(0.0)
             self.settle()
+            self.push()                           # the friends' clocks went on meanwhile, or show the time of the photo
         return self._scene
 
     def _light_for_the_photo(self) -> None:
@@ -357,6 +358,9 @@ class World:
     def _light_for(self, at: float, jumped: bool, by_hand: bool) -> None:
         """The clock goes to another time. A slow one gets one round of light every now and then, a jump until the light is right."""
         if self._lit is not None and not jumped and abs(distance(self._lit, at)) <= LIGHT_STEP:
+            if by_hand and self._now < self._rest_until:                     # a hair further, but the friends' light was still on its way
+                self._run_past, self._rest_until = self.guests > 0, self._now + SETTLES
+                self._hand_until = self._rest_until
             return
         self._strolls = not jumped and self._lit is not None and self._now - self._lit_when >= 1.0
         self._run_past = self.guests > 0 and not jumped and self._lit is not None and not self._strolls

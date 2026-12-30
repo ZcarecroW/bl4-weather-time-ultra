@@ -146,12 +146,12 @@ class MonkeyTest(unittest.TestCase):
     def state(game: se.Session) -> dict[str, object]:
         d, s = game.director, game.settings
         return {"weather": (d.mode, d.look, s.region_looks()), "story": d.teller.story and d.teller.story.name, "hands off": d.teller.hands_off if d.teller.story else None,
-                "stands": round(d.clock.frozen_at or 0.0, 4) if s.freeze.value else None, "minutes": d.minutes_left() if d.hold_until < 1e9 and d.mode == "hold" else None,
+                "minutes": d.minutes_left() if d.hold_until < 1e9 and d.mode == "hold" else None,
                 **{name: getattr(s, name).value for name in ("clock", "skip", "lottery_on", "stories_on", "tickets", "favourites", "world_logic", "minutes", "ask_first")}}
 
-    def test_the_game_is_started_again(self) -> None:
+    def started_again(self, seeds: range) -> None:
         """What was going on goes on, whatever it was."""
-        for seed in range(300, 324):
+        for seed in seeds:
             rng, done = random.Random(seed), []
             game = se.Session(self.tmp, time=rng.random())
             game.settings.stories_on.value, game.settings.minutes.value = rng.random() < 0.5, rng.choice((0, 0, 60))
@@ -162,12 +162,27 @@ class MonkeyTest(unittest.TestCase):
             with self.subTest(seed=seed, done=done[-8:]):
                 if game.package.window.is_open:
                     game.package.window.close()
-                before = self.state(game)
+                before, stood = self.state(game), game.director.clock.frozen_at if game.settings.freeze.value else None
                 game.pc.Pawn = None               # the way out of the game
                 game.run(1.5)
                 game = se.Session(self.tmp, saved=dict(se.SAVED), time=0.1)
                 game.run(1.2)
                 self.assertEqual(self.state(game), before)
+                self.assertEqual(stood is None, not game.settings.freeze.value)
+                if stood is not None:
+                    self.assertAlmostEqual(game.director.clock.frozen_at, stood, delta=1e-5)
+
+    def test_started_again_1(self) -> None:
+        self.started_again(range(300, 306))
+
+    def test_started_again_2(self) -> None:
+        self.started_again(range(306, 312))
+
+    def test_started_again_3(self) -> None:
+        self.started_again(range(312, 318))
+
+    def test_started_again_4(self) -> None:
+        self.started_again(range(318, 324))
 
     def many(self, seeds: range) -> None:
         for seed in seeds:

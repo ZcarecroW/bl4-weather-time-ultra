@@ -100,6 +100,11 @@ class StoryTime:
     goal: float | None = None                     # fraction to reach
     seconds: float = 0.0                          # 0 = jump
 
+    @property
+    def moves(self) -> bool:
+        """False once it has reached its goal: from then on the clock runs as it always does."""
+        return self.stop or self.goal is not None or abs(self.speed - 1.0) > 1e-3
+
 
 @dataclass
 class Clock:

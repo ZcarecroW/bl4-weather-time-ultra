@@ -609,5 +609,5 @@ class Director:
         return [("who.freeze", self.stands_at() if s.freeze.value else t("who.off")), *(reversed(rows) if mode in ("real", "loop") else rows)]
 
     def deciding_time(self) -> int:
-        story = self.teller.story
-        return 0 if s.freeze.value else 1 if s.clock_mode() in ("real", "loop") or story is not None and self.teller.time is not None else 2
+        told = self.teller.time if self.teller.telling else None
+        return 0 if s.freeze.value else 1 if s.clock_mode() in ("real", "loop") or told is not None and told.moves else 2

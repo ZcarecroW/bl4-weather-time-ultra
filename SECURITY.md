@@ -16,6 +16,8 @@ A mod for the Python SDK is a program with your rights; the SDK has no sandbox. 
 
 Only from the [releases](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases) of this project. Each has a `SHA256SUMS.txt`. To compare a download with the source, file by file: `python -I pack/verify.py weather_time_ultra.sdkmod`. An `.exe`, a password or a "setup" never belongs to this mod.
 
+Releases after 0.12.0 are locked: once published, nobody can change their files, and GitHub signs what was in them. With the [GitHub CLI](https://cli.github.com/): `gh release verify-asset TAG weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra`.
+
 ## The SDK below it
 
 This mod needs [oak2-mod-manager](https://github.com/bl-sdk/oak2-mod-manager). Its source was read for this project on 2026-12-30 (v0.3): nothing malicious found. Good to know: it asks GitHub once a day for a newer version, and **every** mod in `sdk_mods` runs its start code even when it is switched off. So remove mods you do not trust, switching them off is not enough.

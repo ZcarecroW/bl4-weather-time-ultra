@@ -105,7 +105,8 @@ def publish(version: str, news: str, files: list[Path]) -> None:
             if checksum(Path(tmp) / "again" / file.name) != checksum(file):
                 sys.exit(f"{file.name} arrived damaged; the release stays a draft")
     run("gh", "release", "edit", tag, "--draft=false", *([] if alpha else ["--latest"]))
-    print(f"published: {REPO}/releases/tag/{tag}")
+    locked = run("gh", "release", "view", tag, "--json", "isImmutable", "--jq", ".isImmutable") == "true"
+    print(f"published: {REPO}/releases/tag/{tag} ({'locked: its files can never be changed' if locked else 'NOT LOCKED, see NOTES.md'})")
 
 
 def main() -> None:

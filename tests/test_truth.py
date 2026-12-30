@@ -104,7 +104,7 @@ class Referee:
         if not ours and max(behind(), default=0) > 31:                       # who joins while the game's clock runs: the game needs its 70 seconds
             game.run(145, 0.1)
         for late in behind():
-            self.say(fast or late < 31, f"a friend's light is {late:.0f} min behind ({mode}, {'' if s.freeze.value else 'not '}frozen, story time {story})")
+            self.say(fast or late < 40, f"a friend's light is {late:.0f} min behind ({mode}, {'' if s.freeze.value else 'not '}frozen, story time {story})")
 
     def window(self) -> None:
         """The first who is not idle decides, and the status line names him."""

@@ -102,8 +102,10 @@ class World:
         self._rest_until = 0.0                    # with guests the clock stands for a moment after it was set, see _keep
         self._hand_until = 0.0                    # the same for a clock that the mod moves: only after a jump or a hand on the sun
         self._run_past = False                    # it was moved fast: one step too far and back, see _keep
-        self._came = self._stopped = -NEW_HERE    # when the last friend came; when the clock was last taken from the game
+        self._came = self._settled = self._stopped = -NEW_HERE               # the last friend: when he came, when his sky was there; and
+        #                                           when the clock was last taken from the game
         self._strolls = False                     # it is being moved slowly: the light follows in steps
+        self._crawls = False                      # so slowly that a friend's game does not ask for new light for a long time
         self._scene = False                       # a cutscene or the photo mode has the light
         self.photo = False                        # the host takes a photo
         self._photo_at = 0.0                      # the time his picture shows
@@ -263,6 +265,8 @@ class World:
         library = _library("TimeOfDayBlueprintLibrary")
         self.moved = True
         jumped = order.do is Do.JUMP
+        if not order.on_the_way:
+            self._crawls = order.do is Do.MOVE and abs(distance(float(actor.TimeOfDay), order.at)) < LIGHT_STEP * LIGHT_EVERY
         if jumped or order.do is Do.MOVE:
             self._light_for(order.at, jumped, order.by_hand)
         elif self._strolls and not order.on_the_way:                         # the slow way is over: now the light has to be right
@@ -280,7 +284,7 @@ class World:
                 library.PauseTimeOfDay(pc)
                 self._paused_by_us, self._stopped = True, self._now
                 self.push()
-                if self._now - self._came < NEW_HERE:                        # a clock that runs would have brought him the light
+                if (order.do is not Do.MOVE or self._crawls) and self._settled > self._came > self._now - NEW_HERE:               # as it ran it would have brought him the light
                     self._light_anew()
             if order.do is Do.HOLD:
                 self._keep(actor, order.at)
@@ -343,11 +347,11 @@ class World:
 
     def settle(self) -> None:
         """A friend has arrived. His sky began at another time, and his world has the light of that: the clock rests until it is right."""
-        if self._stopped > self._came > self._now - NEW_HERE:                # it still ran when he came
-            self._light_anew()
-        self._rest_until = self._now + SETTLES
-        if self._strolls:                         # a faster clock brings him new light by itself
+        self._settled, self._rest_until = self._now, self._now + SETTLES
+        if self._crawls:
             self._hand_until = self._rest_until
+        if self._stopped > self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None):                # it still ran when he came
+            self._light_anew()
 
     def in_a_scene(self) -> bool:
         """Whether a cutscene or the photo mode has sky and clock. They have a light of their own, too, so the world needs new one

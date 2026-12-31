@@ -327,7 +327,7 @@ def _turn(now: float) -> None:
         attempt("translate the menu", translate_the_menu)
     if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
         attempt("greet", greet)
-    if window.waits_for_a_body and director.ready and (pc := director.world.player) is not None:
+    if window.waits_for_a_body and (pc := director.world.player) is not None:                        # also as a guest: he may have been host a moment ago
         attempt("give the game its input back", window.body_is_back, pc)
     if not window.is_open and now < _Turn.keys_at or (pc := director.world.player) is None and (pc := get_pc(possibly_loading=True)) is None:
         return                                    # nothing more to do in most turns

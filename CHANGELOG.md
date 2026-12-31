@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.18.1-alpha (2026-12-31)
+
+**A check of everything: cheaper, and more robust.** No new weathers and no new settings. If you have 0.18.0, replace only `weather_time_ultra.sdkmod`: the weather file is the same one. (From an older version: replace both.) Tested in the simulation only.
+
+- **Performance.** Counted in the simulation, per frame at 60 fps:
+  - Playing costs a third to a half of what it did (0.006 to 0.012 instead of 0.008 to 0.021 ms). The mod no longer asks the game who you are in every turn, gets up 20 instead of 30 times a second while the weather stands still, and does not work out the snow on the ground again as long as nothing changes. Its own Python code, now measured as well, takes about a quarter less time.
+  - **No file is written in the middle of play any more.** While stories were on, the settings file was written every minute or two. That takes 1 to 4 ms, ten times longer than anything else the mod does. Now it waits for a pause, an open menu, a loading screen, or something you do yourself; without any of that it is written every ten minutes, for the case of a crash.
+  - The open window costs up to 30 percent less: only the button below the mouse is asked at once whether it was clicked.
+  - Where you stand is read once a second, not once for every region of the map.
+- **Fixed, in everyday use:**
+  - **A quick loop lost the sky.** When a weather came while a loop was on its way back, the clock went on backwards and the sky forward. At 60x the two were up to 20 minutes of the game's day apart, and it took ten minutes until they were together again. Now the loop rests until the weather is there.
+  - **With friends the clock could hang at dusk and dawn**, for one and a half to six minutes, when day and night had different speeds and one of them was 1x. Each time the light of the world was made anew hundreds of times.
+  - **Snow or sand could leap** when you came back after a death or a scene while it was melting.
+  - **A double click could answer a question nobody had read**, even "From now on do it without asking". The buttons of a question now wait for 0.6 seconds.
+  - A combination with a time of day of its own waits a few seconds before it moves the clock. Whatever you said about the clock meanwhile (a loop, "leave out the night") was overruled by it, and "Time stands still" named the wrong time. After switching the mod off and on, that old time could still come.
+  - When the window was closed while you had no body, the game got its mouse back only by half.
+  - Wet ground could dry visibly in one step when the sky turned just before the snow came.
+- **Fixed, when the game refuses a call.** That should hardly ever happen, but until now one single refusal was enough:
+  - a chosen weather never came, or one region kept the sky of a combination, until something else was chosen;
+  - after switching the mod off, the clock could stand still for good, or a weather stay until the next map. Now the mod tries again once a second until everything is given back, and ends only then;
+  - a click was lost, or the mod did not notice that a map was new.
+  - To check this, each single call of the game was refused once in four whole plays, 925 times. Nothing stays behind any more; before, 4 in 100 of these plays went wrong.
+- **Safer:** on a friend's PC the host decides what stands in some of the lists that the mod reads. It never looks at more than 64 entries now, so an endless list cannot keep your PC busy.
+- Checked with a second reader who had not written the code, several hundred random plays, and a test for each of these points that notices when the fix is missing.
+
 ## 0.18.0-alpha (2026-12-31)
 
 **Snow and sand settle on the ground instead of popping up.** Replace both files, the mod and the weather file. Tested in the simulation only; how it looks in the running game is the first thing to try ([docs/live-test.md](docs/live-test.md), rows G1 to G6).

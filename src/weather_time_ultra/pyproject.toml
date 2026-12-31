@@ -1,6 +1,6 @@
 [project]
 name = "weather_time_ultra"
-version = "0.18.0"
+version = "0.18.1"
 description = "Weather and time of day for the whole co-op session: freeze, speed up or rewind time, new weathers, weather stories, weather lottery. Only the host needs it."
 authors = [{ name = "ZcarecroW" }]
 dependencies = ["oak2_mod_manager >= 0.3"]
@@ -9,5 +9,5 @@ dependencies = ["oak2_mod_manager >= 0.3"]
 name = "Weather & Time Ultra"
 supported_games = ["BL4"]
 coop_support = "HostOnly"
-download = "https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.18.0-alpha/weather_time_ultra.sdkmod"
+download = "https://github.com/ZcarecroW/bl4-weather-time-ultra/releases/download/v0.18.1-alpha/weather_time_ultra.sdkmod"
 license = { name = "MIT", url = "https://github.com/ZcarecroW/bl4-weather-time-ultra/blob/main/LICENSE" }

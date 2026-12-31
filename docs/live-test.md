@@ -14,6 +14,10 @@ What only the running game can show, most important first. Solo first, then with
 | G4c | "Hurricane", wait until the ground is wet, then "Mud rain", then "Whiteout" | the ground never dries or gets wet in one step | when |
 | G5 | Walk from the Fadefields into the Terminus Range with "Snow", then with "The game decides" | nothing vanishes and nothing jumps at the border | where, which weather |
 | G6 | **As a guest with the mod, or with a friend who has it:** the host chooses "Whiteout", then "Clear" | the snow settles and melts on both PCs | who sees what |
+| R1 | Page Time, loop "Quick", then choose a weather while the sun goes backwards (0.18.1) | the loop rests until the weather is there, then goes on; the clock in the window and the sky show the same time | what the window says, what the sky shows |
+| R2 | **With a friend:** own speed, day 1x, night 0.25x, wait for dusk (20:12) | the clock goes on over the border without a stop | `wtu`, how long it stood |
+| R3 | Double click on "Always day" while time is frozen | the question comes and stays until you answer it | |
+| R4 | Close the window with Escape while you are down or dead, then get up | the mouse turns the view as always | |
 | Q1 | New weather file, open world. Weather, "Quiet skies": five that say "seen best by day" at noon, five at midnight | each looks like its name and its colours in the column on the right; gentle, never dull | name + what is wrong: too bright, too dark, too weak, like an ordinary day |
 | Q2 | Ten older new weathers that you know: aurora, eclipse, ring of fire, wall of dust, hurricane, milk fog, noir, vaporwave, red giant, polar night | better than before, or at least as good | name + what was better before |
 | Q3 | Stories on, "Quiet time between two" 3, then 15 minutes of play | between two stories slow, unusual skies; no ordinary day or night | `wtu` at that moment |

@@ -264,14 +264,14 @@ class Director:
             if self.keeper.out_of_reach(attempt("read the regions", self.world.regions, otherwise=())):              # nobody will be there to give it back later
                 attempt("let the game draw", self.world.draw_everywhere)
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
-            regions = attempt("read the regions", self.world.regions, otherwise=())
-            if attempt("give back the weather", self._give_back, regions, otherwise=False):
+            regions = attempt("read the regions", self.world.regions)
+            if regions is not None and attempt("give back the weather", self._give_back, regions, otherwise=False):
                 self.keeper.forget()
                 attempt("give back the base sky", self.world.set_base, "", 5.0)
-            else:                                 # see pay. A region that is not loaded has got another weather with the leap
+            elif regions is not None:             # see pay. A region that is not loaded has got another weather with the leap
                 self.keeper.forget_all_but({region.key for region in regions})
-        elif not self.world.same_map():
-            self.keeper.forget()
+        elif not self.world.host or not self.world.same_map():
+            self.keeper.forget()                  # what is noted there belongs to another map: as a guest nothing may be asked of this one
         attempt("give back the ground", self.world.lay, UNTOUCHED)
         self.cover.forget()
         self._under = "", "", ""

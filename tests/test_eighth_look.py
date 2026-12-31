@@ -409,6 +409,44 @@ class SecondReader(Look):
                         self.assertFalse(game.package.aftercare.get_active_count(), "and then nothing of the mod runs any more")
                         standins.ERRORS.clear()
 
+    def test_regions_that_cannot_be_read_are_not_forgotten(self) -> None:
+        game = self.game(guests=1)
+        game.do(lambda: game.director.choose("sepia"), 30)
+        plain, calls = type(game.zones[0]).WorldWeatherData, [0]
+
+        def refused(zone: Any) -> Any:
+            calls[0] += 1
+            if calls[0] == 2:                     # the first look asks whether all regions are loaded, the second one is to give them back
+                raise RuntimeError("the game refuses")
+            return plain.fget(zone)
+        with unittest.mock.patch.object(type(game.zones[0]), "WorldWeatherData", property(refused)):
+            game.mod.disable()
+            self.assertTrue(game.sky.held)
+            game.run(20, 0.1)
+        self.assertEqual(game.sky.held, set())
+        self.assertFalse(game.package.aftercare.get_active_count())
+        self.refused()
+
+    def test_whoever_becomes_a_guest_gives_nothing_back_there(self) -> None:
+        """Host with a weather of his own, then in a friend's world: what is noted belongs to the world he has left."""
+        game = self.game()
+        game.do(lambda: game.director.choose("sepia"), 30)
+        self.assertTrue(game.director.keeper.slots)
+        game.pc.Pawn = None
+        game.run(2, 0.1)
+        sky = se.Sky(se.vanilla_layers(), False, 0.4)
+        game.travel(authority=False)
+        game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS), se.Zone("TimeOfDayVolume", sky, se.GRASS, (0.0, 400.0))]
+        game.run(5, 0.1)
+        self.assertTrue(game.director.world.watches)
+        for name in ("TransitionWeatherLayer", "TransitionBaseLayer"):
+            with unittest.mock.patch.object(se.Zone, name, side_effect=AssertionError("a guest has asked for a sky")):
+                game.mod.disable()
+                game.run(10, 0.1)
+                self.assertFalse(game.package.aftercare.get_active_count())
+                game.mod.enable()
+                game.run(3, 0.1)
+
     # --- 6: the hour of a combination that is still on its way
     def test_what_the_player_says_later_about_the_clock_counts(self) -> None:
         for wish, there, words in ((lambda d: d.toggle_freeze(), 0.0, "00:00"), (lambda d: d.wish(d.rules.loop("day")), 11.2, ""),
@@ -493,18 +531,20 @@ class SecondReader(Look):
     def test_the_shelter_does_not_close_in_one_look(self) -> None:
         """A downpour, and the snow all but there: then the sky turns, slowly."""
         cover = sys.modules["weather_time_ultra.cover"]
-        for speed, most in ((0.00001, 0.11), (0.0005, 0.11), (0.05, 1.0)):
-            ground, types = cover.Cover(), [0.0, 1.0, 0.70, 0.0, 1.0]
+        for speed, begin, most in ((0.00001, 0.70, 0.11), (0.0005, 0.70, 0.11), (0.05, 0.30, 0.3), (0.1, 0.30, 0.6)):
+            ground, types = cover.Cover(), [0.0, 1.0, begin, 0.0, 1.0]
             for _ in range(60):
                 ground.step(tuple(types), None, 0.1, 45.0)
             last, worst = ground._reaches, 0.0
-            while types[2] < 0.75 and worst < 2.0 and types[2] < 0.70 + 60 * speed:
+            for _ in range(60):
+                if types[2] + speed > 0.7499:     # the next one is the yes
+                    break
                 types[2] += speed
                 ground.step(tuple(types), None, 0.1, 45.0)
                 worst, last = max(worst, last - ground._reaches), ground._reaches
             self.assertLessEqual(worst, most, speed)
-            if speed == 0.05:
-                self.assertLess(last, 0.05, "but it is shut when the yes comes")
+            if speed >= 0.05:
+                self.assertLess(last, 0.05, "but it is shut when the yes comes, however quickly")
 
     # --- 12: the window closed without a body
     def test_the_game_gets_its_input_back_when_the_body_is_back(self) -> None:
@@ -520,6 +560,22 @@ class SecondReader(Look):
                 game.pc.Pawn, game.pc.bShowMouseCursor = body, menu
                 game.run(5, 0.1)
             self.assertEqual(modes, [] if menu else ["game"], "once; a menu does it itself")
+
+    def test_the_same_in_the_world_of_a_friend(self) -> None:
+        game, window = self.open()
+        modes: list[str] = []
+        with unittest.mock.patch.object(standins.Library, "SetInputMode_GameOnly", lambda _self, *_args: modes.append("game"), create=True):
+            game.pc.Pawn = None
+            game.run(0.5, 0.1)
+            sky = se.Sky(se.vanilla_layers(), False, 0.4)
+            game.travel(authority=False)
+            game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS)]
+            body, game.pc.Pawn = game.pc.Pawn, None                          # still loading
+            game.run(2, 0.1)
+            self.assertFalse(window.is_open)
+            game.pc.Pawn = body
+            game.run(3, 0.1)
+        self.assertEqual(modes, ["game"])
 
 
 if __name__ == "__main__":

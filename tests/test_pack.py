@@ -36,6 +36,22 @@ class Pack(unittest.TestCase):
                     else:
                         self.assertEqual(short, "sun_use_kelvin")
 
+    def test_never_more_falls_than_in_the_heaviest_weather_of_the_game(self) -> None:
+        """Rain, snow, dust and pollen are clouds of particles, each with a system of its own. The sum of what falls at one
+        moment, each in parts of the most the game itself uses, by day and by night and at both ends of a swing. Its own maximum is Global_BLOODRAIN: rain
+        1.0 and sand 1.0 of 1.5, together 1.67 (read from its tables on 2026-12-31)."""
+        def parts(value: object, moment: tuple[int, bool]) -> float:
+            half, high = moment
+            if isinstance(value, recipes.Swing):
+                value = value.high if high != value.later else value.low
+            return float(value[half] if recipes.is_pair(value) else value)
+
+        for recipe in recipes.ALL:
+            values = recipes.all_of(recipe)
+            for moment in ((0, False), (0, True), (1, False), (1, True)):
+                load = sum(parts(values[name], moment) / RANGES[recipes.SCALARS[name]][1] for name in ("rain", "snow", "sand", "pollen"))
+                self.assertLessEqual(load, 1.67, (recipe.name, moment))
+
     def test_every_weather_states_everything_that_falls(self) -> None:
         need = {"rain", "wet", "snow", "sand", "pollen", "dry_lightning", "storm_lightning", "wind", "is_storm", "layer_id", "area1", "area3",
                 "area4", "types", *recipes.NEUTRAL}

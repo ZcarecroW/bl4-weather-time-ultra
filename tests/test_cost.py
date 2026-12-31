@@ -17,10 +17,34 @@ class CostTest(unittest.TestCase):
         for state in ("nothing chosen", "a weather chosen", "time frozen", "own speed", "alone", "alone, own speed"):
             with self.subTest(state=state):
                 bill = cost.Bill(cost.in_state(state), 5.0)
-                self.assertLess(bill.average, 0.03, bill.names)
-                self.assertLess(bill.worst, 0.5, bill.names)
+                self.assertLess(bill.average, 0.022, bill.names)
+                self.assertLess(bill.worst, 0.25, bill.names)
                 self.assertNotIn("build", bill.a_second)
                 self.assertNotIn("struct Key", bill.names, "the words for the keys are made once")
+
+    def test_and_half_of_that_once_the_window_was_opened_with_its_key(self) -> None:
+        """Then the keys of the SDK work here, and the mod need not ask for that key all the time."""
+        for state in ("nothing chosen", "a weather chosen", "own speed"):
+            with self.subTest(state=state):
+                game = cost.in_state(state)
+                game.press("F2")
+                game.run(0.5, cost.FRAME)
+                game.tap("Escape")
+                game.run(1.0, cost.FRAME)
+                self.assertFalse(game.package.window.is_open)
+                bill = cost.Bill(game, 5.0)
+                self.assertLess(bill.average, 0.014, bill.names)
+                self.assertLess(bill.worst, 0.2, bill.names)
+
+    def test_many_zones_cost_nothing_while_they_stay(self) -> None:
+        """The simulated world has three of them, the real one may have thirty."""
+        game = cost.in_state("nothing chosen")
+        few = cost.Bill(game, 5.0)
+        game.zones += [cost.session.Zone("TimeOfDayVolume", game.sky, cost.session.SNOW, (9000.0 + 10 * i, 1.0)) for i in range(40)]
+        game.run(2.0, cost.FRAME)
+        many = cost.Bill(game, 40.0)              # so long that each of them is asked once more
+        self.assertLess(many.worst, few.worst + 0.2, many.names)
+        self.assertLess(many.average, few.average + 0.002, many.names)
 
     def test_a_pause_costs_even_less(self) -> None:
         game = cost.in_state("alone, own speed")
@@ -35,10 +59,29 @@ class CostTest(unittest.TestCase):
     def test_an_open_window_asks_only_a_share_of_its_buttons(self) -> None:
         for tab in ("start", "weather", "stories", "lottery", "time", "settings"):
             with self.subTest(tab=tab):
-                bill = cost.Bill(cost.in_state(f"window open: {tab}"), 5.0)
-                self.assertLess(bill.average, 0.5, bill.names)
-                self.assertLess(bill.worst, 1.0, bill.names)
+                game = cost.in_state(f"window open: {tab}")
+                bill = cost.Bill(game, 3.0)
+                self.assertLess(bill.average, 0.45, bill.names)
+                self.assertLess(bill.worst, 0.8, bill.names)
                 self.assertLess(bill.names["call IsInputKeyDown"], 19 * 34, "19 keys, 30 times a second")
+                game.package.window.buttons[-1].widget().hovered = True      # the mouse stays on one button, and one reads
+                game.run(1.0, cost.FRAME)
+                rests = cost.Bill(game, 3.0)
+                self.assertLess(rests.average, 0.2, rests.names)
+                self.assertLess(rests.names["call IsHovered"], 70, "only the one that is lit")
+
+    def test_the_largest_page(self) -> None:
+        """All combinations in the lottery: 270 fields, two thirds of them only to be read. Nobody asks those whether they were clicked."""
+        game = cost.in_state("window open: lottery")
+        window = game.package.window
+        window.tickets_of = "combo"
+        window._draw(game.pc)
+        game.run(2.0, cost.FRAME)
+        self.assertGreater(len(window.buttons), 250)
+        bill = cost.Bill(game, 3.0)
+        self.assertLess(bill.average, 0.7, bill.names)
+        self.assertLess(bill.worst, 1.0, bill.names)
+        self.assertLess(bill.names["call IsChecked"], bill.names["call IsHovered"] / 2)
 
     def test_building_is_spread_over_frames(self) -> None:
         game = cost.in_state("nothing chosen")

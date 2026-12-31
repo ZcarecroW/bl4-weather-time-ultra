@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9, P1 to P3, E1 to E7 and Q1 to Q13 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11. Version 0.17.0 had a quick look on 2026-12-31 ("everything looks pretty good so far"), without going through the rows. L1 to L11, N1 to N9, P1 to P3, E1 to E7, Q1 to Q13, R1 to R8 and S1 to S4 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
@@ -33,6 +33,10 @@ What only the running game can show, most important first. Solo first, then with
 | P1 | Freeze time at noon, open the photo mode and pull its time slider to night | sky and world get dark and stay so; after leaving, it is noon again | whether the slider jumps back, and whether the ground stays bright |
 | P2 | "Make it night", then Escape within a second, wait ten seconds, go on | the world is dark two seconds later | |
 | P3 | Lottery with 1 minute, then five minutes of photo mode | the weather stays until you leave the photo mode | |
+| S1 | Open and close the window with F2 ten times, also with very short taps, and once while running | it reacts every time | `wtu`: "problems" |
+| S2 | In the window, let the mouse rest on a button for five seconds, then click it; rest again, then move quickly to another one and click | both act at once | how long it took, on which page |
+| S3 | `wtu` after half an hour of play | the line "cost": about 1 ms of each second or less, worst frame below 5 ms | send the line |
+| S4 | A boss fight or mission with weather of its own while you hold a new weather | yours is back at the latest ten minutes after the fight, or on the next map | `wtu`: what stands behind "not shown by the game" |
 | R1 | **Update from an older version:** note three settings, replace both files, start | everything as before; `wtu` says "settings taken over" at most once, at the first start | send the old `weather_time_ultra.json` |
 | R2 | Replace only the mod, not the weather file | a short message at the start; Settings names it in yellow | |
 | R3 | Noon, clear, then "Giant sun" | the sun travels down to the horizon within the seconds of the change, without jerks; huge disc behind the mountains; warm around it, blue above | is the way of the sun beautiful or disturbing? too fast? |

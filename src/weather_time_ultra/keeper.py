@@ -8,8 +8,9 @@ Knows no game functions, only a ``Sky`` that can be asked. What it takes care of
 - most new weathers colour something that a vanilla weather does not state: the snow, the picture, the edges of the figures. Before one of those
   follows, a neutral one takes that back. It has to arrive first: the game plays one weather after another and remembers only the last one that
   waits, so whatever is asked for too early takes the place of the neutral one, and the colours stay;
-- a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever, and so is the closest
-  vanilla weather that stood in for it.
+- a layer the game does not show is given up after three tries instead of asking for ever, and so is the closest vanilla weather that stood in for
+  it. Not for good: the file may be missing, but it may also have been a script of the game that held its own weather against ours, in a boss
+  fight for example. So it is tried again on the next map, and after ten minutes.
 """
 
 from __future__ import annotations
@@ -27,6 +28,7 @@ RESET_MOST = 20.0
 PATIENCE = 60.0                                   # and so much longer it is waited for at most
 CHECK_AFTER = 4.0
 TRIES = 3
+AGAIN = 600.0                                     # seconds until a weather that was given up is tried once more
 
 
 @dataclass(frozen=True)
@@ -81,13 +83,18 @@ class _Slot:
 class Keeper:
     guests: bool = False
     slots: dict[tuple[str, str], _Slot] = field(default_factory=dict)
-    refused: set[tuple[str, str]] = field(default_factory=set)               # (sky, layer) the game does not know
+    refused: dict[tuple[str, str], float] = field(default_factory=dict)      # (sky, layer) the game did not show -> until then it is not asked for
     here: set[tuple[str, str]] = field(default_factory=set)                  # regions that are loaded now
+    scene: bool = False                           # a cutscene is running: nobody knows whether the game takes a weather then, so none is given up for it
     _left: float = 0.0                            # seconds until everything has arrived, at the beginning of this turn: the same for every region
 
     def forget(self) -> None:
         """New map: the game has forgotten everything."""
         self.slots.clear()
+        self.refused.clear()
+
+    def given_up(self, sky: str, layer: str, now: float) -> bool:
+        return now < self.refused.get((sky, layer), -1.0)
 
     def again(self, jumped: bool = True) -> None:
         """After a jump of the clock, or when somebody joined: ask for everything once more, at once. After a jump the game has thrown everything
@@ -117,8 +124,8 @@ class Keeper:
         self.here = {region.key for region, _want in wanted}
         for region, want in wanted:
             slot = self.slots.setdefault(region.key, _Slot())
-            if want is not None and (region.sky, want.layer) in self.refused:
-                want = Shown(want.plain, want.plain) if want.plain and (region.sky, want.plain) not in self.refused else None
+            if want is not None and self.given_up(region.sky, want.layer, now):
+                want = Shown(want.plain, want.plain) if want.plain and not self.given_up(region.sky, want.plain, now) else None
             if want is None:
                 if slot.want is not None:
                     self._let_go(region, slot, fade, sky, now)
@@ -151,7 +158,8 @@ class Keeper:
             if now < slot.next_at:
                 return
             if slot.want is not None and not slot.want.layer.startswith("WTU_") and _washes(slot.asked) and not self._settle(region, slot, now):
-                return                            # what follows would take the place of the one that takes the colours back
+                slot.next_at = now + 0.5          # what follows would take the place of the one that takes the colours back
+                return
             if slot.want is not None and slot.asked == slot.want.plain and region.shown.casefold() != slot.asked.casefold() and slot.lost < TRIES:
                 slot.lost += 1                    # else a friend without the weather file would keep what the game has drawn
                 slot.steps = self._way(slot, slot.want, slot.fade, True)
@@ -160,11 +168,13 @@ class Keeper:
         if region.shown.casefold() == slot.asked.casefold():
             slot.tries = slot.lost = 0
             return
+        if self.scene:
+            slot.asked_at = now
         if now - slot.asked_at < CHECK_AFTER:
             return
         slot.tries += 1
         if slot.tries >= TRIES:
-            self.refused.add((region.sky, slot.asked))
+            self.refused[region.sky, slot.asked] = now + AGAIN
             sky.give_back(region, slot.asked, 5.0)
             slot.want, slot.steps, slot.asked, slot.tries, slot.stain = None, [], "", 0, ""
             return
@@ -176,7 +186,7 @@ class Keeper:
     def _settle(self, region: Region, slot: _Slot, now: float) -> bool:
         """Whether nothing of an earlier weather is left in the world. The game plays one weather after another, and after a jump of the clock it draws
         one of its own first: so what matters is when everything that was asked for has really arrived."""
-        if slot.stain and ((region.sky, RESET_LAYER) in self.refused or _washes(slot.asked) and now >= slot.clean_at
+        if slot.stain and (self.given_up(region.sky, RESET_LAYER, now) or _washes(slot.asked) and now >= slot.clean_at
                            and (self._left <= 0.5 or now >= slot.clean_at + PATIENCE)):
             slot.stain = ""
         return not slot.stain
@@ -200,10 +210,9 @@ class Keeper:
         self.step(now, [(region, Shown(RESET_LAYER)) for region in here], washing(fade), sky)
         return False
 
-    @property
-    def busy(self) -> bool:
-        """Something is due before the next slow turn. A region that is not loaded any more has to wait until it comes back."""
-        return any(slot.steps for key, slot in self.slots.items() if key in self.here)
+    def due(self, now: float) -> bool:
+        """The next step can be done now, before the next slow turn. A region that is not loaded any more has to wait until it comes back."""
+        return any(slot.steps and now >= slot.next_at for key, slot in self.slots.items() if key in self.here)
 
     def out_of_reach(self, regions: Iterable[Region]) -> bool:
         """Whether a region that is not loaded now still has a weather of ours."""

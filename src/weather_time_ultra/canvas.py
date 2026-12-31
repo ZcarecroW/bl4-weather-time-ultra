@@ -19,10 +19,14 @@ DESIGN_W, DESIGN_H = 1920.0, 1080.0
 _classes: dict[str, Any] = {}                            # classes of the engine itself: they stay as long as the game runs
 
 
-def new(path: str, outer: Any, name: str | None = None) -> Any:
+def class_of(path: str) -> Any:
     if (cls := _classes.get(path)) is None:
         cls = _classes[path] = unrealsdk.find_object("Class", path)
-    return unrealsdk.construct_object(cls, outer, name) if name else unrealsdk.construct_object(cls, outer)
+    return cls
+
+
+def new(path: str, outer: Any, name: str | None = None) -> Any:
+    return unrealsdk.construct_object(class_of(path), outer, name) if name else unrealsdk.construct_object(class_of(path), outer)
 
 
 def control(kind: str, outer: Any) -> Any:
@@ -67,7 +71,7 @@ def typeface() -> Any | None:
 _tried: set[str] = set()
 
 
-def library(name: str) -> Any: return unrealsdk.find_object("Class", f"/Script/UMG.{name}").ClassDefaultObject
+def library(name: str) -> Any: return class_of(f"/Script/UMG.{name}").ClassDefaultObject
 
 
 class Overlay:

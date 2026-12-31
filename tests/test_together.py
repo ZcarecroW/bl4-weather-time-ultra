@@ -109,11 +109,11 @@ class TogetherTest(unittest.TestCase):
             game.run(max(left - 1.0, 0.1))
             game.pause(300, 0.1)
             game.run(20)
-            self.assertEqual(director.keeper.refused, set(), wait)
+            self.assertEqual(director.keeper.refused, {}, wait)
             game.do(lambda director=director: director.choose("rain"), 0.02)
             game.pause(60)
             game.run(20)
-            self.assertEqual(director.keeper.refused, set(), wait)
+            self.assertEqual(director.keeper.refused, {}, wait)
             self.assertEqual(game.sky.weather[se.GRASS], "G_Rain_Medium")
 
     def test_a_story_waits_too(self) -> None:

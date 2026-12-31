@@ -62,6 +62,7 @@ class LeavingTest(unittest.TestCase):
         game.click("tab.settings")
         game.click("remove")
         self.assertTrue(self.tmp.joinpath("sdk_mods/weather_time_ultra.sdkmod").exists(), "one click is a question")
+        game.run(1)                               # it is read first: a double click does not count
         game.click("remove.sure")
 
     def assert_as_before(self, game: se.Session) -> None:

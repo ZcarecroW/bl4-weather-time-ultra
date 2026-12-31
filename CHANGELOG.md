@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.17.1-alpha (2026-12-31)
+
+**A check of everything: cheaper, more robust, safer.** No new weathers and no new settings. If you have 0.17.0, replace only `weather_time_ultra.sdkmod`: the weather file is the same one. (From an older version: replace both.)
+
+- **Performance.** Counted in the simulation, per frame at 60 fps:
+  - Playing costs half as much as before as soon as you have opened the window once with its key (0.007 to 0.012 instead of 0.017 to 0.022 ms), and the longest frame is half as long or less (0.09 to 0.17 instead of 0.26 to 0.31 ms). The mod no longer asks for its key 30 times a second when the SDK has already shown that its keys work, and it no longer measures every region of the world anew each second. In places with many regions that saves the most.
+  - The open window costs up to 60 percent less while the mouse stays on a button and you read (0.14 to 0.16 ms). Clicks are noticed as quickly as before.
+  - After a combination, or a new weather with "Similar sky for friends", each region that the world loaded later got its own sky once more, until the next map, and each time the light of the whole world was made anew: 166 instead of 9 times in ten simulated minutes. Now only regions that need it are told.
+  - No more ten looks a second at the world while one weather waits for another, and the largest pages of the lottery cost a third less.
+  - The settings file is written once a minute at most, not twice.
+- **Fixed:**
+  - **A weather could stay away for the rest of the session.** When a boss fight or a mission held its own weather against yours for more than a few seconds, the mod gave yours up for good, until it was switched off and on or the game was started again. Now it tries again on the next map, and after ten minutes at the latest. A cutscene does not count as a refusal at all.
+  - **The sky could flicker.** With frozen time, a loop, the real clock or a part of the day left out, and another mod or a script that held the clock somewhere else, both took turns ten times a second. Now the mod takes the clock back every five seconds at most.
+  - **A double click on "Remove the mod" removed it at once**, settings included. The second click now counts after one second at the earliest.
+  - A time that was asked for in a pause or a cutscene could still come after "Everything back to normal", or after switching the mod off and on.
+  - Taking the mod out sets the clock to where it would stand without it. That was wrong when the mod had been switched off for a while and the game had stood in its menus, or when you had been without a body for long.
+  - With a region chosen, the page Weather lit the tiles of all regions. The minutes on the page Stories stood still. An unpacked mod was called "gone completely" although its folder stays; now the folder is named.
+  - Friends hear at once of a region that loads under a combination. And when you took a photo while a story moved the clock, a friend's world could keep the light of the photo for a minute; now it is right after three seconds.
+- **Safer:**
+  - An error whose text changes each time (an address, a number) can no longer fill the log: five different ones per part of the mod, then it is quiet.
+  - Names of keys in the settings file are checked before the game hears them. A damaged or manipulated name gets the default key back.
+  - Switching the mod off reaches its end whatever fails on the way: time and sky go back even if the settings cannot be saved or the game refuses an answer.
+  - The lines of the mod in the log, those of `wtu` too, name files from the game folder on. So you can post them without showing where your game lies.
+
 ## 0.17.0-alpha (2026-12-31)
 
 **The new weathers got a sun, depth and movement, and your settings survive every update by themselves.** Replace both files, the mod and the weather file. Tested in the simulation only: nobody has seen the new skies in the running game yet.

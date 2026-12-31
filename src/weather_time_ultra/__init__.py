@@ -17,7 +17,7 @@ from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
 
 from . import canvas, carry_over, leaving, settings
 from .director import Director
-from .game import weather_files
+from .game import in_the_game, weather_files
 from .helpers import attempt, failed, guarded, problems
 from .story_book import BOOK
 from .window import Window
@@ -25,6 +25,7 @@ from .window import Window
 __version__: str
 LIVELY, CALM = 0.012, 0.03                       # seconds between two turns: with the window open or a hand on the clock, and else
 #                                                  a little less than one and two frames at 60 fps: exactly 1/60 would miss every other frame
+SELDOM = 0.09                                    # between two looks at the window's key, once the SDK has shown that its keys work
 
 
 def notice(text: str) -> None:
@@ -45,6 +46,7 @@ window = Window(director, lambda: take_out(), lambda: str(mod.version))
 class _Turn:
     next_at = 0.0
     keys_at = 0.0
+    keys_every = CALM * 0.9                       # every calm turn, every other lively one
     key_was_down = True
     greeted = False
     menu = ""                                     # the language the SDK's menu was translated to
@@ -64,9 +66,15 @@ def open_the_window() -> None:
         notice(director.status())
 
 
+def _by_the_sdk() -> None:
+    """The SDK has noticed the key: so _read_keys is only the net below it from now on. Asking for that key was half of what the mod costs in play."""
+    _Turn.keys_every = SELDOM
+    open_the_window()
+
+
 OPENERS = [
-    keybind("Open the window", "F2", open_the_window, description="Weather, stories, lottery and time."),
-    keybind("Open the window (controller)", None, open_the_window, description="For example Gamepad_Special_Left."),
+    keybind("Open the window", "F2", _by_the_sdk, description="Weather, stories, lottery and time."),
+    keybind("Open the window (controller)", None, _by_the_sdk, description="For example Gamepad_Special_Left."),
 ]
 
 
@@ -90,6 +98,7 @@ def _step(way: int) -> Any:
 
 
 _keys: dict[str, Any] = {}
+_is_down: list[Any] = []                          # the function that knows it, or None when it cannot be had this way
 
 
 def _key(name: str) -> Any:
@@ -99,11 +108,19 @@ def _key(name: str) -> Any:
     return _keys[name]
 
 
+def _tried_out(pc: Any) -> Any:
+    function = unrealsdk.find_class("PlayerController")._find("IsInputKeyDown")
+    BoundFunction(function, pc)(_key("F2"))       # once, before the whole window relies on it
+    return function
+
+
 def _reader(pc: Any) -> Any:
-    """Tells whether a key is down. Good for this turn only: finding the function costs the SDK a walk through 437 fields of the
-    controller, so it is done once and not for each key."""
-    is_down = pc.IsInputKeyDown
-    return lambda key: bool(key) and bool(is_down(_key(key)))
+    """Tells whether a key is down. Good for this turn only. Finding the function costs the SDK a walk through 437 fields of the controller, so it is
+    done once per game: it belongs to a class of the engine itself, which stays."""
+    if not _is_down:
+        _is_down.append(attempt("find the question for a key", _tried_out, pc))
+    is_down = BoundFunction(_is_down[0], pc) if _is_down[0] is not None else pc.IsInputKeyDown
+    return lambda key: carry_over.is_key(key) and bool(is_down(_key(key)))
 
 
 def _scrub(way: int) -> Any:
@@ -178,8 +195,9 @@ def take_out() -> None:
     files = leaving.traces(settings_file, __file__, weather_files())
     left = leaving.delete(files)
     for file in files:
-        logging.info(f"[wtu] {'STILL THERE, please delete it after closing the game' if file in left else 'deleted'}: {file}")
-    text = director.t("gone.but", ", ".join(file.name for file in left)) if left else director.t("gone")
+        logging.info(f"[wtu] {'STILL THERE, please delete it after closing the game' if file in left else 'deleted'}: {in_the_game(file)}")
+    names = [file.name for file in left] + ([folder] if (folder := leaving.unpacked(__file__)) else [])
+    text = director.t("gone.but", ", ".join(names)) if names else director.t("gone")
     logging.info(f"[wtu] {text}")
     pc = get_pc(possibly_loading=True)
     if mod.is_enabled and pc is not None and pc.Pawn is not None:
@@ -227,14 +245,14 @@ def report() -> list[str]:
         "the worst frame",
     ]
     lines += [f"settings taken over: {line}" for line in mod.carried]
-    lines += [f"file of this mod: {file}" for file in leaving.traces(mod.settings_file, __file__, weather_files())]
+    lines += [f"file of this mod: {in_the_game(file)}" for file in leaving.traces(mod.settings_file, __file__, weather_files())]
     for region in attempt("read the regions", world.regions, otherwise=[]):
         slot = director.keeper.slots.get(region.key)
         lines.append(f"  {region.base}: shows {region.shown or '-'}, asked for {slot.asked if slot is not None and slot.asked else '-'}")
     if world.lent and not mod.is_enabled:
         lines.append(f"  {len(world.lent)} regions are not loaded now: they get their own sky back as soon as they are")
     lines += [f"key {key} is also used by: {', '.join(names)}" for key, names in attempt("compare keys", rivals, otherwise={}).items()]
-    lines += [f"never shown by the game: {layer} ({sky})" for sky, layer in sorted(director.keeper.refused)]
+    lines += [f"not shown by the game, so not asked for at the moment: {layer} ({sky})" for sky, layer in sorted(director.keeper.refused)]
     lines += [f"PROBLEM {text}" for text in problems.values()] or ["no problems so far"]
     return lines
 
@@ -262,9 +280,9 @@ def greet() -> None:
 # --- the turn ------------------------------------------------------------------------------------------------------------------------
 def _read_keys(pc: Any, now: float) -> None:
     """The SDK's keys can fail (its detour comes late, another mod swallows them), so the window's key is read here as well."""
-    if now < _Turn.keys_at or window.is_open:
+    if window.is_open:
         return
-    _Turn.keys_at = now + CALM * 0.9              # every calm turn, every other lively one
+    _Turn.keys_at = now + _Turn.keys_every
     down = any(map(_reader(pc), [bind.key for bind in OPENERS]))
     if down and not _Turn.key_was_down and not pc.bShowMouseCursor:
         open_the_window()
@@ -295,17 +313,18 @@ def _whole_turn(now: float) -> None:
 
 def _turn(now: float) -> None:
     canvas.notice_tick()
-    pc = get_pc(possibly_loading=True)
-    if director.clock.scrub and not window.is_open and (pc is None or not any(map(_reader(pc), [bind.key for bind in SCRUB_KEYS]))):
-        director.scrub(0)                         # a menu that opened meanwhile swallowed the release of the key
+    if director.clock.scrub and not window.is_open:
+        pc = get_pc(possibly_loading=True)
+        if pc is None or not any(map(_reader(pc), [bind.key for bind in SCRUB_KEYS])):
+            director.scrub(0)                     # a menu that opened meanwhile swallowed the release of the key
     director.tick(now)
-    if pc is None:
-        return
     if director.ready and _Turn.menu != director.t.language:
         _Turn.menu = director.t.language
         attempt("translate the menu", translate_the_menu)
     if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
         attempt("greet", greet)
+    if not window.is_open and now < _Turn.keys_at or (pc := get_pc(possibly_loading=True)) is None:
+        return                                    # nothing more to do in most turns
     attempt("keys", _read_keys, pc, now)
     if window.is_open:
         window.tick(pc, now, _reader(pc))

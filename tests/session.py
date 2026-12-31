@@ -476,7 +476,7 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
     sdk.find_class = lambda name: ClassPath(name.rpartition(".")[2])
     sdk.find_object = lambda _cls, path: ClassPath(path.rpartition(".")[2])
     sdk.make_struct = lambda _name, **fields: Struct(**fields)
-    unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
+    unreal.BoundFunction = lambda name, obj: obj.IsInputKeyDown if name == "IsInputKeyDown" else lambda *_args: standins.CURRENT.game.contexts.append(name)
     base.Mod = SavedMod
     base.build_mod = _build
     base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
@@ -723,12 +723,21 @@ class Session(standins.Game):
 
     def arrive(self) -> None:
         """Until every weather is there and the sun has come back to the clock."""
-        world = self.director.world
+        world, keeper = self.director.world, self.director.keeper
         for _ in range(400):
-            if not (world.soft or world._lead or any(blend.left > 0.0 for sky in (self.sky, *self.guests) for blend in sky.blends.values())):
+            owes = any(slot.want is not None and not slot.want.layer for key, slot in keeper.slots.items() if key in keeper.here)
+            look = self.part("catalog").LOOKS.get(self.director.ruling)      # a combination comes when the colours of the last weather have gone
+            owes = owes or look is not None and look.base and world.sky == "tod_world_p" and world.base != look.base
+            if not (world.soft or world._lead or self.director.ready and owes or any(blend.left > 0.0 for sky in (self.sky, *self.guests) for blend in sky.blends.values())):
                 break
             self.run(1.0, 0.1)
         self.run(1.0)
+
+    @property
+    def steps_left(self) -> bool:
+        """Something of what the keeper wants to ask for is still to come, in a region that is loaded."""
+        keeper = self.director.keeper
+        return any(slot.steps for key, slot in keeper.slots.items() if key in keeper.here)
 
     def do(self, wish: Any, seconds: float = 1.5) -> None:
         self.director.wishes.append(wish)

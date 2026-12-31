@@ -173,7 +173,7 @@ class SecondLookTest(unittest.TestCase):
         gone = game.zones.pop()
         standins.free(gone)
         game.do(lambda: game.director.set_hour(15.0), 5)
-        self.assertFalse(game.director.keeper.busy)
+        self.assertFalse(game.steps_left)
 
     # --- 8: pulling and rewinding past a rule
     def test_pulling_the_sun_into_the_night_that_is_left_out(self) -> None:

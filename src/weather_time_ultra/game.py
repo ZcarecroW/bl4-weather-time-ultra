@@ -23,6 +23,7 @@ Facts behind it (build 26007962, read in the game's code; docs/how-it-works.md h
 from __future__ import annotations
 
 import ctypes
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -53,11 +54,17 @@ NEW_HERE = 90.0                                   # so long a friend who has com
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
 LEAP, LEAPS_EVERY = 20.0 / DAY_SECONDS, 5.0       # see World._leapt: so far a clock never goes between two looks; seconds between two leaps
 VEIL_MOST = 0.16                                  # never stronger than this: friends still have to see their enemies
+LOOK_AGAIN = 30                                   # seconds until a zone is asked once more what it is and where it lies: at least, and at most twice as many
 FILE_PATTERN = "WeatherTimeUltra*.pak"
+_libraries: dict[str, WeakPointer] = {}
 
 
 def _library(name: str) -> Any:
-    return unrealsdk.find_class(name).ClassDefaultObject
+    """Functions of the game that belong to nobody. Their object stays as long as the game runs, so it is looked for once."""
+    if (known := _libraries.get(name)) is None or (library := known()) is None:
+        library = unrealsdk.find_class(name).ClassDefaultObject
+        _libraries[name] = WeakPointer(library)
+    return library
 
 
 def _name(value: Any) -> str:
@@ -81,6 +88,12 @@ def weather_files() -> list[Path]:
         return []
 
 
+def in_the_game(file: Path) -> str:
+    """Its place inside the game folder. People post this in public, and the way to that folder may hold their name."""
+    folder = Path(MODS_DIR).parent
+    return file.relative_to(folder).as_posix() if file.is_relative_to(folder) else file.name
+
+
 def file_installed() -> bool:
     """Whether the optional weather file lies in the game folder. (A file copied while the game runs counts after a restart; until then
     the keeper notices that the layer never shows and falls back.)"""
@@ -98,6 +111,19 @@ def file_of_another_version() -> bool:
         return False
 
 
+@dataclass
+class _Zone:
+    """What a zone is and where it lies. That stays the same as long as it is loaded, and asking all of them every second was half of the longest
+    turn of the mod."""
+    at: WeakPointer
+    until: float                                  # then it is looked at anew
+    sky: str
+    own: str                                      # its own base sky, as it says itself: may be empty
+    name: str
+    priority: int = 0
+    box: tuple[tuple[float, float], ...] | None = None                       # (centre, half) along X, Y and Z; None: not asked yet
+
+
 class World:
     """The sky of the current map, as the host sees it. Ask ``refresh`` first; it is False where there is nothing to control."""
 
@@ -110,6 +136,7 @@ class World:
         self.sky = ""
         self.base = ""                            # base sky of a combination, empty = the game's own
         self._zones: dict[tuple[str, str], WeakPointer] = {}                 # the world drops zones while you travel
+        self._known: dict[int, _Zone] = {}        # address -> what is known about it, for all that were there at the last look
         self._based: dict[int, WeakPointer] | None = None                    # zones that got their base sky from us; None: none ever on this map
         self.lent: dict[str, str] = {}            # name of a zone -> its own base sky, as long as another one lies over it
         self._paused_by_us = False
@@ -158,6 +185,7 @@ class World:
         self._leapt_at = -LEAPS_EVERY
         self._gap: float | None = None            # so many seconds nobody has looked at the clock: it may have stood, or gone on
         self.leapt_to: float | None = None        # the game has set the clock itself, to this time, and it was noticed in the last step
+        self._back_to, self._back_at = 0.0, -LEAPS_EVERY                     # where the clock was last taken back to, and when
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -185,11 +213,12 @@ class World:
         self._pc, self._actor = WeakPointer(pc), WeakPointer(actor)
         self.photo = bool(attempt("photo mode", self._actors, pc, "KPhotoModePawn", otherwise=()))       # lives as long as the mode is on
         if before is None or before._get_address() != actor._get_address():
-            self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
+            self.new_map, self.base, self._paused_by_us, self._scene, self._known = True, "", False, False, {}
             self._pushes, self._based, self.lent = [], None, {}
             self._stand, self._lit, self._goes = None, None, True
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
             self._last, self._ours, self._running, self._put = {}, {}, {}, None
+            self._back_at = -LEAPS_EVERY
         if not self.host:
             return False
         state = ENGINE.GameViewport.World.GameState
@@ -203,12 +232,28 @@ class World:
             return sky
         return catalog.WORLD if _name(zone.StartLayer).casefold() in catalog.WORLD_BASES else ""
 
-    def _base_of(self, sky: str, zone: Any) -> str:
-        if self.base and sky == catalog.WORLD:
+    def _look_at(self, zone: Any, now: float) -> _Zone:
+        """What this zone is: from memory, if it is still the same one. (A new one may lie where a dropped one was.)"""
+        if (known := self._known.get(address := zone._get_address())) is None or known.at() is None or now >= known.until:
+            until = now + LOOK_AGAIN + len(self._known) % LOOK_AGAIN         # those that came together are not all asked again in the same turn
+            known = self._known[address] = _Zone(WeakPointer(zone), until, self._sky_of(zone), _name(zone.StartLayer), str(zone.Name).casefold())
+        return known
+
+    def _base_of(self, zone: _Zone, is_actor: bool = False) -> str:
+        if self.base and zone.sky == catalog.WORLD:
             return self.base
-        if self._swapped and (other := self._swapped.get("worldtimeofdayactor" if zone is self._actor() else str(zone.Name).casefold())):
-            return other
-        return _name(zone.StartLayer) or catalog.DEFAULT_BASE.get(sky, "")
+        return self._swapped.get("worldtimeofdayactor" if is_actor else zone.name) or zone.own or catalog.DEFAULT_BASE.get(zone.sky, "")
+
+    @staticmethod
+    def _contains(zone: _Zone, spot: Any) -> bool:
+        if zone.box is None:
+            if (volume := zone.at()) is None:
+                return False
+            centre, half = volume.GetActorBounds(False, unrealsdk.make_struct("Vector"), unrealsdk.make_struct("Vector"), False)[-2:]
+            zone.box, zone.priority = tuple((float(getattr(centre, axis)), float(getattr(half, axis))) for axis in "XYZ"), int(volume.Priority)
+            if not all(size > 0.0 for _middle, size in zone.box):
+                zone.until = 0.0                  # it is only just coming: the next look asks again
+        return all(abs(float(getattr(spot, axis)) - middle) <= size for axis, (middle, size) in zip("XYZ", zone.box, strict=True))
 
     def _look_for_swaps(self, actor: Any) -> None:
         """Only outside of the open world: there nobody but the mod does that, and it knows what it has done."""
@@ -219,20 +264,15 @@ class World:
         """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none. ``home`` is the base
         sky that belongs to this zone while a combination lies over it."""
         pc, actor = self._pc(), self._actor()
-        if pc is None or actor is None or pc.Pawn is None:
+        if pc is None or actor is None or (body := pc.Pawn) is None:
             return self.sky, self.base
-        found = (self.sky, self._base_of(self.sky, actor))
-        spot, best, stands = pc.Pawn.K2_GetActorLocation(), None, actor
-        vector = unrealsdk.make_struct
-        for zone in self._actors(pc, "TimeOfDayVolume"):
-            centre, half = zone.GetActorBounds(False, vector("Vector"), vector("Vector"), False)[-2:]
-            inside = all(abs(getattr(spot, axis) - getattr(centre, axis)) <= getattr(half, axis) for axis in "XYZ")
-            if inside and (best is None or int(zone.Priority) > best):
-                best, stands = int(zone.Priority), zone
-                sky = self._sky_of(zone)
-                found = (sky, self._base_of(sky, zone))
-        self.home = _name(stands.StartLayer) if self.base else ""
-        return found
+        address, spot, best = actor._get_address(), body.K2_GetActorLocation(), None
+        for other, zone in self._known.items():
+            if other != address and self._contains(zone, spot) and (best is None or zone.priority > best.priority):
+                best = zone
+        stands = best or self._look_at(actor, self._now)
+        self.home = stands.own if self.base else ""
+        return stands.sky if best else self.sky, self._base_of(stands, best is None)
 
     # --- weather -------------------------------------------------------------------------------------------------------------------
     def regions(self) -> list[Region]:
@@ -333,20 +373,27 @@ class World:
         if pc is None or actor is None:
             return
         self._look_for_swaps(actor)
-        for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
-            sky = self._sky_of(zone)
-            if self._based is not None and sky == catalog.WORLD and ((known := self._based.get(address := zone._get_address())) is None or known() is None):
+        there = [actor, *self._actors(pc, "TimeOfDayVolume")]
+        looks = [self._look_at(zone, self._now) for zone in there]
+        self._known = {zone._get_address(): known for zone, known in zip(there, looks, strict=True)}                # what has been dropped is forgotten
+        given = set()                             # names, and two zones may have the same one: so it is forgotten when all are told
+        for zone, known in zip(there, looks, strict=True):
+            sky = known.sky
+            if self._based is not None and sky == catalog.WORLD and (self.base or known.name in self.lent) \
+                    and ((based := self._based.get(address := zone._get_address())) is None or based() is None):           # else no sky of ours ever lay over it
                 self._based[address] = WeakPointer(zone)                     # a new zone may lie where a dropped one was
-                fade, own = self._fade(fade), _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky]
+                fade, own = self._fade(fade), known.own or catalog.DEFAULT_BASE[sky]
                 zone.TransitionBaseLayer(self.base or own, float(fade))
                 if self.base and self.base != own:
-                    self.lent[str(zone.Name).casefold()] = own
+                    self.lent[known.name] = own
                 else:
-                    self.lent.pop(str(zone.Name).casefold(), None)
+                    given.add(known.name)
                 self._comes(fade)
                 self._sky_changes(fade)
+                self.push()
             if sky in catalog.SKIES or zone is actor:
-                self._zones.setdefault((sky, self._base_of(sky, zone)), WeakPointer(zone))
+                self._zones.setdefault((sky, self._base_of(known, zone is actor)), WeakPointer(zone))
+        self.lent = {name: own for name, own in self.lent.items() if name not in given}
 
     def give_back_late(self) -> bool:
         """After the mod has been switched off. The game notes the base sky of a zone under the zone's name, for as long as the map is open, and only
@@ -358,11 +405,13 @@ class World:
             return True
         if (pc := get_pc(possibly_loading=True)) is None:
             return False
+        given = set()
         for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
             if own := self.lent.get(name := str(zone.Name).casefold()):
                 zone.TransitionBaseLayer(own, 2.0)
                 actor.ForceNetUpdate()
-                del self.lent[name]               # only now: after an error it is tried again
+                given.add(name)
+        self.lent = {name: own for name, own in self.lent.items() if name not in given}                             # only now: after an error it is tried again
         return not self.lent
 
     # --- softly --------------------------------------------------------------------------------------------------------------------
@@ -463,6 +512,10 @@ class World:
                 order.do in (Do.RUN, Do.MOVE) or order.do is Do.HOLD and abs(distance(order.at, self.leapt_to - lead)) < SAME):
             self._leapt_at = self._now            # not when frozen time brings the clock back anyway
             order = Order(Do.JUMP, self.leapt_to, then_run=order.do is Do.RUN)
+        if order.do is Do.JUMP or order.by_hand:
+            if order.back and self._now - self._back_at < LEAPS_EVERY and abs(distance(self._back_to, order.at)) < 0.01:
+                return False                      # somebody else holds the clock elsewhere: two times that take turns ten times a second hurt the eyes
+            self._back_to, self._back_at = order.at, self._now if order.back else -LEAPS_EVERY
         self._look_softly(actor, order.by_hand)
         goes = order.do in (Do.RUN, Do.MOVE) or order.on_the_way
         later = self.soft and self._run_past      # one step too far now, and a friend's game would begin the weather there
@@ -631,6 +684,7 @@ class World:
             self._late = True                     # a weather may have been on its way
             self._sky_changes(self._left)
             self.settle()
+            self._hand_until = self._rest_until   # also for a clock that is moved: friends may have got the time of the photo
             self.push()                           # the friends' clocks went on meanwhile, or show the time of the photo
         return self._scene
 

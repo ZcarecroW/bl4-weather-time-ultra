@@ -91,6 +91,7 @@ class Order:
     by_hand: bool = False                         # the player pulls the sun, or holds rewind or forward
     on_the_way: bool = False                      # the clock only stands until its next step
     told: bool = False                            # a story lets it stand
+    back: bool = False                            # a jump to where this clock belongs, no wish of the player
 
 
 @dataclass
@@ -180,14 +181,14 @@ class Clock:
         if self.story is not None and (order := self._tell(now, dt)) is not None:
             return order
         if self.story is None and self.skip != "none" and (self.at_once or not self.soft) and is_night(now) == (self.skip == "night"):
-            self.at_once = False
-            return Order(Do.JUMP, DAWN if self.skip == "night" else NIGHTFALL, then_run=True)
+            wish, self.at_once = self.at_once, False
+            return Order(Do.JUMP, DAWN if self.skip == "night" else NIGHTFALL, then_run=True, back=not wish)
         self.at_once = False
         return self._run(now, dt, 1.0)
 
     # --- the parts
     def _to(self, now: float, target: float, near: Do) -> Order:
-        return Order(near if abs(distance(now, target)) < 0.01 else Do.JUMP, target)
+        return Order(near, target) if abs(distance(now, target)) < 0.01 else Order(Do.JUMP, target, back=True)
 
     def _run(self, now: float, dt: float, factor: float) -> Order:
         speed = factor
@@ -209,7 +210,7 @@ class Clock:
         place = (now - start) % 1.0
         if place > span + 0.01 and place < 1.0 - 0.01:
             self._way = 1
-            return Order(Do.JUMP, start)
+            return Order(Do.JUMP, start, back=True)
         if place > 0.5 + span / 2:
             place = 0.0                           # a hair before the start
         self._owed += dt

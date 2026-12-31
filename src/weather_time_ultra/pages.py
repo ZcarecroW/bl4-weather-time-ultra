@@ -43,6 +43,7 @@ EVERYONE, FILE, DLC = (0.20, 0.78, 0.68), (0.66, 0.44, 0.98), (0.45, 0.62, 0.95)
 THEME_TINT = {"nature": (0.36, 0.76, 0.38), "dread": (0.80, 0.24, 0.22), "cosmic": (0.50, 0.46, 0.98), "madness": (0.98, 0.48, 0.80)}
 SPEEDS = (0, 0.1, 0.25, 0.5, 1, 2, 4, 8, 15, 30, 60)
 LENGTHS = (1, 2, 5, 10, 15, 20, 30, 45, 60, 120)
+READ_FIRST = 1.0                                  # seconds between the two clicks that take the mod out
 
 
 class Pages:
@@ -257,7 +258,7 @@ class Pages:
         self._chips(CY + 96, [(group, t("group." + group), None) for group in GROUPS], self.group, "group", lambda group: self._about(f"group.{group}.about"))
         self._label(CX, CY + 146, CW, t(f"group.{self.group}.about"), 15)
         sky, climate = self._here()
-        ruling = {*own.values(), d.look} if d.mode == "hold" else {d.ruling}
+        ruling = {d.ruling} if d.mode != "hold" else {own.get(self.region, d.look)} if self.region else {*own.values(), d.look}
         looks = [look for look in LOOKS.values() if look.group == self.group]
         for i, look in enumerate(looks):
             shown = resolve(look.name, sky, climate, bool(s.world_logic.value), d.file)
@@ -433,10 +434,13 @@ class Pages:
         self.d.speak()
 
     def _remove(self) -> None:
-        if self._asked:
+        """Nothing brings the settings back: a double click is no second thought."""
+        if self._asked and self._used_at - self._sure_at >= READ_FIRST:
             self.take_out()
-        else:
-            self._sure = True
+            return
+        if not self._asked:
+            self._sure_at = self._used_at
+        self._sure = True
 
     # --- the question ---------------------------------------------------------------------------------------------------------------
     def _page_question(self, question: Question) -> None:

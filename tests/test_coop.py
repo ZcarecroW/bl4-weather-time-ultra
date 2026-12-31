@@ -245,10 +245,12 @@ class Coop(unittest.TestCase):
         game.zones.append(late)
         game.run(2)
         self.assertEqual(late.base, se.BURN)
+        game.zones.remove(late)
         game.do(game.director.free, 3)
-        game.sky.bases[str(late._number)] = se.BURN                          # dropped before, loaded again with the old order
-        again = se.Zone("TimeOfDayVolume", game.sky, se.SNOW)
-        game.sky.bases[str(again._number)] = se.BURN
+        again = se.Zone("TimeOfDayVolume", game.sky, se.SNOW)                # dropped before, loaded again under its name and with the old order
+        again.Name = game.sky.names[str(again._number)] = late.Name
+        game.sky.bases[str(again._number)] = game.sky.bases[str(late._number)]
+        self.assertEqual(again.base, se.BURN)
         game.zones.append(again)
         game.run(2)
         self.assertEqual(again.base, se.SNOW)

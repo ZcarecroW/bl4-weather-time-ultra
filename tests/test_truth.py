@@ -126,7 +126,8 @@ class Referee:
                 length = game.part("catalog").DAY_SECONDS.get(game.sky.sky.casefold(), se.DAY)
                 went *= length / se.DAY if speed != 1.0 else 1.0
                 self.say(4 * speed - rested - 0.8 <= went <= 4 * speed + 0.8, f"speed {speed}: {went:.1f} s of the day in 4 s")
-        ours = s.freeze.value or mode in ("real", "loop") or story is not None or mode == "speed"
+        own_speed = mode == "speed" and s.number(s.night_speed if day.is_night(now) else s.day_speed) != 1.0               # at 1x it is the game's own clock
+        ours = s.freeze.value or mode in ("real", "loop") or story is not None or own_speed
         for friend in game.guests:                # in a cutscene the game itself lets the friends' clocks run on; it compares them now and then
             self.say(apart(friend.now, now) < max(4.0 if ours else 90.0, abs(went)), f"a friend has another time: {friend.now} and {now}")
         light, sky = game.sky.light, game.sky
@@ -237,12 +238,12 @@ class TruthTest(unittest.TestCase):
             window.close()
             game.run(s.number(s.fade) + 15, 0.1)  # a friend who has just joined gets everything after twelve seconds
             for _ in range(20):                   # a story that has just begun another weather, or a draw: wait until it is there
-                busy = max((*game.sky.fading.values(), 0.0)) > 0 or game.director.keeper.busy or any(slot.next_at > game.director.played for slot in game.director.keeper.slots.values())
+                busy = max((*game.sky.fading.values(), 0.0)) > 0 or game.steps_left or any(slot.next_at > game.director.played for slot in game.director.keeper.slots.values())
                 if not busy:
                     break
                 game.run(5, 0.1)
             game.arrive()
-            if game.director.keeper.busy:         # a new chapter has just begun: friends first get the weather that everybody knows
+            if game.steps_left:         # a new chapter has just begun: friends first get the weather that everybody knows
                 game.run(2, 0.1)
             if wrong := Referee(game).look():
                 return [f"{seed}: {text}" for text in wrong] + [f"   after {done[-9:]}"]
@@ -263,6 +264,10 @@ class TruthTest(unittest.TestCase):
 
     def test_truth_3(self) -> None:
         self.many(range(12, 18))
+
+    def test_plays_that_found_something(self) -> None:
+        """82010: a photo of the host while a story moves the clock, and the friend's world kept its light. The other two taught the referee to wait."""
+        self.many((62010, 76005, 82010))
 
 
 if __name__ == "__main__":

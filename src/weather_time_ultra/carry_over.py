@@ -190,13 +190,19 @@ def bring_up_to_date(content: Saved, whole: bool, options: Iterable[Any], keys: 
             place[name] = value
 
     result: Saved = {"options": fitting}
-    if binds := {name: key for name, key in binds.items() if key is None or isinstance(key, str)}:
+    said += [f"key for {name}: {str(key)[:40]!r} is no name of a key, so it has the usual one" for name, key in sorted(binds.items()) if key is not None and not is_key(key)]
+    if binds := {name: key for name, key in binds.items() if key is None or is_key(key)}:
         result["keybinds"] = binds
     if whole and "enabled" in content:
         result["enabled"] = bool(content["enabled"])
     elif not whole:                               # it stands at the end, and is what a crash takes first
         result["enabled"] = on if isinstance(on := content.get("enabled"), bool) else True
     return result, said
+
+
+def is_key(name: Any) -> bool:
+    """Whether this can be the name of a key. The game keeps every name it ever hears for good, and stops at one that is too long."""
+    return isinstance(name, str) and 0 < len(name) <= 64 and name.isprintable()
 
 
 # --- the whole way --------------------------------------------------------------------------------------------------------------------------

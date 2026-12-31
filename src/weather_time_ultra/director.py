@@ -17,7 +17,7 @@ from . import letters, wonders
 from . import settings as s
 from .catalog import GLIMMERS, HALL, LOOKS, MOODS, WORLD, Look, Shown, climate_of, look_of, resolve, tells
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
-from .game import World, file_installed, file_of_another_version, language
+from .game import LEAP, World, file_installed, file_of_another_version, language
 from .helpers import attempt
 from .keeper import Keeper, Region
 from .lottery import Lottery
@@ -29,7 +29,7 @@ from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
 PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
-SAVE_EVERY = 30.0
+SAVE_EVERY = 60.0
 GENTLE_SCRUB = 1.15                              # hours per second: so fast at most under a weather whose light breathes. More than three changes a second
 #                                                   can harm people with photosensitive epilepsy; an hour of the morning is 450 seconds of the day
 QUICKEST = 8.0                                   # seconds: no change of weather in a story is shorter, also in the wild ones
@@ -79,7 +79,8 @@ class Director:
         self._told: list[str] | None = None       # while a wish is carried out: what was said about it
         self._loaded = False
         self.natural: float | None = None         # where the game's clock would stand without the mod
-        self._off_at: float | None = None         # since then the mod is switched off, and that clock goes on
+        self._off_at: float | None = None         # since then the mod is switched off or had no turn, and that clock goes on;
+        self._stood: float | None = None          # and where the game's own stood when it was switched off
         self._last_time: float | None = None      # where it stood last, to go on there
         self._go_on: float | None = None
         self._time_saved_at = 0.0
@@ -156,7 +157,8 @@ class Director:
     def start(self) -> None:
         self._loaded, self.ready = False, False
         self._last = self._slow_at = 0.0
-        self.wishes.clear()                       # a key pressed while the mod was off
+        self.wishes.clear()                       # a key pressed while the mod was off,
+        self.clock.jump_to = self.clock.drag = None                          # or a time that was asked for in a pause before
 
     def _load(self) -> None:
         """First turn in a world: what was going on when the game was left."""
@@ -216,7 +218,12 @@ class Director:
     def leave(self, now: float) -> None:
         """The mod is taken out for good: the clock goes to where it would stand if the mod had never been here. Also when it was only
         switched off until now: the game's clock went on from where the mod had put it."""
+        without_body = not self.ready
         if self.world.moved and self.natural is not None and (self.ready or self._sky_there()):
+            if without_body and self._lost_at and self._off_at is None:
+                self._off_at = self._lost_at
+            if self.world.new_map:
+                self._stood = None                # that was the clock of another map
             attempt("give back the time", self.world.follow, Order(Do.JUMP, self._natural_now(now), then_run=True))
         self._loaded = False                      # nothing to remember any more
         self.stop()
@@ -226,17 +233,24 @@ class Director:
         return attempt("look at the world", self.world.refresh, otherwise=False) or attempt("look at the sky", self.world.still_there, otherwise=False)
 
     def _natural_now(self, now: float) -> float:
-        """``natural``, together with the time the mod was switched off."""
-        gone, self._off_at = now - self._off_at if self._off_at is not None else 0.0, None
-        self.natural = ((self.natural or 0.0) + max(gone, 0.0) / self.world.day_length) % 1.0
+        """``natural``, together with the time the mod was switched off. Then the game's clock was its own, and it stands in the menus: what counts is
+        how far it has come. When it has come further than it can have gone, a mission has set it, as it would have without the mod."""
+        gone, self._off_at = max(now - self._off_at, 0.0) if self._off_at is not None else 0.0, None
+        way, stood, self._stood = gone / self.world.day_length, self._stood, None
+        if stood is not None and (clock := self.world.time) is not None:
+            most, way = way + LEAP, max((clock - stood + LEAP) % 1.0 - LEAP, 0.0)
+            if way > most:
+                self.natural = clock
+                return clock
+        self.natural = ((self.natural or 0.0) + way) % 1.0
         return self.natural
 
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
-        self.save(True)
+        attempt("remember", self.save, True)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if self._sky_there():
-            if self.keeper.out_of_reach(self.world.regions()):               # nobody will be there to give it back later
+            if self.keeper.out_of_reach(attempt("read the regions", self.world.regions, otherwise=())):              # nobody will be there to give it back later
                 attempt("let the game draw", self.world.draw_everywhere)
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
@@ -244,14 +258,19 @@ class Director:
             attempt("give back the base sky", self.world.set_base, "", 5.0)
         self._under = "", "", ""
         self._lift_the_veil()
-        self.ready, self._off_at = False, self._last or self._off_at
+        if self._off_at is None:                  # else nobody has looked at the clock since the last time: what was noted then still counts
+            if self.ready or not self._lost_at:
+                self._off_at, self._stood = self._last or None, attempt("read the clock", lambda: self.world.time)
+            else:
+                self._off_at = self._lost_at      # without a body the mod had no turn since then
+        self.ready = False
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
     def tick(self, now: float) -> None:
         dt = min(max(now - self._last, 0.0), 0.5) if self._last else 0.0
         self._last = now
         wishes, self.wishes = self.wishes, []
-        if wishes or now >= self._slow_at or (self.ready and self.keeper.busy and now >= self._slow_at - SLOW + 0.1):
+        if wishes or now >= self._slow_at or (self.ready and now >= self._slow_at - SLOW + 0.1 and self.keeper.due(self.played)):
             self._slow_at = now + SLOW
             self._look_around()
             if self.ready:
@@ -290,6 +309,7 @@ class Director:
         if s.language.value != self._asked_language:                         # changed in the SDK's menu
             attempt("language", self.speak)
         if self.world.new_map:
+            self._stood = None
             if self._veiled[0] is not None or self._veil_next is not None:       # most likely every player has a new camera on the new map
                 self._veil_left = self.played + TRAVELS
             self._veiled, self._veil_next, self._under, self._veil_again = (None, 0.0), None, ("", "", ""), self.played + JOINED_WAIT
@@ -299,13 +319,15 @@ class Director:
         if not was_ready:
             self._step_at = 0.0
             self.world.looked_away(self._last - self._lost_at)
+            if self._lost_at and self._off_at is None and not self.world.new_map:
+                self._off_at = self._lost_at      # without a body the mod had no turn, but the world went on
         if self.world.guests != self._guests:
             if self.world.guests > self._guests:
                 self._again_at = self.played + JOINED_WAIT
                 self._veil_again = min(self._veil_again, self._again_at)
                 self.world.friend_comes()
             self._guests = self.world.guests
-        self.keeper.guests = self._guests > 0
+        self.keeper.guests, self.keeper.scene = self._guests > 0, self.world.scene
         self.place = self.world.spot = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
 
     # --- time -------------------------------------------------------------------------------------------------------------------------
@@ -336,7 +358,7 @@ class Director:
         if self.world.in_a_scene() or self.world.paused or (now := self.world.time) is None:
             return                                # a cutscene, a photo, a pause: whatever is wished for waits until it is over
         if self.natural is None or not self.world.moved:
-            self.natural, self._off_at = now, None
+            self.natural, self._off_at, self._stood = now, None, None
         else:
             self.natural = (self._natural_now(self._last) + dt / self.world.day_length) % 1.0
         self._options_to_clock(now)
@@ -692,6 +714,7 @@ class Director:
     def reset(self) -> None:
         """Weather and time as if the mod was not there. What the player collected, favourites and tickets, stays."""
         self.drop_story()
+        self.clock.jump_to = self._hour_later = None                         # a time that still waits for the end of a scene
         s.lottery_on.value, s.stories_on.value, s.freeze.value = False, False, False
         s.clock.value, s.skip.value = s.clock.default_value, s.skip.default_value
         if not self._loaded:                      # from the menu, before any world was there: nothing of it is remembered then

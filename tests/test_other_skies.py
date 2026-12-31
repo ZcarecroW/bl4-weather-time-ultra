@@ -121,7 +121,7 @@ class OtherSkies(unittest.TestCase):
             game.run(3)
             self.assertEqual(game.sky.weather.get("Harmonica_Boss_Phase2"), layer)
             game.run(60, 0.1)
-            self.assertEqual(d.keeper.refused, set(), "it was looked for in the old forecast, never found there, and given up for good")
+            self.assertEqual(d.keeper.refused, {}, "it was looked for in the old forecast, never found there, and given up for good")
             self.assertEqual(game.sky.weather["Harmonica_Boss_Phase2"], layer)
             game.do(lambda: d.choose("volcano"), 16)          # an aurora colours the edges of the figures: a neutral sky first
             self.assertEqual(game.sky.weather["Harmonica_Boss_Phase2"], "Volcano")

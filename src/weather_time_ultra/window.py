@@ -6,7 +6,10 @@ explains.) After each click the window is described anew from the settings, so i
 widgets stay, and the game is only told what changed (canvas.Stage).
 
 Asking a widget costs about a hundredth of a millisecond, and there are up to 140 buttons. So each frame asks only its share of them,
-all of them once in LOOK_OVER seconds, and the one below the mouse at once.
+all of them once in LOOK_OVER seconds, and the one below the mouse at once. As long as the mouse stays on that one, and one reads what it does,
+nothing can happen at any other: then the others get their turn four times more slowly. Should one of them be pressed all the same, the game's word
+about the mouse is not believed any more. (Its place would be easier, but asking for that asks Windows, and that can take a tenth of a second while
+the desktop is being streamed.)
 
 Works with the mouse, the arrow keys and a controller. The game goes on meanwhile; its keys are blocked as long as the window is open.
 It closes one look after its key was let go, or the game would still see that key and open the pause menu.
@@ -50,10 +53,11 @@ TAB_KEYS = {"Gamepad_LeftShoulder": -1, "Gamepad_RightShoulder": 1}
 CLOSE_KEYS = ("Escape", "Gamepad_FaceButton_Right")
 LET_GO = 0.3                                      # seconds without a move of the slider: the sun was let go
 LOOK_OVER = 0.12                                  # seconds until every button has been asked once
+RESTS_AFTER, CALMLY = 0.3, 4                      # seconds that the mouse has stayed on one button; and so many times less is asked then
 KEYS_EVERY = 0.03                                 # seconds between two looks at the keys
 
 
-@dataclass
+@dataclass(eq=False)
 class _Button:
     widget: Part                                  # called, it gives the widget; None while it is still being built
     box: Part
@@ -88,7 +92,7 @@ class Window(Pages):
         self.d = director
         self.updates = Updates(version)
         self.take_out = take_out                  # removes the whole mod
-        self._sure = False                        # the button for it was pressed once
+        self._sure, self._sure_at = False, 0.0    # the button for it was pressed once, and when
         self.tab = TABS[0]
         self.region = ""                          # climate the weather tiles apply to, empty = everywhere
         self.group, self.theme, self.tickets_of = "vanilla", "nature", "mixes"                     # what the pages show
@@ -112,6 +116,8 @@ class Window(Pages):
         self._drawn_state: tuple[Any, ...] = ()
         self._parts: list[Part] = []              # the sheet that is being described
         self._asked_up_to, self._last, self._keys_at = 0, 0.0, 0.0
+        self._moved_at = 0.0                      # when the mouse was last seen elsewhere than on the lit button
+        self._believes = True                     # the game, when it says that the mouse is there
         self._keys = WeakPointer()
         self._number = 0
         self._said, self._said_until = "", 0.0
@@ -131,7 +137,7 @@ class Window(Pages):
             return
         attempt("language", self.d.speak)
         self.pc, self.had_cursor, self.question = WeakPointer(pc), bool(pc.bShowMouseCursor), None
-        self._used_at, self._last, self._sure = now, now, False
+        self._used_at, self._last, self._sure, self._believes = now, now, False, True
         self._chosen, self._down = None, set(ARROWS) | set(PRESS) | set(TAB_KEYS)
         self._closers = {key: _LetGo() for key in (*keys, *CLOSE_KEYS) if key}
         clear_notice()
@@ -261,7 +267,8 @@ class Window(Pages):
         self._sweep = []
         if look and self._listen(pc, now, held) or self._mouse(pc, now, passed):
             return
-        self._sun(pc, now)
+        if look or now - self._drawn_at > 0.2:    # always before _refresh puts the slider to the time of the clock
+            self._sun(pc, now)
         if now - self._drawn_at > 0.2:
             self._drawn_at = now
             self.updates.look(now)
@@ -287,19 +294,24 @@ class Window(Pages):
 
     def _mouse(self, pc: Any, now: float, passed: float) -> bool:
         """True after a click: the buttons are new then."""
-        below = None
-        for button in self._share(passed):
+        lit = self._hot if self._chosen is None else None                    # one that the arrow keys have chosen says nothing about the mouse
+        below = lit if lit is not None and (widget := lit.widget()) is not None and widget.IsHovered() else None
+        if below is None or not self._believes:
+            self._moved_at = now
+        rests = now - self._moved_at > RESTS_AFTER
+        share = self._share(passed / CALMLY if rests else passed)
+        for button in share:
             if (widget := button.widget()) is None:
                 continue
-            if not button.hold and widget.IsChecked():
+            if button.action is not None and widget.IsChecked():
+                self._believes = self._believes and (below is None or button is below)
                 widget.SetIsChecked(False)
                 self._chosen = None
-                if button.action is not None:
-                    self._do(pc, button.action, now)
-                    return True
+                self._do(pc, button.action, now)
+                return True
             if below is None and self._chosen is None and widget.IsHovered():
                 below = button
-        pressed = next((b for b in self.buttons if b.hold and (w := b.widget()) is not None and w.IsPressed()), None)
+        pressed = next((b for b in (*share, self._pressed) if b is not None and b.hold and (w := b.widget()) is not None and w.IsPressed()), None)
         if pressed is not self._pressed:
             self._pressed, self._used_at = pressed, now
             if self._wind(pc, pressed.hold if pressed is not None else 0, now):
@@ -504,9 +516,9 @@ class Window(Pages):
         if held and self._pressed is None:
             self.d.clock.scrub = 0
         place = self.tab, self.question, self.group, self.theme, self.tickets_of, self.region
-        self._sweep = [b for i, b in enumerate(self.buttons) if not b.hold and (was := b.widget.seat.means) and (i >= always and place != self._place or was != b.label)]
-        for button in self.buttons:
-            button.widget.seat.means = button.label
+        self._sweep = [b for i, b in enumerate(self.buttons) if b.action is not None and (was := b.widget.seat.means) and (i >= always and place != self._place or was != b.label)]
+        for button in self.buttons:               # one that does nothing is never asked whether it is ticked: it may be, when it gets something to do
+            button.widget.seat.means = button.label if button.action is not None else f"({button.label})"
         self._place = place
         self._refresh()
         chosen = self._at_choice() or next((b for b in self.buttons if b.centre == lit), None)
@@ -520,7 +532,7 @@ class Window(Pages):
         d = self.d
         return (d.ready, d.mode, d.look, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, *(option.value for option in s.SHOWN),
                 d.stands_at() if s.freeze.value else "", d.t.language, d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
-                d.minutes_left() if self.tab == "start" else 0, self.tab in ("start", "stories") and d.nothing_to_tell, self.updates.state)
+                d.minutes_left() if self.tab in ("start", "stories") else 0, self.tab in ("start", "stories") and d.nothing_to_tell, self.updates.state)
 
     def _status(self) -> str:
         return self._said if self._drawn_at < self._said_until else letters.plain(self.d.status())

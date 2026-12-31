@@ -17,6 +17,12 @@ def own_package(code: str) -> Path | None:
     return archive if archive.suffix.lower() == ".sdkmod" and archive.is_file() else None
 
 
+def unpacked(code: str) -> str:
+    """The name of the folder when the mod is not a .sdkmod: nobody deletes that but the player, and as long as it is there the mod comes back."""
+    folder = Path(code).parent
+    return "" if folder.parent.suffix.lower() == ".sdkmod" else f"{folder.parent.name}/{folder.name}"
+
+
 def traces(settings_file: Path | None, code: str, weather_files: list[Path]) -> list[Path]:
     """Every file of this mod that exists right now."""
     half_written = settings_file.with_suffix(".new") if settings_file is not None else None

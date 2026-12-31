@@ -30,6 +30,7 @@ BORROWED = 2.5                                    # and so many times quicker it
 SOAKS = 6.0                                       # seconds until the ground is wet again
 OPENS = 6.0                                       # and the shelter never opens in less, whatever was expected and does not come
 DOZED = 0.15                                      # seconds: whoever looks more seldom sees late that it goes, and begins from where it is by then
+AWAY = 0.4                                        # and this long nobody has looked at all: no body, a loading screen
 STEEP = 4.0                                       # so many times quicker than the yes itself nothing changes that comes with it
 MISSED = 0.3                                      # more than this could still be seen when the yes came: nobody has looked in time
 
@@ -69,6 +70,7 @@ class Cover:
         self._reaches: float | None = None        # how far the shelter was open at the last look
         self._before: tuple[float, ...] = ()
         self._home: int | None = None
+        self._still = False                       # the last look changed nothing at all
         self.moves = self.hurries = False         # the sky changes just now; and quickly
         self.grows = False                        # something is settling
         self.foreign: frozenset[int] = frozenset()                           # what lies here now and does not belong here by nature
@@ -76,8 +78,12 @@ class Cover:
     def forget(self) -> None:
         """Another map, or the mod was off: what lies there now has been there before."""
         self._grown, self._open, self._lent, self._aired, self._rest, self._reaches, self._before = {}, {}, {}, {}, {}, None, ()
-        self.moves = self.hurries = self.grows = False
+        self._still = self.moves = self.hurries = self.grows = False
         self.foreign = frozenset()
+
+    def rests(self, types: tuple[float, ...], home: int | None) -> bool:
+        """Everything is as it was at the last look, and that one changed nothing: another one would say the same. So it is most of the time."""
+        return self._still and types == self._before and home == self._home
 
     @property
     def settled(self) -> dict[int, float]:
@@ -87,6 +93,8 @@ class Cover:
         """``types``: sand, rain, snow, ash and how hard it rains. ``home``: the kind that belongs to the region where the player stands. ``settles``:
         seconds until everything is covered. ``leapt``: the mod itself has just moved the clock, and the sky has leapt with it."""
         before, self._before = self._before or types, types
+        same = types == before and home == self._home and not leapt and passed > 0.0
+        was = (dict(self._grown), dict(self._open), dict(self._lent), dict(self._aired), dict(self._rest), self._reaches) if same else None
         self.moves = types != before
         self.hurries = any(abs(new - old) > QUICK for new, old in zip(types, before, strict=True))
         walked, self._home = home != self._home, home
@@ -119,6 +127,7 @@ class Cover:
         self.grows = opens < reaches or any(0.0 < grown < 1.0 for grown in self._grown.values()) or any(rest < 1.0 for rest, _last, _stood in self._rest.values())
         self._reaches = reaches = min(reaches, opens)
         self.foreign = frozenset(kind for kind, grown in self._grown.items() if grown > 0.2 and kind not in (home, RAIN))
+        self._still = was == (self._grown, self._open, self._lent, self._aired, self._rest, reaches)
         return ground(min(spread[FLAKES], stays[FLAKES]), spread[SAND], stays[SAND], reaches)
 
     def _wet(self, types: tuple[float, ...], before: tuple[float, ...], home: int | None, walked: bool, passed: float, leapt: bool) -> float:
@@ -153,7 +162,7 @@ class Cover:
             rest = 1.0
         elif way >= 0.0:
             rest = min(1.0, rest + max(way / room, passed / OPENS))
-        elif here < room and not (stood and passed > DOZED):
+        elif here < room and passed < AWAY and not (stood and passed > DOZED):
             rest *= min(here / max(min(last, room), 1e-6), 1.0)
         self._rest[what] = rest, here, way >= 0.0
         return rest

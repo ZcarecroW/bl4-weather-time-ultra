@@ -5,11 +5,12 @@ none is lost while the game stutters. (Buttons only know "pressed now", and IsHo
 explains.) After each click the window is described anew from the settings, so it can never show something else than what is set; the
 widgets stay, and the game is only told what changed (canvas.Stage).
 
-Asking a widget costs about a hundredth of a millisecond, and there are up to 140 buttons. So each frame asks only its share of them,
-all of them once in LOOK_OVER seconds, and the one below the mouse at once. As long as the mouse stays on that one, and one reads what it does,
-nothing can happen at any other: then the others get their turn four times more slowly. Should one of them be pressed all the same, the game's word
-about the mouse is not believed any more. (Its place would be easier, but asking for that asks Windows, and that can take a tenth of a second while
-the desktop is being streamed.)
+Asking a widget costs about a hundredth of a millisecond, and there are up to 140 buttons. So each frame asks only its share of them whether the
+mouse is there, all of them once in LOOK_OVER seconds, and the one that is lit at once. Only the button below the mouse can be clicked: so that one is
+asked for its tick right then, the others get this question four times more seldom. And as long as the mouse stays on one button, and one reads
+what it does, the others are not asked for the mouse at all. Should one of them be pressed all the same, the game's word about the mouse is not
+believed any more. (Its place would be easier, but asking for that asks Windows, and that can take a tenth of a second while the desktop is being
+streamed.)
 
 Works with the mouse, the arrow keys and a controller. The game goes on meanwhile; its keys are blocked as long as the window is open.
 It closes one look after its key was let go, or the game would still see that key and open the pause menu.
@@ -115,7 +116,7 @@ class Window(Pages):
         self._live: dict[str, Part] = {}
         self._drawn_state: tuple[Any, ...] = ()
         self._parts: list[Part] = []              # the sheet that is being described
-        self._asked_up_to, self._last, self._keys_at = 0, 0.0, 0.0
+        self._asked_up_to, self._round, self._last, self._keys_at = 0, 0, 0.0, 0.0
         self._moved_at = 0.0                      # when the mouse was last seen elsewhere than on the lit button
         self._believes = True                     # the game, when it says that the mouse is there
         self._keys = WeakPointer()
@@ -285,12 +286,13 @@ class Window(Pages):
         if self.is_open:
             self._draw(pc)
 
-    def _share(self, passed: float) -> list[_Button]:
-        """The buttons whose turn it is, and the one that is lit."""
-        count = min(len(self.buttons), math.ceil(len(self.buttons) * passed / LOOK_OVER))
-        first, self._asked_up_to = self._asked_up_to, (self._asked_up_to + count) % max(len(self.buttons), 1)
-        share = [self.buttons[(first + i) % len(self.buttons)] for i in range(count)]
-        return share if self._hot is None or self._hot in share else [self._hot, *share]
+    def _share(self, passed: float) -> list[tuple[_Button, bool]]:
+        """The buttons whose turn it is, first the one that is lit. And whether each is asked for a tick wherever the mouse is: that is so in every fourth round."""
+        whole = max(len(self.buttons), 1)
+        first, end = self._asked_up_to, self._asked_up_to + min(len(self.buttons), math.ceil(len(self.buttons) * passed / LOOK_OVER))
+        share = [(self.buttons[i % whole], (i % whole + self._round + i // whole) % CALMLY == 0) for i in range(first, end)]
+        self._round, self._asked_up_to = (self._round + end // whole) % CALMLY, end % whole
+        return share if self._hot is None else [(self._hot, True), *share]
 
     def _mouse(self, pc: Any, now: float, passed: float) -> bool:
         """True after a click: the buttons are new then."""
@@ -299,19 +301,21 @@ class Window(Pages):
         if below is None or not self._believes:
             self._moved_at = now
         rests = now - self._moved_at > RESTS_AFTER
-        share = self._share(passed / CALMLY if rests else passed)
-        for button in share:
-            if (widget := button.widget()) is None:
+        share, all_ticks = self._share(passed / CALMLY if rests else passed), rests or not self._believes or self._chosen is not None
+        for button, in_turn in share:
+            seeks, tick = below is None and self._chosen is None and button is not lit, button.action is not None and (in_turn or all_ticks)
+            if not (seeks or tick) or (widget := button.widget()) is None:
                 continue
-            if button.action is not None and widget.IsChecked():
-                self._believes = self._believes and (below is None or button is below)
+            if seeks and widget.IsHovered():
+                below = button
+            if (tick or button is below and button.action is not None) and widget.IsChecked():
+                self._believes = self._believes and (button is below or button is lit or self._chosen is not None)
                 widget.SetIsChecked(False)
                 self._chosen = None
                 self._do(pc, button.action, now)
                 return True
-            if below is None and self._chosen is None and widget.IsHovered():
-                below = button
-        pressed = next((b for b in (*share, self._pressed) if b is not None and b.hold and (w := b.widget()) is not None and w.IsPressed()), None)
+        holds = [button for button, _in_turn in share if button.hold] + ([self._pressed] if self._pressed is not None else [])
+        pressed = next((button for button in holds if (widget := button.widget()) is not None and widget.IsPressed()), None)
         if pressed is not self._pressed:
             self._pressed, self._used_at = pressed, now
             if self._wind(pc, pressed.hold if pressed is not None else 0, now):

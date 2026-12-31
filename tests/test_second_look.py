@@ -391,7 +391,7 @@ class SecondLookTest(unittest.TestCase):
             asked = len(game.sky.log)
             look = "look.rain" if game.director.look != "rain" else "look.foggy"
             button = next(b for b in game.package.window.buttons if b.label == game.word(look))
-            button.widget().checked = True
+            game.point(button).checked = True
             game.run(0.25)
             self.assertGreater(len(game.sky.log), asked, wait)
 

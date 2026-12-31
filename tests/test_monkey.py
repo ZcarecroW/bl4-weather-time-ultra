@@ -51,7 +51,7 @@ class MonkeyTest(unittest.TestCase):
             buttons = [b for b in window.buttons if b.action is not None and b.label not in keep and b.widget() is not None]
             if buttons:
                 button = rng.choice(buttons)
-                button.widget().checked = True
+                (game.point(button) if rng.random() < 0.9 else button.widget()).checked = True    # now and then the game says that the mouse is elsewhere
                 what = f"click {window.tab}: {button.label}"
         elif what == "key":
             bind = rng.choice([b for b in game.mod.keybinds if "(hold)" not in b.identifier and "window" not in b.identifier])
@@ -174,6 +174,7 @@ class MonkeyTest(unittest.TestCase):
             with self.subTest(seed=seed, done=done[-8:]):
                 if game.package.window.is_open:
                     game.package.window.close()
+                game.settings.resume.value = True                            # one of the clicks may have been on that switch
                 before, stood = self.state(game), game.director.clock.frozen_at if game.settings.freeze.value else None
                 game.pc.Pawn = None               # the way out of the game
                 game.run(1.5)

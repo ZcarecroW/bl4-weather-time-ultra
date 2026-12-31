@@ -203,7 +203,7 @@ class SeventhLook(Look):
 
     def test_the_key_is_asked_for_less_once_the_sdk_has_noticed_it(self) -> None:
         game = self.game()
-        self.assertGreater(self.looks(game), 25)
+        self.assertGreater(self.looks(game), 19)
         game.press("F2")                          # through the SDK
         game.run(0.5, FRAME)
         self.assertTrue(game.package.window.is_open)
@@ -230,7 +230,7 @@ class SeventhLook(Look):
         self.assertTrue(game.package.window.is_open)
         game.tap("Escape")
         game.run(0.3, FRAME)
-        self.assertGreater(self.looks(game), 25)
+        self.assertGreater(self.looks(game), 19)
 
     def test_a_game_that_gives_the_question_for_a_key_only_the_long_way(self) -> None:
         with unittest.mock.patch.object(se.ClassPath, "_find", side_effect=ValueError("no such function")):
@@ -439,7 +439,7 @@ class SecondReader(Look):
             game, window = self.open("settings")
             for _ in range(2):
                 button = next(b for b in window.buttons if b.label in (game.word("remove"), game.word("remove.sure")))
-                button.widget().checked = True
+                game.point(button).checked = True
                 game.run(pause, FRAME)
             game.run(3, FRAME)
             self.assertTrue(game.listed and game.settings_path.exists(), pause)
@@ -615,7 +615,7 @@ class SecondReader(Look):
         self.assertIsNotNone(minus().action)
         game.run(1, FRAME)
         self.assertEqual(s.tickets.value, {"clear": 3, name: 2})
-        minus().widget().checked = True
+        game.point(minus()).checked = True
         game.run(0.3, FRAME)
         self.assertEqual(s.tickets.value, {"clear": 3, name: 1})
 

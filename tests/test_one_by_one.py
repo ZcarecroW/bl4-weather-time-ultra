@@ -46,7 +46,7 @@ class OneByOneTest(unittest.TestCase):
         return next(b for b in game.package.window.buttons if b.label in (f"{title}: {game.word('on')}", f"{title}: {game.word('off')}"))
 
     def press(self, game: se.Session, name: str) -> None:
-        self.tick(game, name).widget().checked = True
+        game.point(self.tick(game, name)).checked = True
         game.run(0.4)
 
     @staticmethod
@@ -191,7 +191,7 @@ class OneByOneTest(unittest.TestCase):
         question = d.rules.stories(True)
         self.assertEqual(len(question.changes), 1)
         found = [b for b in game.package.window.buttons if b.label == game.word("stories.all")]
-        found[-1].widget().checked = True         # the way out in the line that says so
+        game.point(found[-1]).checked = True         # the way out in the line that says so
         game.run(0.5)
         self.assertEqual(s.told_stories(), self.book(game))
         self.assertEqual(d.rules.waits("stories"), [])
@@ -204,7 +204,7 @@ class OneByOneTest(unittest.TestCase):
         game.run(0.5)
         self.assertEqual([text for text, *_rest in d.rules.waits("stories")], [game.word("wait.no_fit")])
         found = [b for b in game.package.window.buttons if b.label == game.word("stories.now")]
-        found[-1].widget().checked = True
+        game.point(found[-1]).checked = True
         game.run(1.5)
         self.assertEqual(d.teller.story.name, night)
 

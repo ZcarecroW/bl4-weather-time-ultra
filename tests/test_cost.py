@@ -17,8 +17,8 @@ class CostTest(unittest.TestCase):
         for state in ("nothing chosen", "a weather chosen", "time frozen", "own speed", "alone", "alone, own speed"):
             with self.subTest(state=state):
                 bill = cost.Bill(cost.in_state(state), 5.0)
-                self.assertLess(bill.average, 0.022, bill.names)
-                self.assertLess(bill.worst, 0.25, bill.names)
+                self.assertLess(bill.average, 0.014, bill.names)
+                self.assertLess(bill.worst, 0.2, bill.names)
                 self.assertNotIn("build", bill.a_second)
                 self.assertNotIn("struct Key", bill.names, "the words for the keys are made once")
 
@@ -33,7 +33,7 @@ class CostTest(unittest.TestCase):
                 game.run(1.0, cost.FRAME)
                 self.assertFalse(game.package.window.is_open)
                 bill = cost.Bill(game, 5.0)
-                self.assertLess(bill.average, 0.014, bill.names)
+                self.assertLess(bill.average, 0.011, bill.names)
                 self.assertLess(bill.worst, 0.2, bill.names)
 
     def test_many_zones_cost_nothing_while_they_stay(self) -> None:
@@ -90,7 +90,7 @@ class CostTest(unittest.TestCase):
             with self.subTest(tab=tab):
                 game = cost.in_state(f"window open: {tab}")
                 bill = cost.Bill(game, 3.0)
-                self.assertLess(bill.average, 0.45, bill.names)
+                self.assertLess(bill.average, 0.3, bill.names)
                 self.assertLess(bill.worst, 0.8, bill.names)
                 self.assertLess(bill.names["call IsInputKeyDown"], 19 * 34, "19 keys, 30 times a second")
                 game.package.window.buttons[-1].widget().hovered = True      # the mouse stays on one button, and one reads
@@ -168,7 +168,7 @@ class CostTest(unittest.TestCase):
         game.click("tab.lottery")
         self.assertTrue(window.overlay.busy or window.overlay.sheets["lottery"].shown)
         settings = next(b for b in window.buttons if b.label == game.word("tab.settings"))
-        settings.widget().checked = True
+        game.point(settings).checked = True
         game.run(1.0, cost.FRAME)
         self.assertEqual(window.tab, "settings")
         self.assertEqual([name for name, sheet in window.overlay.sheets.items() if sheet.shown], ["frame", "settings"])

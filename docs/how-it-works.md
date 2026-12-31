@@ -234,20 +234,22 @@ The weather file has no settings, but it can be forgotten when the mod is update
 
 Performance and security come first with every change to this mod: each one is counted and compared with the budget before it goes in.
 
-Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 30 short turns a second while you play, a moving clock 10 times, a look whether the game is paused 4 times (only alone), a look at the ground 2 times (10 to 20 while the weather changes, 5 while snow or sand settles), a look at the world once a second, one save at most every 60 seconds. The key of the window is asked for 30 times a second, because on some PCs the key handling of the SDK fails; as soon as the SDK has reported that key once, 10 times are enough. What a region is and where it lies does not change, so it is asked for when it is loaded and then every 30 seconds.
+Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 20 short turns a second while you play (30 while the weather changes), a moving clock 10 times, a look whether the game is paused 4 times (only alone), a look at the ground 2 times (10 to 20 while the weather changes, 5 while snow or sand settles), a look at the world once a second. The key of the window is asked for 20 times a second, because on some PCs the key handling of the SDK fails; as soon as the SDK has reported that key once, 10 times are enough. What a region is and where it lies does not change, so it is asked for when it is loaded and then every 30 seconds. And as long as sky and ground stand still, nothing is worked out about them.
+
+**The settings file is not written in the middle of play.** That takes 1 to 4 milliseconds, ten times longer than the longest turn of the mod. So the mod waits for a pause, a loading screen, or something you do yourself, and only without any of that it writes every ten minutes, for the case of a crash.
 
 | Counted in the simulation (`tests/cost.py`) | per frame at 60 fps | longest frame |
 |---|---|---|
-| playing, until F2 was pressed for the first time | 0.015 to 0.02 ms | 0.17 ms |
-| playing after that | 0.007 to 0.012 ms | 0.11 ms |
-| window open (most on the page Stories: 33 tiles with a switch each) | 0.2 to 0.4 ms | 0.55 ms |
-| the same on the largest page, all combinations in the lottery (270 fields) | 0.6 ms | 1.0 ms |
-| window open, the mouse stays on a button | 0.14 to 0.16 ms | 0.35 ms |
+| playing, until F2 was pressed for the first time | 0.007 to 0.012 ms | 0.15 ms |
+| playing after that | 0.006 to 0.011 ms | 0.14 ms |
+| window open (most on the page Stories: 33 tiles with a switch each) | 0.15 to 0.27 ms | 0.4 ms |
+| the same on the largest page, all combinations in the lottery (270 fields) | 0.5 ms | 0.7 ms |
+| window open, the mouse stays on a button | 0.13 to 0.15 ms | 0.3 ms |
 | opening a page for the first time | up to 4.3 ms, for 5 to 25 frames | 4.3 ms |
 | a click: touches of the game | | 0.2 ms |
 | a click: describing the page anew, in Python (measured outside of the game) | | 0.6 to 1.3 ms, 2.4 ms on the largest page |
 
-The prices per touch are other people's measurements, so these are estimates; `wtu` measures on your PC. `tests/test_cost.py` keeps the budgets. The graphics card has little extra to do: while the sky changes, the light of the world is made in one round after the other, as Unreal does it all the time by default, and afterwards only on demand again; the new weathers use the game's own fog, light and particles within the range of the game's own skies (a few let two or more things fall at once, as the game's blood rain does; together never more than there, a test adds it up), and the game limits by itself how often the shadows of a moving sun are drawn.
+Beside that there is the mod's own Python code, about as much again: 0.5 to 0.8 ms in each second of play, a hundredth of a millisecond per frame (measured outside of the game, `tests/pace.py`). The prices per touch are other people's measurements, so these are estimates; `wtu` measures on your PC. `tests/test_cost.py` keeps the budgets. The graphics card has little extra to do: while the sky changes, the light of the world is made in one round after the other, as Unreal does it all the time by default, and afterwards only on demand again; the new weathers use the game's own fog, light and particles within the range of the game's own skies (a few let two or more things fall at once, as the game's blood rain does; together never more than there, a test adds it up), and the game limits by itself how often the shadows of a moving sun are drawn.
 
 ## What stays behind when the mod is gone
 
@@ -275,3 +277,4 @@ The lines in `unrealsdk.log` disappear with the next start: the SDK empties that
 - What the mod may import and call is a fixed list in the same test (`importlib` only for the words of the language in use, from a fixed list of names). Every object of the game that is kept for longer than a frame is a weak pointer.
 - [SECURITY.md](../SECURITY.md) says the same for players, and how to report something.
 - As a guest the mod only reads which weather there is and where you stand, and lets snow and sand settle in your own picture. It asks the host's game for nothing and sends nothing.
+- On a guest's PC the host decides what stands in some of the lists that the mod reads (which sky lies over which region). It looks at 64 entries at most, so nobody can keep your PC busy with an endless one.

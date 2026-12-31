@@ -23,8 +23,9 @@ from .story_book import BOOK
 from .window import Window
 
 __version__: str
-LIVELY, CALM = 0.012, 0.03                       # seconds between two turns: with the window open or a hand on the clock, and else
-#                                                  a little less than one and two frames at 60 fps: exactly 1/60 would miss every other frame
+LIVELY, HURRIED, CALM = 0.012, 0.03, 0.047        # seconds between two turns: with the window open or a hand on the clock; while snow comes or goes
+#                                                  on the ground; and else. A little less than one, two and three frames at 60 fps: exactly 1/60 would
+#                                                  miss every other frame
 SELDOM = 0.09                                    # between two looks at the window's key, once the SDK has shown that its keys work
 
 
@@ -46,7 +47,7 @@ window = Window(director, lambda: take_out(), lambda: str(mod.version))
 class _Turn:
     next_at = 0.0
     keys_at = 0.0
-    keys_every = CALM * 0.9                       # every calm turn, every other lively one
+    keys_every = HURRIED * 0.9                    # every calm turn, every other lively one
     key_was_down = True
     greeted = False
     menu = ""                                     # the language the SDK's menu was translated to
@@ -101,11 +102,13 @@ _keys: dict[str, Any] = {}
 _is_down: list[Any] = []                          # the function that knows it, or None when it cannot be had this way
 
 
-def _key(name: str) -> Any:
-    """The game's word for a key. Belongs to the mod, not to a map: it can be kept."""
-    if name not in _keys:
-        _keys[name] = unrealsdk.make_struct("Key", KeyName=name)
-    return _keys[name]
+def _key(name: Any) -> Any:
+    """The game's word for a key, None for what cannot be one. Belongs to the mod, not to a map: it can be kept."""
+    if not isinstance(name, str):
+        return None                               # no key is set; or something odd, from a settings file or another mod
+    if (word := _keys.get(name)) is None and carry_over.is_key(name):
+        word = _keys[name] = unrealsdk.make_struct("Key", KeyName=name)
+    return word
 
 
 def _tried_out(pc: Any) -> Any:
@@ -120,7 +123,7 @@ def _reader(pc: Any) -> Any:
     if not _is_down:
         _is_down.append(attempt("find the question for a key", _tried_out, pc))
     is_down = BoundFunction(_is_down[0], pc) if _is_down[0] is not None else pc.IsInputKeyDown
-    return lambda key: carry_over.is_key(key) and bool(is_down(_key(key)))
+    return lambda key: (word := _key(key)) is not None and bool(is_down(word))
 
 
 def _scrub(way: int) -> Any:
@@ -294,7 +297,7 @@ def _read_keys(pc: Any, now: float) -> None:
 def every_frame(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
     now = time.perf_counter()                     # the hook runs three to six times per frame: nothing before this line
     if now >= _Turn.next_at:
-        _Turn.next_at = now + (LIVELY if window.is_open or director.clock.scrub else CALM)
+        _Turn.next_at = now + (LIVELY if window.is_open or director.clock.scrub else HURRIED if director.hurries else CALM)
         _whole_turn(now)
 
 
@@ -324,7 +327,7 @@ def _turn(now: float) -> None:
         attempt("translate the menu", translate_the_menu)
     if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
         attempt("greet", greet)
-    if not window.is_open and now < _Turn.keys_at or (pc := get_pc(possibly_loading=True)) is None:
+    if not window.is_open and now < _Turn.keys_at or (pc := director.world.player) is None and (pc := get_pc(possibly_loading=True)) is None:
         return                                    # nothing more to do in most turns
     attempt("keys", _read_keys, pc, now)
     if window.is_open:

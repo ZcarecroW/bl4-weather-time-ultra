@@ -827,9 +827,16 @@ class Session(standins.Game):
             label = self.word(label)
         found = [b for b in window.buttons if (b.action or b.hold) and (b.label == label or b.label.startswith(label + ":"))]
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
-        found[0].widget().checked = True          # pressed and let go between two looks; IsHovered says nothing
+        self.point(found[0])
+        found[0].widget().checked = True          # pressed and let go between two looks
         Focus.clicked(found[0].widget(), window.overlay.root)
         self.run(0.25)
+
+    def point(self, target: Any) -> Any:
+        """The mouse goes to this button, and is nowhere else. Gives its widget."""
+        for button in self.package.window.buttons:
+            button.widget().hovered = button is target
+        return target.widget()
 
     def tap(self, key: str, seconds: float = 0.1) -> None:
         self.held.add(key)

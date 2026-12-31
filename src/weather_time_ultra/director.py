@@ -32,7 +32,8 @@ SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at 
 PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
 WITH_THE_LEAP = 1.0                               # seconds: a weather that comes together with another time of day
 GROUND_HURRIES, GROUND_MOVES, GROUND_GROWS, GROUND_CALM = 0.05, 0.1, 0.2, 0.5             # the same for what lies on the ground: while the sky changes, while it settles
-SAVE_EVERY = 60.0
+SAVE_EVERY, SAVE_LATEST = 60.0, 600.0            # seconds: writing a file takes 1 to 4 ms, ten times longer than anything else here. So it waits for a pause, or for
+#                                                  something the player does; without either it is done after the second time all the same
 GENTLE_SCRUB = 1.15                              # hours per second: so fast at most under a weather whose light breathes. More than three changes a second
 #                                                   can harm people with photosensitive epilepsy; an hour of the morning is 450 seconds of the day
 MELTS, RUSH = 40.0, 5.0                          # what lies on the ground needs time to melt: a change takes twice as long then, up to so many seconds.
@@ -52,7 +53,8 @@ class Director:
     def __init__(self, notice: Callable[[str], None]) -> None:
         self.world, self.keeper, self.clock, self.cover = World(), Keeper(), Clock(), Cover()
         self._ground_at = self._ground_was = self._ground_soon = 0.0
-        self._ground_idle = False
+        self._ground_idle = self._ground_laid = False
+        self.hurries = False                      # snow or sand comes or goes just now: that needs more turns than anything else
         self.rng = random.Random()
         self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES, STRONG, MILD, RARE), Lottery(self.rng)
         self._under = ("", "", "")                # (look, base sky below it, climate of the host) for friends without the weather file
@@ -92,6 +94,7 @@ class Director:
         self._last_time: float | None = None      # where it stood last, to go on there
         self._go_on: float | None = None
         self._time_saved_at = 0.0
+        self._decided = False                     # the player has done something since the last time it was written
         self.wishes: list[Callable[[], None]] = []
 
     # --- words -----------------------------------------------------------------------------------------------------------------------
@@ -166,12 +169,13 @@ class Director:
         self._loaded, self.ready = False, False
         self._last = self._slow_at = self._ground_at = self._ground_was = 0.0
         self.cover.forget()
+        self.hurries = False
         self.wishes.clear()                       # a key pressed while the mod was off,
         self.clock.jump_to = self.clock.drag = None                          # or a time that was asked for in a pause before
 
     def _load(self) -> None:
         """First turn in a world: what was going on when the game was left."""
-        self._loaded = True
+        self._loaded, self._save_at = True, self._last + SAVE_EVERY          # nothing has changed yet
         self._plan_story()                        # first: whatever follows, a story does not begin at once
         attempt("language", self.speak)
         self.file, self.old_file = file_installed(), file_of_another_version()
@@ -281,6 +285,7 @@ class Director:
         dt = min(max(now - self._last, 0.0), 0.5) if self._last else 0.0
         self._last = now
         wishes, self.wishes = self.wishes, []
+        self._decided = self._decided or bool(wishes)
         if wishes or now >= self._slow_at or (self.ready and now >= self._slow_at - SLOW + 0.1 and self.keeper.due(self.played)):
             self._slow_at = now + SLOW
             self._look_around()
@@ -293,6 +298,8 @@ class Director:
         if not self.ready:
             if self.world.watches:                # a guest: the weather is the host's, but it falls on this PC's ground
                 attempt("the ground", self._ground, now)
+            else:
+                self.hurries = False
             return
         if now >= self._pause_at:
             self._pause_at = now + PAUSE_EVERY
@@ -307,8 +314,8 @@ class Director:
         self.world.push_due(now)
         attempt("light", self.world.light, now)
         attempt("the ground", self._ground, now)
-        if now >= self._save_at:
-            self._save_at = now + SAVE_EVERY
+        if now >= self._save_at and (self._decided or self.world.paused or now >= self._save_at + SAVE_LATEST - SAVE_EVERY):
+            self._save_at, self._decided = now + SAVE_EVERY, False
             self.save()
 
     def _look_around(self) -> None:
@@ -353,19 +360,24 @@ class Director:
             return                                # but as soon as a weather is asked for it is no time to doze
         world, cover = self.world, self.cover
         passed, self._ground_was = min(now - self._ground_was, 0.5), now                 # after a while without a body it goes on, it does not catch up
-        self._ground_at = now + 2.0               # after an error the next try comes later
+        self._ground_at, self.hurries = now + 2.0, False                     # after an error the next try comes later
         if (settles := s.number(s.settle)) <= 0.0:
             world.lay(UNTOUCHED)                  # as the game does it
             cover.forget()
             return
         if world.ground is None:
             cover.forget()
+            self._ground_laid = False
         if (types := world.types()) is None:
             return
-        leapt = now < self._ground_soon
-        world.lay(cover.step(types, NATURE.get(climate_of(self.place[0], world.home or self.place[1])), passed, settles, leapt))
+        leapt, home = now < self._ground_soon, NATURE.get(climate_of(self.place[0], world.home or self.place[1]))
+        if leapt or not self._ground_laid or not cover.rests(types, home):
+            self._ground_laid = False             # as long as the game has not taken all of it
+            world.lay(cover.step(types, home, passed, settles, leapt))
+            self._ground_laid = True
         calm = GROUND_GROWS if cover.grows else GROUND_CALM
         self._ground_idle = not (cover.moves or self.ready and world.soft)
+        self.hurries = leapt or not self._ground_idle
         self._ground_at = now + (0.0 if leapt else GROUND_HURRIES if cover.hurries else GROUND_MOVES if cover.moves or self.ready and world.soft else calm)
 
     def _has_to_melt(self) -> bool:
@@ -398,7 +410,8 @@ class Director:
         clock.day_length = self.world.day_length
         clock.day_speed, clock.night_speed = s.number(s.day_speed), s.number(s.night_speed)
         clock.loop_from, clock.loop_to, clock.loop_speed = s.number(s.loop_from), s.number(s.loop_to), s.number(s.loop_speed)
-        clock.scrub_hours = min(s.number(s.scrub), GENTLE_SCRUB) if self._glimmers else s.number(s.scrub)
+        if clock.scrub:
+            clock.scrub_hours = min(s.number(s.scrub), GENTLE_SCRUB) if self._glimmers else s.number(s.scrub)
         clock.skip = s.skip_part()
         if s.freeze.value:
             if clock.mode != "freeze":
@@ -408,6 +421,11 @@ class Director:
         # first the weather arrives, at the natural pace of the clock; then the story does something with it
         clock.soft = self.world.soft
         clock.story = self.teller.time if self.teller.telling and not clock.soft else None
+
+    @staticmethod
+    def _hour_of_this_pc() -> float:
+        local = time.localtime()
+        return local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0
 
     def _time(self, dt: float) -> None:
         if self.world.in_a_scene() or self.world.paused or (now := self.world.time) is None:
@@ -423,9 +441,8 @@ class Director:
                 self.clock.go(before)
                 now = before
         self._last_time = now
-        local = time.localtime()
-        order = self.clock.step(now, dt, local.tm_hour + local.tm_min / 60.0 + local.tm_sec / 3600.0)
-        jumped = self.world.follow(order)
+        order = self.clock.step(now, dt, self._hour_of_this_pc() if self.clock.mode == "real" else 0.0)
+        jumped = self.world.follow(order, looked=True)
         if self.world.leapt_to is not None:
             self.natural = self.world.leapt_to    # a mission has set the clock: so it would stand without the mod, too
         if jumped:
@@ -895,7 +912,7 @@ class Director:
 
     def at_once(self) -> None:
         """After a click: the world is looked at in the next turn, not in the next second."""
-        self._slow_at = 0.0
+        self._slow_at, self._decided = 0.0, True
 
     def minutes_left(self) -> int:
         """Until a chosen weather is over; 0: it stays."""

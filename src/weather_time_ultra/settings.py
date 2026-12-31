@@ -132,10 +132,17 @@ def save_in_one_piece(mod: Any, plain: Callable[[], None]) -> None:
             pass                                  # it goes with the mod (leaving.py)
 
 
+_checked: dict[int, tuple[Any, float]] = {}      # a slider (they stay as long as the mod) -> its value, and what came of that
+
+
 def number(option: Any) -> float:
-    """A slider's value inside its limits: the settings file can be edited by hand."""
+    """A slider's value inside its limits: the settings file can be edited by hand. Asked many times a second, and it hardly ever changes."""
+    if (known := _checked.get(id(option))) is not None and known[0] is option.value:
+        return known[1]
     value = finite(option.value)
-    return min(max(float(option.default_value) if value is None else value, float(option.min_value)), float(option.max_value))
+    fitting = min(max(float(option.default_value) if value is None else value, float(option.min_value)), float(option.max_value))
+    _checked[id(option)] = option.value, fitting
+    return fitting
 
 
 def ticket_counts() -> dict[str, int]:

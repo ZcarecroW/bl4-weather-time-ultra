@@ -171,7 +171,7 @@ class WindowTest(unittest.TestCase):
 
         self.assertEqual(column()[0], game.word("tab.weather"))
         button = next(b for b in window.buttons if b.label == game.word("look.heavy_snow"))
-        button.widget().hovered = True
+        game.point(button)
         game.run(0.3)
         title, body = column()
         self.assertEqual(title, game.word("look.heavy_snow"))
@@ -289,7 +289,7 @@ class WindowTest(unittest.TestCase):
         self.assertTrue(d.look and d.mode == "hold")
         chosen = d.look
         keeps = [b for b in game.package.window.buttons if b.label == game.word("fav.keep")]
-        keeps[2].widget().checked = True
+        game.point(keeps[2]).checked = True
         game.run(0.3)
         self.assertEqual(game.settings.favourite(2), chosen)
         game.click("start.story")
@@ -315,7 +315,7 @@ class WindowTest(unittest.TestCase):
         game.click("frozen")
         self.assertFalse(game.settings.freeze.value)
         before = game.director.hour
-        rewind = next(b for b in game.package.window.buttons if b.hold == -1).widget()
+        rewind = game.point(next(b for b in game.package.window.buttons if b.hold == -1))
         rewind.pressed = True
         game.run(2)
         rewind.pressed = False
@@ -344,7 +344,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(game.settings.ticket_counts(), {})
         game.click("group.vanilla")
         plus = [b for b in window.buttons if b.label == "+"][2]
-        plus.widget().checked = True
+        game.point(plus).checked = True
         game.run(0.25)
         self.assertEqual(game.settings.ticket_counts(), {"clear": 1})
         game.click("tab.settings")

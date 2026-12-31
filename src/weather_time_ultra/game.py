@@ -57,6 +57,7 @@ SINK = 1.0e-6                                     # see World._keep: 0.0004 degr
 LEAP, LEAPS_EVERY = 20.0 / DAY_SECONDS, 5.0       # see World._leapt: so far a clock never goes between two looks; seconds between two leaps
 VEIL_MOST = 0.16                                  # never stronger than this: friends still have to see their enemies
 LOOK_AGAIN = 30                                   # seconds until a zone is asked once more what it is and where it lies: at least, and at most twice as many
+MOST = 64                                         # never more entries of a list that comes over the network: on a friend's PC the host decides what is in it
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 MATERIALS = "/Game/Common/Material/World/ParamCollections/MPC_World.MPC_World"
 # field of cover.Ground -> name of the game (the third is spelled like that there). Nothing else in the game writes these
@@ -142,6 +143,7 @@ class World:
         self._pc = WeakPointer()
         self._actor = WeakPointer()
         self.new_map = False
+        self.found = False                        # the last look has found a world with a sky, and a body in it
         self.host = False
         self.guests = 0
         self.players: frozenset[int] = frozenset()                           # who is there, only while there are guests: addresses, nothing about anybody
@@ -208,6 +210,11 @@ class World:
         self.ground_free = True                   # False: somebody else writes there, or the game has other values now. Then it stays as it is
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
+    @property
+    def player(self) -> Any | None:
+        """The controller of this PC as it was found at the last look, at most a second ago. None when that found nothing: then somebody else has to ask."""
+        return self._pc() if self.found else None
+
     @staticmethod
     def _actors(pc: Any, cls: str) -> list[Any]:
         found = _library("GameplayStatics").GetAllActorsOfClass(pc, unrealsdk.find_class(cls), [])
@@ -216,7 +223,7 @@ class World:
 
     def refresh(self) -> bool:
         """Looks at the map anew (under a tenth of a millisecond). False on the title screen, while loading, and for guests."""
-        self.new_map = self.watches = False
+        self.new_map = self.watches = self.found = False
         self._zones = {}
         pc = get_pc(possibly_loading=True)
         if pc is None or pc.Pawn is None:
@@ -230,7 +237,7 @@ class World:
         if self.sky.startswith("tod_cycle_mainmenu"):
             return False
         before = self._actor()                    # None when that map is gone: the new actor may lie at the same address
-        self._pc, self._actor = WeakPointer(pc), WeakPointer(actor)
+        self._pc, self._actor, self.found = WeakPointer(pc), WeakPointer(actor), True
         self.photo = bool(attempt("photo mode", self._actors, pc, "KPhotoModePawn", otherwise=()))       # lives as long as the mode is on
         if before is None or before._get_address() != actor._get_address():
             self.new_map, self.base, self._paused_by_us, self._scene, self._known = True, "", False, False, {}
@@ -247,7 +254,8 @@ class World:
             return False
         state = ENGINE.GameViewport.World.GameState
         self.guests = max(0, len(state.PlayerArray) - 1) if state is not None else 0
-        self.players = frozenset(player._get_address() for player in list(state.PlayerArray)[:16] if player is not None) if self.guests else frozenset()
+        there = state.PlayerArray if self.guests else ()
+        self.players = frozenset(player._get_address() for i in range(min(len(there), 16)) if (player := there[i]) is not None)
         self.refresh_zones()
         return True
 
@@ -282,8 +290,11 @@ class World:
 
     def _look_for_swaps(self, actor: Any) -> None:
         """Only outside of the open world: there nobody but the mod does that, and it knows what it has done."""
-        self._swapped = {} if self.sky == catalog.WORLD else \
-            {str(entry.ZoneId).casefold(): _name(entry.BaseLayerOverride) for entry in actor.WorldBaseLayerOverrides}
+        self._swapped = {}
+        if self.sky != catalog.WORLD:
+            entries = actor.WorldBaseLayerOverrides
+            for i in range(min(len(entries), MOST)):
+                self._swapped[str(entries[i].ZoneId).casefold()] = _name(entries[i].BaseLayerOverride)
 
     def here(self) -> tuple[str, str]:
         """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none. ``home`` is the base
@@ -305,8 +316,9 @@ class World:
         if actor is None:
             return []
         shown = {}
-        for i in range(min(len(actor.WorldWeatherData), 64)):
-            entry = actor.WorldWeatherData[i]
+        entries = actor.WorldWeatherData
+        for i in range(min(len(entries), MOST)):
+            entry = entries[i]
             shown[str(entry.ForecastCurveId).casefold()] = _name(entry.CurrentWeather), float(entry.TransitionTime) if self._paused_by_us else 0.0
         found = [Region(sky, base, *shown.get(f"{sky}_{base}_forecast".casefold(), ("", 0.0))) for sky, base in self._zones if sky in catalog.SKIES]
         for region in found:                      # the game has drawn one by itself: that has to arrive softly as well
@@ -593,10 +605,11 @@ class World:
     def day_length(self) -> float:
         return catalog.DAY_SECONDS.get(self.sky, DAY_SECONDS)
 
-    def follow(self, order: Order) -> bool:
-        """Carries out one order for the clock. True when the clock jumped: the game has then drawn a new weather."""
+    def follow(self, order: Order, looked: bool = False) -> bool:
+        """Carries out one order for the clock. True when the clock jumped: the game has then drawn a new weather. ``looked``: ``in_a_scene`` was asked
+        in this very turn, and said no."""
         pc, actor, self.leapt_to = self._pc(), self._actor(), None
-        if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
+        if pc is None or actor is None or not looked and bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
         before, lead = self._put[0] if self._put is not None else self._seen, self._lead
         if self._leapt():

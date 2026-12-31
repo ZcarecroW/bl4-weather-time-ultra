@@ -133,8 +133,8 @@ class Light(unittest.TestCase):
             game = self.session()
             game.settings.fade.value = 120        # the longest there is
             game.do(lambda prepare=prepare, game=game: prepare(game), 5)
-            if most < 35:                         # after a jump the light also follows the weather that the game has drawn then
-                game.run(50.0)
+            if most < 35:                         # after a jump the light also follows the weather that the game has drawn then, and looks after it for a while
+                game.run(85.0)
             rounds = game.sky.light.rounds
             game.run(60.0, 1 / 60)
             self.assertLessEqual(game.sky.light.rounds - rounds, most)
@@ -169,6 +169,19 @@ class Light(unittest.TestCase):
         rounds = game.sky.light.rounds
         game.run(60.0)
         self.assertEqual(game.sky.light.rounds, rounds)
+
+    def test_only_a_weather_is_looked_after(self) -> None:
+        """A weather can take longer than the mod has counted. A clock that is set, or turns round, cannot: no light on demand for that."""
+        game = self.session()
+        game.run(100.0)
+        world, found = game.director.world, []
+        for change in (lambda: world._sky_changes(0.0), lambda: world.request(world.regions()[0], "G_Rain_Light", 5.0)):
+            game.do(change, 12.0)
+            rounds = game.sky.light.rounds
+            game.run(60.0)
+            found.append(game.sky.light.rounds - rounds)
+        self.assertLessEqual(found[0], 1)
+        self.assertTrue(4 <= found[1] <= 10, found)
 
     def test_the_mod_goes(self) -> None:
         game = self.session(guests=1)

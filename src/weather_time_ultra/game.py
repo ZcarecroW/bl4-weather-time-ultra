@@ -160,6 +160,7 @@ class World:
         self._now, self._turned_at = 0.0, 0.0     # seconds of turns, without the pauses between them; and when the last turn was
         self._change = 0.0                        # seconds that the change needs which was just begun
         self._light_until = self._light_at = 0.0
+        self._late_until = 0.0                    # so long it is asked for now and then after a weather
         self._drawn_until = 0.0                   # until then a weather may be on its way that the game has drawn after a jump
         self._lit: float | None = None            # the time of day whose light was asked for last
         self._lit_when = 0.0
@@ -535,6 +536,7 @@ class World:
         self._lead_end = (float(actor.TimeOfDay) + (self._timer_until - now) / self.day_length) % 1.0
         self.soft, self._broken = True, False
         self._sky_changes(self._timer_until - now)
+        self._late_until = max(self._late_until, self._now + self._timer_until - now + SETTLES + LIGHT_LATEST)
 
     def _look_softly(self, actor: Any, by_hand: bool) -> None:
         """Whether the weather is still on its way. After a hand on the sun: only if the way can still be made. Pulled forward the weather is
@@ -819,7 +821,7 @@ class World:
         if self._change:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
         until = max(self._light_until, self._drawn_until)
-        if not until or now >= until + LIGHT_LATEST or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
+        if now >= max(until, self._late_until) or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
             return
         if now >= until:
             wait = LIGHT_LATE

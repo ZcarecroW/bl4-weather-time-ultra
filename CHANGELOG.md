@@ -15,7 +15,7 @@
   - "Remove the mod" puts the clock where it would stand without the mod, and now that includes times that missions have set.
 - **No story begins where nobody can see it**, for example in the tower of the Timekeeper, or on maps without weather when the weather file is missing. The page Stories says why.
 - On DLC maps the window showed names such as "V_Snow_Medium" when the world logic turned one weather into another. Now it says "Snow".
-- **New weathers are complete everywhere.** On Harmonica and in the city some had no aurora, stars or dust. This needs the new weather file.
+- **New weathers are complete everywhere.** On Harmonica, on the map of Bounty Pack 4 ("Murders and Acquisitions") and in the city some lacked their aurora, stars, dust or snow. This needs the new weather file; on all other maps it draws exactly what the old one did.
 - **Light for friends:** right after somebody has joined, a jump from day to night left his world bright for up to a minute if a weather was on its way. And with frozen time it stayed wrong for good after a photo that was taken while a weather arrived.
 - **Performance and security**, checked with every change: playing costs the same as before (counted: 0.02 ms per frame), the page Stories 0.4 instead of 0.3 ms while it is open. No new permissions, files or connections. The one new thing in the settings file, the list of stories that are off, is checked before use.
 

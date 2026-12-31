@@ -88,7 +88,7 @@ What this mod does:
 
 ## The weather file
 
-One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 12 skies and changes nothing the game has. Since 0.15.0 every weather is complete on every map: before, values were left out that a map's sky does not have in its list of allowed parameters (aurora, stars and dust on Harmonica and in the city). That list is only for Gearbox's editor: Harmonica's own layers use 135 values that are missing in it, and nothing in the running game was found that reads it. [data, code] The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 12 skies and changes nothing the game has. Since 0.15.0 every weather is complete on every map: before, values were left out that a map's sky does not have in its list of allowed parameters (aurora, stars, dust or snow on Harmonica, on `Harp_P` and in the city; the other eight skies are unchanged, compared value by value). That list is only for Gearbox's editor: Harmonica's own layers use 135 values that are missing in it, and nothing in the running game was found that reads it. [data, code] The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
 
 ## Every sky of the game
 

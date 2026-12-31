@@ -20,6 +20,7 @@ SOURCES = sorted(se.MOD.rglob("*.py"))
 # everything the mod may use. Whoever needs more has to add it here, and say in docs/how-it-works.md why
 MODULES = {"__future__", "collections", "collections.abc", "ctypes", "dataclasses", "enum", "functools", "importlib", "json", "math", "mods_base", "os",
            "pathlib", "random", "time", "traceback", "typing", "unrealsdk", "unrealsdk.hooks", "unrealsdk.unreal"}
+ONLY_FOR_UPDATES = {"re", "threading", "http.client", "ssl"}                 # one file asks GitHub, no other one may
 OF_OS = {"replace"}
 OF_CTYPES = {"c_uint8"}
 NEVER = {"eval", "exec", "compile", "__import__", "open", "input", "breakpoint", "globals"}
@@ -43,19 +44,22 @@ class SafetyTest(unittest.TestCase):
 
     # --- what the mod is able to do at all
     def test_it_uses_nothing_that_is_not_listed(self) -> None:
-        """No network, no other programs, no code out of data, no foreign memory: checked in the source, for every version."""
+        """No network but the one question of updates.py, no other programs, no code out of data, no foreign memory: checked in the source, for
+        every version."""
         for file in SOURCES:
+            mine = MODULES | (ONLY_FOR_UPDATES if file.name == "updates.py" else set())
+            of_os = OF_OS | ({"startfile"} if file.name == "updates.py" else set())
             for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
                 where = f"{file.name}:{getattr(node, 'lineno', 0)}"
                 if isinstance(node, ast.Import):
-                    self.assertLessEqual({name.name for name in node.names}, MODULES, where)
+                    self.assertLessEqual({name.name for name in node.names}, mine, where)
                 elif isinstance(node, ast.ImportFrom) and not node.level:
-                    self.assertIn(node.module, MODULES, where)
+                    self.assertIn(node.module, mine, where)
                     self.assertNotIn(node.module, ("os", "ctypes"), where)
                 elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                     self.assertFalse(node.func.id in NEVER and not (node.func.id == "globals" and file.name == "__init__.py"), where)
                 elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ("os", "ctypes"):
-                    self.assertIn(node.attr, OF_OS if node.value.id == "os" else OF_CTYPES, where)
+                    self.assertIn(node.attr, of_os if node.value.id == "os" else OF_CTYPES, where)
 
     def test_what_is_loaded_by_name_is_a_fixed_choice(self) -> None:
         """Languages from a list of the mod, one font of the game. Nothing that stands in the settings file becomes a name to load."""

@@ -14,7 +14,7 @@ import Trio from '../../components/Trio.astro';
 |---|---|---|---|
 | **Time**, also frozen | yes | the same | the same |
 | **Weathers of the game**, combinations | yes | the same | the same |
-| **94 new weathers** | yes, with the weather file | the closest weather of the game | the same |
+| **130 new weathers** | yes, with the weather file | the closest weather of the game | the same |
 | **Window and keys** | yes | no | no |
 
 </div>
@@ -23,11 +23,21 @@ import Trio from '../../components/Trio.astro';
 
 <Trio crew of={[
   { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'You, with mod and weather file', text: 'It rains gold.' },
-  { look: 'light_rain', hour: 16.5, region: 'grass', title: 'A friend without anything', text: 'It rains lightly. The time is the same.' },
+  { look: 'rain', hour: 16.5, region: 'grass', title: 'A friend without anything', text: 'It rains. The time is the same.' },
   { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'A friend with the weather file', text: 'It rains gold here too.' },
 ]} />
 
 Nobody has to install anything to play with you. Whoever wants to see the new weathers copies [one file](/bl4-weather-time-ultra/download/) into the folder `OakGame\Content\Paks`. That needs no SDK.
+
+## As close to your sky as the game allows
+
+A friend without the weather file cannot get the new weathers: nothing in the game's network carries them. But there is a lot that does reach that PC, and the mod uses it:
+
+- **The closest weather.** For each new weather and each region the mod knows which weather of the game is most like it, found by comparing the numbers of all of them, by day and by night. Golden rain is rain, a wall of dust is a dust storm.
+- **The sky below it.** Where it helps, friends also get the sky of another region under that weather, for a violet or a cosmic night for example. You notice little of it, because your new weather covers it. The switch is on the page Settings: **Similar sky for friends**.
+- **A veil of colour**, a trial that is off from the start. **Colour veil for friends** lays the colour of the new weather very faintly over the whole picture of your friends. It also reaches friends who have the file, so only use it when nobody but you has it.
+
+The difference stays visible, above all with things the game itself does not have, such as confetti or neon rain. The weather file is always the better way.
 
 ## Who is the host?
 

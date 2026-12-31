@@ -11,8 +11,8 @@ import { plain } from '../lib/plain.ts';
 const words = (one: (typeof mod.looks)[number], group: { name: Record<string, string> }) => plain(`${one.name.en} ${one.name.de} ${one.about[lang]} ${group.name[lang]}`);
 const lang = langOf(Astro.locals);
 const t = {
-  en: { search: 'Search 174 weathers', kinds: 'Groups', all: 'All', none: 'No weather is called that. Try "rain", "moon" or "fog".', found: '{n} weathers', drawn: 'Drawn from the numbers of the mod, not photographed in the game.' },
-  de: { search: '174 Wetter durchsuchen', kinds: 'Gruppen', all: 'Alle', none: 'So heißt kein Wetter. Versuch es mit „Regen“, „Mond“ oder „Nebel“.', found: '{n} Wetter', drawn: 'Gezeichnet aus den Zahlen der Mod, nicht im Spiel fotografiert.' },
+  en: { search: 'Search 210 weathers', kinds: 'Groups', all: 'All', none: 'No weather is called that. Try "rain", "moon" or "fog".', found: '{n} weathers', drawn: 'Drawn from the numbers of the mod, not photographed in the game.' },
+  de: { search: '210 Wetter durchsuchen', kinds: 'Gruppen', all: 'Alle', none: 'So heißt kein Wetter. Versuch es mit „Regen“, „Mond“ oder „Nebel“.', found: '{n} Wetter', drawn: 'Gezeichnet aus den Zahlen der Mod, nicht im Spiel fotografiert.' },
 }[lang];
 ---
 <weather-gallery class="not-content" data-lang={lang} data-found={t.found}>

@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
-SCENES = ("start", "weather", "explained", "storms", "stories", "madness", "mixes", "tickets", "time", "loop", "settings", "question", "question2")
+SCENES = ("start", "weather", "explained", "storms", "quiet", "stories", "madness", "mixes", "tickets", "time", "loop", "settings", "question", "question2")
 EDGE = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
 CROP = """import sharp from 'sharp'; const [, from, to] = process.argv;
 await sharp(from).extract({ left: 130, top: 40, width: 1660, height: 1000 }).webp({ lossless: true, effort: 6 }).toFile(to);"""

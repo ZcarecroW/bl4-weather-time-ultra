@@ -67,6 +67,19 @@ class Rules:
     def _lottery_goes(self, key: str = "change.lottery_goes") -> list[Change]:
         return [Change(self.d.t(key), lambda: s.put(s.lottery_on, False))] if s.lottery_on.value else []
 
+    def _stories_go(self) -> list[Change]:
+        """While they are on, the sky is never the game's own."""
+        return [Change(self.d.t("change.stories_off"), lambda: s.put(s.stories_on, False))] if s.stories_on.value else []
+
+    def _lottery_without_room(self, stories: bool, quiet: bool) -> list[Change]:
+        """Story follows story: a lottery would never draw again."""
+        return self._lottery_goes("change.lottery_no_gap") if stories and not quiet else []
+
+    def _room_for_the_lottery(self) -> list[Change]:
+        if s.quiet_on.value or not s.stories_on.value:
+            return []
+        return [Change(self.d.t("change.quiet_on"), lambda: s.put(s.quiet_on, True))]
+
     def _unfreeze(self) -> list[Change]:
         return [Change(self.d.t("change.unfreeze", self.d.stands_at()), lambda: self.d.freeze(False))] if s.freeze.value else []
 
@@ -131,7 +144,10 @@ class Rules:
         return self.weather(look) if look else None
 
     def free(self) -> Question:
-        return Question(self.d.t("free"), self.d.free, [*self._story_ends(), *self._lottery_goes(), *self._regions_go()])
+        question = Question(self.d.t("free"), self.d.free, [*self._story_ends(), *self._lottery_goes(), *self._regions_go(), *self._stories_go()])
+        if s.stories_on.value and self.d.mode == HOLD:
+            question.other = self.d.t("other.stories_stay"), self.d.let_go
+        return question
 
     def logic(self, on: bool) -> Question:
         d, changes = self.d, []
@@ -186,7 +202,11 @@ class Rules:
             if not kinds:
                 changes.append(Change(self.d.t("change.themes_on"), lambda: [s.put(option, True) for option in s.themes.values()] and None))
             changes += self._singles_there(kinds or set(THEMES))
+            changes += self._lottery_without_room(True, bool(s.quiet_on.value))
         return Question(self.d.t("tab.stories"), lambda: s.put(s.stories_on, on), changes)
+
+    def quiet(self, on: bool) -> Question:
+        return Question(self.d.t("stories.rest"), lambda: s.put(s.quiet_on, on), self._lottery_without_room(bool(s.stories_on.value), on))
 
     def _singles_there(self, kinds: set[str]) -> list[Change]:
         """Kinds that are on, or will be in a moment, but every single story of them is off: nothing would begin."""
@@ -226,11 +246,11 @@ class Rules:
         s.silence(())
 
     def lottery(self, on: bool) -> Question:
-        changes = [*self._weather_goes(), *self._tickets_there()] if on else []
+        changes = [*self._weather_goes(), *self._tickets_there(), *self._room_for_the_lottery()] if on else []
         return Question(self.d.t("lottery.on"), lambda: s.put(s.lottery_on, on), changes)
 
     def draw(self) -> Question:
-        return Question(self.d.t("lottery.draw"), self.d.draw, [*self._story_ends(), *self._weather_goes(), *self._tickets_there()])
+        return Question(self.d.t("lottery.draw"), self.d.draw, [*self._story_ends(), *self._weather_goes(), *self._tickets_there(), *self._room_for_the_lottery()])
 
     def tickets(self, new: dict[str, int], title: str = "") -> Question:
         changes = self._lottery_goes() if not any(new.values()) else []

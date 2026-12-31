@@ -1,11 +1,24 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9, P1 to P3 and E1 to E7 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9, P1 to P3, E1 to E7 and Q1 to Q13 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
 | # | Do | Expected | If not |
 |---|---|---|---|
+| Q1 | New weather file, open world. Weather, "Quiet skies": five that say "seen best by day" at noon, five at midnight | each looks like its name and its colours in the column on the right; gentle, never dull | name + what is wrong: too bright, too dark, too weak, like an ordinary day |
+| Q2 | Ten older new weathers that you know: aurora, eclipse, ring of fire, wall of dust, hurricane, milk fog, noir, vaporwave, red giant, polar night | better than before, or at least as good | name + what was better before |
+| Q3 | Stories on, "Quiet time between two" 3, then 15 minutes of play | between two stories slow, unusual skies; no ordinary day or night | `wtu` at that moment |
+| Q4 | "Quiet stretches" off, 15 minutes | one story follows the other, no pause, no cut | |
+| Q5 | Evening in the open world with a new weather that glows (Honey light, Giant sun), wait for sunset, then sunrise | the glow goes out and comes back without a flash | which weather, which hour |
+| Q6 | **Friend without the weather file:** Violet aurora, Aurora, Golden rain, Wall of dust, Nebula, one after another, he says what he sees | something of the same colour and strength; with "Similar sky" closer than without | name + what he sees |
+| Q7 | The same on your side, "Similar sky for friends" on and off while a new weather is there | you notice nothing, or nearly nothing | which weather, what changed |
+| Q8 | With that friend: change three times between new weathers | you never see the game's own weather in between | |
+| Q9 | With that friend: "Colour veil for friends" on, Ultraviolet, then Rain | a faint colour on his screen, gone with Rain; also gone when you switch it off or change the map; menus and scenes are not in the way | what stays, too strong or too weak |
+| Q10 | Settings, "Check for updates" | an answer within a few seconds, the game does not stutter; without a connection a sentence that says so | `wtu`, does a firewall ask? |
+| Q11 | "Open the download page" | your browser opens the page with the releases | |
+| Q12 | `Viola_P`, `Harp_P`, `Mandolin1_P` or `Tuba_P`: Aurora at night, then "The game decides", wait two minutes | the sky of the map comes back completely | what stays: northern lights, a colour (known gap, see how-it-works.md) |
+| Q13 | A combination such as "Frozen desert" in the Fadefields, travel far into another region, switch the mod off there, travel back | after a few seconds the Fadefields have their own sky again | `wtu`: does it name regions that are not loaded? |
 | L1 | Noon, open world. Start page, "Make it night" | sky **and** world get dark within about two seconds: ground, walls, your weapon | say what stays bright and for how long; `wtu` |
 | L2 | "Freeze time", then Time, Noon, then Time, Midnight | the same with frozen time, and it stays right | |
 | L3 | Pull the sun quickly from noon to midnight and let go | the world follows, at most two seconds late | |
@@ -48,7 +61,7 @@ What only the running game can show, most important first. Solo first, then with
 | 9 | Quit while frozen with a weather, start again | goes on | log |
 | 10 | **Co-op, friend without any file:** freeze at night, play 30 minutes | friend still has night | the main point of this mod: note his time |
 | 11 | Friend joins while time is frozen | he has the same time within seconds | |
-| 12 | Golden rain | friend sees light rain, you see golden rain | |
+| 12 | Golden rain | friend sees rain, you see golden rain | |
 | 13 | Friend with the weather file | sees golden rain | |
 | 14 | Go to different regions, both frozen | each one's sky fades normally | |
 | 15 | Switch the mod off | both clocks run again, weather goes back | |

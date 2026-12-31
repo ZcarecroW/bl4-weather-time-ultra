@@ -88,6 +88,13 @@ class WindowTest(unittest.TestCase):
                 self.assertTrue(title.seat.text and body.seat.text, (language, button.label))
                 self.assertLessEqual(title.y + (title.seat.text.count("\n") + 1) * 20 * 1.32, body.y + 1, (language, title.seat.text))
                 self.assertLessEqual(body.y + (body.seat.text.count("\n") + 1) * 16 * 1.32, body.y + body.h, (language, body.seat.text))
+        window.tab = "settings"                   # and every answer to "is there a newer version?"
+        for state in ("asking", "newest", "newer", "failed"):
+            window.updates.state, window.updates.found = state, "1000.1000.1000-alpha"
+            window._draw(game.pc)
+            game.run(0.6)
+            self.everything_fits(game, (language, "update", state))
+        window.updates.state = ""
         window.tab, book, s = "stories", game.part("story_book").BOOK, game.settings
         for theme, silent, kinds in (("nature", set(book), True), ("nature", {"summer_storm", "first_snow"}, True), ("dread", {"white_silence"}, False)):
             window.theme = theme                  # all lines that something waits, two numbers, a kind that is off
@@ -152,7 +159,8 @@ class WindowTest(unittest.TestCase):
         game.run(0.5)
         self.everything_fits(game, "no file")
         aurora = next(b for b in window.buttons if b.label == game.word("look.aurora"))
-        self.assertIn(game.word("here.file", game.word("look.clear")), aurora.about()[1])
+        closest = game.part("catalog").look_of(game.part("likeness").LIKENESS["aurora"].split()[0].partition("@")[0])
+        self.assertIn(game.word("here.file", game.word(f"look.{closest}")), aurora.about()[1])
 
     def test_it_explains_what_is_below_the_mouse(self) -> None:
         game = self.open("weather")

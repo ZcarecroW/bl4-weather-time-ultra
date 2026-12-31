@@ -12,12 +12,12 @@ const pages = docs.flatMap((name) => { const path = name === 'index.mdx' ? '' : 
 
 test('the numbers in the texts are those of the mod', () => {
   const count = (group) => mod.looks.filter((one) => one.group === group).length;
-  const told = { looks: 174, vanilla: 16, dlc: 4, combo: 60, fresh: 94, stories: 123, moments: 18, loops: 9, languages: 14 };
+  const told = { looks: 210, vanilla: 16, dlc: 4, combo: 60, fresh: 130, stories: 123, moments: 18, loops: 9, languages: 14 };
   assert.deepEqual({ looks: mod.looks.length, vanilla: count('vanilla'), dlc: count('dlc'), combo: count('combo'), fresh: mod.looks.filter((one) => one.who === 'file').length, stories: mod.stories.length,
     moments: mod.moments.length, loops: mod.loops.length, languages: mod.languages.length }, told, 'the mod has grown: change the texts in src/content/docs, then the numbers here');
   for (const tongue of ['', 'de/']) {
     const words = read(`src/content/docs/${tongue}weather.mdx`) + read(`src/content/docs/${tongue}index.mdx`) + read(`src/content/docs/${tongue}time.mdx`) + read(`src/content/docs/${tongue}settings.mdx`);
-    for (const number of [174, 16, 60, 94, 123, 18, 9, 14]) assert.match(words, new RegExp(`\\b${number}\\b`), `${tongue || 'en/'}: ${number}`);
+    for (const number of [210, 16, 60, 130, 123, 18, 9, 14]) assert.match(words, new RegExp(`\\b${number}\\b`), `${tongue || 'en/'}: ${number}`);
   }
 });
 

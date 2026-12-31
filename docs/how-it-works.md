@@ -81,14 +81,36 @@ What this mod does:
 - `TransitionWeatherLayer` on the actor or on a `TimeOfDayVolume` changes the weather of one region, for everybody. [code, live]
 - Random changes hang on certain times of the day. A forecast with a long `MinimumDuration` is not replaced by them; only a jump of the clock draws anew. [code]
 - `bLimitDuration` is compared with exactly 1, while the SDK writes 0xFF for true. The mod writes the byte itself. [code; the 0xFF was measured by bl4-fix]
-- A layer name that a machine does not know is ignored, the weather before stays. [code] So friends without the weather file first get the closest vanilla weather and 0.8 seconds later a name they ignore. When somebody joins, both are sent again. [sim]
+- A layer name that a machine does not know is ignored, the weather before stays. [code] So the host asks for the new weather, 0.3 seconds later for the closest vanilla one, and 0.8 seconds after that for the new one again. A friend without the file ignores the first and the third and moves to the vanilla one. Everybody else is on the way to the new one already, and the game remembers only the last weather that waits. (Up to 0.15.0 the vanilla one came first, and the host saw it for half of each change.) When somebody joins, the last two are sent again. [sim]
 - Some new weathers change values that vanilla weathers do not set back (saturation, colour of the snow). A neutral layer goes in between.
 - `TransitionBaseLayer` replaces the base sky of a zone and is sent to guests as well. [code] That is how the combinations work.
 - On a map whose own weather is switched off (`bEnableWeather`) the mod switches it on before its first weather, or no guest would hear of it. The flag belongs to the map and is gone with it.
 
+## Friends without the weather file
+
+They cannot get the numbers of a new weather: nothing that travels through the network carries them. What does reach them is a weather of the game, a base sky, the time, and the few functions that the host may call on their controllers. So the mod tries to come as close as these allow:
+
+- **The closest weather.** `pack/make_likeness.py` compares each new weather with every weather of the game, at noon and at midnight, in each region of the open world: colour of the sky and of the horizon, what falls and in which colour, northern lights, stars, fog, lightning. The result is `likeness.py`, a table of names. [data]
+- **The sky below it.** A base sky of another region changes much more than a weather does: the sky of Elpis for a cosmic night, that of the first hours in the Fadefields for a violet one. Where it brings the numbers at least 0.2 closer (151 of 520 cases) the mod puts it over the open world, as the combinations do. The host notices little, because his new weather states nearly every value itself. It is chosen once for each weather, by the region the host stands in, so that nothing changes while he walks. Not while he is alone and has the file, and not when single regions have weathers of their own. Switch: "Similar sky for friends". The average distance goes from 2.97 (the old table, by hand) to 2.33. A calculation, not an eye. [sim]
+- **A veil of colour**, a trial that is off from the start: `ClientSetCameraFade`, an ordinary function of Unreal that a server calls on a player's controller, with the main colour of the weather, at most 16 percent strong. It also reaches friends who have the file, because the host cannot know who has it. It is said again once a minute, since the game uses the same function when somebody goes down or travels, and it is taken away with the switch, on a new map, and with the mod. [code: replicated client function; sim]
+
+## Quiet stretches, and what counts as ordinary
+
+`wonders.py` knows which weathers look like an everyday sky, here and now: those the game itself shows all day, the new ones that are hardly different, and those whose idea only works at the other time of day (an aurora at noon, an eclipse at midnight). While stories rule the sky, no such weather is shown when there is a better one: a calm chapter becomes an aurora or a sky of honey, a light rain a golden one, and snow stays snow. What takes its place depends on the kind of the story, on the place, and on the part of the day in which it will be seen, also with a fast clock or a story that moves the sun. If the sun goes down or the host walks into another region, the weather is looked at again, at most once a minute.
+
+Between two stories (`Director._rest`) such skies follow each other slowly, each about twice as long as a weather of a story. For them there are 36 weathers of their own (`QUIET` in `pack/recipes.py`): one idea each, nothing falls hard, nothing flashes. Without the weather file the combinations of the open world do the work, near the hour that suits them, and only those in which the same thing falls: a summer storm stays wet and the first snow white, only the sky above it is another one; on a DLC map without the file the game has nothing of the kind, and its weather stays.
+
+The referee in `tests/test_truth.py` looks after thousands of random plays whether an ordinary sky is to be seen while stories rule.
+
 ## The weather file
 
-One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 12 skies and changes nothing the game has. Since 0.15.0 every weather is complete on every map: before, values were left out that a map's sky does not have in its list of allowed parameters (aurora, stars, dust or snow on Harmonica, on `Harp_P` and in the city; the other eight skies are unchanged, compared value by value). That list is only for Gearbox's editor: Harmonica's own layers use 135 values that are missing in it, and nothing in the running game was found that reads it. [data, code] The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+One small data table layer (`oak2.proto_352400`) in a pak. It adds 141 layers with own numbers to 12 skies and changes nothing the game has. Since 0.15.0 every weather is complete on every map: before, values were left out that a map's sky does not have in its list of allowed parameters (aurora, stars, dust or snow on Harmonica, on `Harp_P` and in the city; the other eight skies are unchanged, compared value by value). That list is only for Gearbox's editor: Harmonica's own layers use 135 values that are missing in it, and nothing in the running game was found that reads it. [data, code] The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+
+Since 0.16.0 the recipes use 18 more values of Gearbox's skies (`FRESH` in `pack/recipes.py`): size and glow of sun and moon, their shafts of light, a glow in the fog around the sun and its width, how the fog throws light forward, fog that shines by itself, a second layer of fog high above, ozone, the height of the air, how soon distance turns blue, height of the clouds, light that bounces, depth of the shadows. Two rules came with them:
+
+- **A value that a map's own sky never states would stay behind** when our weather goes, until the next map. So `build_pack.stated` leaves such a value out on such a map (for example the height of the clouds on `Tuba_P`). What was used before 0.16.0, such as aurora and colour of the sky, is still set everywhere; on a few DLC maps (`Viola_P`, `Harp_P`, `Mandolin_P`, `Tuba_P`, the city) some of it can stay visible until the next map. That gap is old and open.
+- **The sky of Elpis states six values less than the others** (glow around the sun and its width, bloom, colour of the moon, glow of the fog, stars). A weather that may lie over it for friends states all six itself (`UNSAID`, `OVER_ELPIS`). The seven combinations with that sky cannot: after a glowing weather a little of the glow may stay under them until the region has its own sky again.
+- **The glow around the sun is out while the game swaps sun and moon**, from 19:41 to 20:13 and from 05:27 to 05:49 (`GLOW_KEYS`), as in every sky of the game; else a dark sky would light up for a moment.
 
 ## Every sky of the game
 
@@ -131,6 +153,17 @@ The game does not keep the time. When the clock passes into another part of the 
 
 A day lasts 112 minutes, its bright part alone 73. Whoever plays for less than that starts at the same point again and again and never sees a night; the Steam forum has several threads about "perpetual daytime". This mod remembers the exact time in its settings file and lets the clock go on there, as long as it is still the same part of the day. If a mission has set another one, that counts.
 
+## Is there a newer version?
+
+The button "Check for updates" asks `https://api.github.com/repos/ZcarecroW/bl4-weather-time-ultra/releases?per_page=5`, once per click and at most once a minute after an answer. ("latest" would leave out every alpha.) Everything about it is in `updates.py`:
+
+- It waits in a thread of its own, which touches nothing of the game: no object, no word of the window, no log. The game thread takes the answer over while the window is open. Measured with the real address: 0.4 to 0.7 seconds, 60 KB, and meanwhile no other thread was held up for more than 18 ms.
+- https with the certificates of Windows, no redirects, 8 seconds for each step, at most 1 MB. After 20 seconds the window stops waiting, and a late answer belongs to nobody.
+- Of the answer only `tag_name` of releases that are no draft is looked at, only in the form `v1.2.3` with an optional `-alpha` or `-beta`, and the text that the window shows is put together anew from the three numbers.
+- "Open the download page" hands one fixed address to Windows (`os.startfile`), never one from the answer.
+
+`tests/test_updates.py` plays it with a stand-in for GitHub: no connection, errors, rubbish, an answer that never comes, the mod taken out meanwhile. No test touches the real network, except by hand with `--really`.
+
 ## What it costs
 
 Performance and security come first with every change to this mod: each one is counted and compared with the budget before it goes in.
@@ -160,11 +193,13 @@ The prices per touch are other people's measurements, so these are estimates; `w
 
 The lines in `unrealsdk.log` disappear with the next start: the SDK empties that file each time. [code: `logging.cpp`, `trunc`]
 
+**A region that is not loaded when the mod goes.** For the game the base sky of a zone is a note under the zone's name, kept until the map is left; loading the zone again reads it, and only the zone itself can change it [code: 148606b52 writes it, 1486072dc is for guests only, entries are never removed]. So a zone that lies far away when the mod is switched off cannot be given back at that moment. The mod remembers the names of such zones (`World.lent`), and a tiny hook of its own (`aftercare`) looks once a second whether one of them is there again, gives it its own sky back, and ends itself after the last one or with the map. It runs only in this case, also after "Remove the mod", and does nothing else. [sim]
+
 **REMOVE THE MOD** in the window does it in this order: weather and base skies back to the game; the clock to the time it would show if the mod had never been there, so that even the word in the save is the game's own; input free; settings file deleted, and nobody can write it again; mod file deleted; mod out of the SDK's list. Only the weather file has to wait: the game holds it open while it runs, so the mod names it and you delete it afterwards. `tests/test_leaving.py` plays an evening with everything the mod can do and then compares every file of the game folder and the state of the sky with the time before. [sim]
 
 ## Security
 
-- No network code, no files except the SDK's own settings file, no other programs, no third-party packages. The only files it can delete are the three named above, by their exact names, and only after two clicks.
+- Network only in `updates.py`, only after a click, see "Is there a newer version?". No files except the SDK's own settings file, no other programs (the browser is opened by Windows, after a click), no third-party packages. The only files it can delete are the three named above, by their exact names, and only after two clicks.
 - One direct memory write: the byte 0 or 1 of a reflected bool (`set_flag` in `game.py`), at the offset the running game reports. No fixed addresses, no code patches.
 - Values from the settings file are checked for type and range before use, also the lottery's last draw. `tests/test_safety.py` fills all of them with rubbish and plays.
 - What the mod may import and call is a fixed list in the same test (`importlib` only for the words of the language in use, from a fixed list of names). Every object of the game that is kept for longer than a frame is a weak pointer.

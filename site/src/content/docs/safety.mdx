@@ -10,11 +10,19 @@ import releases from '../../data/release.json';
 ## What it does on your PC
 
 - **It writes one file:** its settings, `sdk_mods\settings\weather_time_ultra.json`.
-- **It has no network code**, starts no other programs and brings no foreign packages.
+- **It uses the network for one question, and only when you ask it.** [What exactly](#check-for-updates) stands below. It starts no other programs, except that "Open the download page" opens your browser, and it brings no foreign packages.
 - **It deletes only its own files**, by their exact names, and only after you have pressed **Remove the mod** twice.
 - **It takes nothing from other players.** As a guest it does nothing at all.
 
 The whole source is [on GitHub](https://github.com/ZcarecroW/bl4-weather-time-ultra). A test checks for every version that the mod uses nothing that is not on a short list.
+
+## Check for updates
+
+The button on the page Settings asks GitHub for the list of versions of this mod. Without a click nothing is asked, not even at the start of the game.
+
+- GitHub sees the address of your connection, as every web page does, and the name of the mod. Nothing about you, your PC or your game is sent.
+- Of the answer the mod only takes the number of the newest version. It downloads nothing, installs nothing and shows no text from outside.
+- The question runs beside the game. If there is no answer, the window says so after a few seconds.
 
 ## Your save
 

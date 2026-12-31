@@ -8,6 +8,7 @@ import base64
 import html
 import sys
 import tempfile
+import tomllib
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +29,7 @@ def scenes(game: Any) -> Any:
     yield "weather", lambda: vars(window).update(tab="weather", group="combo")
     yield "explained", lambda: vars(window).update(group="vanilla", _chosen=(515.0, 440.0))
     yield "storms", lambda: vars(window).update(group="storm", region="snow", _chosen=None)
+    yield "quiet", lambda: vars(window).update(group="quiet", region="", _chosen=(515.0, 440.0))
     yield "stories", lambda: (vars(window).update(tab="stories", region=""),
                               game.settings.silence({"morning_mist", "endless_drizzle", "wind_change", "heavy_season", "dry_spell", "sea_of_fog", "angry_sky"}))
     yield "madness", lambda: (vars(window).update(theme="madness"), d.freeze(True))
@@ -44,6 +46,7 @@ def main(out: str, language: str, fonts: str) -> None:
     pages, seen = [], []
     with tempfile.TemporaryDirectory(prefix="wtu_") as tmp:
         game = se.Session(Path(tmp), language=language, guests=2)
+        game.mod.version = tomllib.loads((se.MOD / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         game.settings.stories_on.value = True
         game.run(1.5)
         game.do(lambda: game.director.choose("thunder_fury"))

@@ -101,7 +101,7 @@ class MonkeyTest(unittest.TestCase):
         rng, done = random.Random(seed), []
         game = se.Session(self.tmp, time=rng.random(), guests=rng.choice((0, 0, 1, 2)), file=rng.random() < 0.8, language=rng.choice(("en", "de", "it")))
         game.settings.stories_on.value = rng.random() < 0.5
-        game.settings.quiet.value = rng.choice((0, 1, 3))
+        game.settings.quiet.value, game.settings.quiet_on.value = rng.choice((0, 1, 3)), rng.random() < 0.6
         game.settings.ask_first.value = rng.random() < 0.7
         game.run(1.5)
         window = game.package.window
@@ -148,7 +148,7 @@ class MonkeyTest(unittest.TestCase):
         d, s = game.director, game.settings
         return {"weather": (d.mode, d.look, s.region_looks()), "story": d.teller.story and d.teller.story.name, "hands off": d.teller.hands_off if d.teller.story else None,
                 "minutes": d.minutes_left() if d.hold_until < 1e9 and d.mode == "hold" else None,
-                **{name: getattr(s, name).value for name in ("clock", "skip", "lottery_on", "stories_on", "tickets", "favourites", "world_logic", "minutes", "ask_first")}}
+                **{name: getattr(s, name).value for name in ("clock", "skip", "lottery_on", "stories_on", "quiet_on", "tickets", "favourites", "world_logic", "minutes", "ask_first")}}
 
     def started_again(self, seeds: range) -> None:
         """What was going on goes on, whatever it was."""

@@ -39,7 +39,7 @@ def notice(text: str) -> None:
 
 
 director = Director(notice)
-window = Window(director, lambda: take_out())
+window = Window(director, lambda: take_out(), lambda: str(mod.version))
 
 
 class _Turn:
@@ -49,6 +49,7 @@ class _Turn:
     greeted = False
     menu = ""                                     # the language the SDK's menu was translated to
     gone_at = 0.0                                 # the mod has been taken out; at this moment its last words go too
+    care_at, care_errors = 0.0, 0                 # see aftercare
     spent, worst, since = 0.0, 0.0, 0.0           # what the mod costs, in seconds
 
 
@@ -218,7 +219,9 @@ def report() -> list[str]:
         f"clock: {clock.mode}, time {f'{now:.4f}' if now is not None else '-'}, frozen at {clock.frozen_at}",
         f"weather: {director.status()}",
         f"stories: {len(settings.told_stories())} of {len(BOOK)} may begin by themselves, {'on' if settings.stories_on.value else 'switched off'}",
+        f"quiet stretches: {'on' if settings.quiet_on.value else 'off'}, now {director.lull or '-'}",
         f"weather file: {'found' if director.file else 'not found'}",
+        f"friends without it: {attempt('ask what friends see', director.for_friends, otherwise='-')}",
         f"language: {director.t.language} (the game: {director.game_language}, setting: {settings.language.value})",
         f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "
         "the worst frame",
@@ -227,6 +230,8 @@ def report() -> list[str]:
     for region in attempt("read the regions", world.regions, otherwise=[]):
         slot = director.keeper.slots.get(region.key)
         lines.append(f"  {region.base}: shows {region.shown or '-'}, asked for {slot.asked if slot is not None and slot.asked else '-'}")
+    if world.lent and not mod.is_enabled:
+        lines.append(f"  {len(world.lent)} regions are not loaded now: they get their own sky back as soon as they are")
     lines += [f"key {key} is also used by: {', '.join(names)}" for key, names in attempt("compare keys", rivals, otherwise={}).items()]
     lines += [f"never shown by the game: {layer} ({sky})" for sky, layer in sorted(director.keeper.refused)]
     lines += [f"PROBLEM {text}" for text in problems.values()] or ["no problems so far"]
@@ -304,7 +309,21 @@ def _turn(now: float) -> None:
         _Turn.key_was_down = True                 # the key that closes the window does not open it again
 
 
+@hook("/Script/Engine.CameraModifier:BlueprintModifyCamera", Type.POST, hook_identifier="wtu_aftercare")
+def aftercare(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
+    """Only while the mod is off, only when a region was not loaded at that moment, once a second, and until that region is there again or the map
+    is left: gives it its own sky back. No hook of the mod itself, because those end with it."""
+    now = time.perf_counter()
+    if now >= _Turn.care_at:
+        _Turn.care_at = now + 1.0
+        done = attempt("give a region its sky back", director.world.give_back_late)
+        _Turn.care_errors += done is None
+        if done or _Turn.care_errors >= 10:
+            aftercare.disable()
+
+
 def on_enable() -> None:
+    aftercare.disable()                           # from here on the mod looks after it itself
     _Turn.greeted = False
     _Turn.spent, _Turn.worst, _Turn.since = 0.0, 0.0, time.perf_counter()
     director.start()
@@ -315,6 +334,9 @@ def on_disable() -> None:
     if not _Turn.gone_at:
         attempt("clear the notice", canvas.clear_notice)
         director.stop()
+    if director.world.lent:
+        _Turn.care_errors = 0
+        aftercare.enable()
 
 
 class OwnMod(Mod):

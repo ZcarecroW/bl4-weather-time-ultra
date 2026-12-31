@@ -43,7 +43,7 @@ Start the game and press **F2** in the world. Nothing happens? Type `wtu` into t
 
 {changes}
 """
-ALPHA = ("> **Alpha: what is new in this version has not been tried in the running game yet**, the version before has. Built for build 26007962 "
+ALPHA = ("> **Alpha: what is new in this version has not been tried in the running game yet**, earlier versions have. Built for build 26007962 "
          "(v1.11), the news tested in a simulated co-op session. "
          "There is nothing of it in your saves; a copy of them is still a good idea.")
 

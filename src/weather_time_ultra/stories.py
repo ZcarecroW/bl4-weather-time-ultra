@@ -10,7 +10,11 @@ What keeps two runs of the same story apart:
 
 What gives each weather its time (``stay``, set by the player): it stays that long, counted from the moment it has fully arrived. The length
 of a beat in the book only says how it compares to the others. Rare, spectacular weathers stay half as long again, small steps on the way
-are left out now and then, and after a strong weather a calm one always follows and stays a little longer.
+are left out now and then, and after a strong weather a calm one always follows and stays a little longer, unless the player wants no
+quiet stretches (``rests``).
+
+The book names moods and usual weathers. What of them would look like an everyday sky gets a special one instead: ``finer``, given by the
+director (wonders.py). Rhythm and order go by what the book says (``drawn``), the sky shows ``look``.
 
 Knows neither the game nor the settings. Time is play time in seconds, given from outside.
 """
@@ -118,9 +122,13 @@ class Teller:
     mild: frozenset[str] = frozenset()            # one of these
     rare: frozenset[str] = frozenset()            # looks that stay longer
     stay: float = 3.0                             # minutes that a weather stays when it is fully there
+    rests: bool = True                            # after a storm the sky takes a breath
+    finer: Callable[[str, str], str] = lambda look, _theme: look             # a look of the book -> what to show for it here and now
+    wardrobe: frozenset[str] = frozenset()        # everything that may answer
     story: Story | None = None
     beat: str = ""
-    look: str = ""
+    look: str = ""                                # what the sky shows,
+    drawn: str = ""                               # and what the book says
     fade: float = 30.0
     time: StoryTime | None = None
     pace: float = 1.0
@@ -175,7 +183,7 @@ class Teller:
         return self.story is not None and self.story.moves_time and not self.hands_off
 
     def stop(self) -> None:
-        self.story, self.beat, self.look, self.time, self._breath_at, self._after = None, "", "", None, math.inf, ""
+        self.story, self.beat, self.look, self.drawn, self.time, self._breath_at, self._after = None, "", "", "", None, math.inf, ""
 
     def set_stay(self, minutes: float, now: float) -> None:
         """The player has moved the scale: it counts for the weather that is there, too."""
@@ -198,13 +206,27 @@ class Teller:
         look = self._draw(calm or beat.looks)
         if not calm and self.rng.random() < RELATIVE:
             look = self._relative(look)
-        self.look = look
         self.fade = self.rng.uniform(*beat.fade)
         self.time = None if self.hands_off else time_of(beat.time)
+        self._show(look)
         self._there, stays = now + self.fade, self._time_for(look, beat.minutes) * (REST if calm else 1.0)
         self._until = self._there + stays
-        breathes = beat.breathes and look in _BREATHING and self.rng.random() < DRIFT
+        breathes = beat.breathes and self.look in _BREATHING and self.rng.random() < DRIFT
         self._breath_at = self._there + self.rng.uniform(0.8, 0.95) * stays if breathes else math.inf
+
+    def _show(self, look: str) -> None:
+        assert self.story is not None
+        self.drawn, self.look = look, self.finer(look, self.story.theme)
+
+    def dress_anew(self, now: float) -> bool:
+        """The sun has gone down, or the host has come to another region: what was special there is an everyday sky here. The weather that
+        takes its place gets its time as well. False when there is nothing better."""
+        if self.story is None or (look := self.finer(self.drawn, self.story.theme)) == self.look:
+            return False
+        self.look, self.fade, self._breath_at = look, self.rng.uniform(20.0, 40.0), math.inf
+        self._there = now + self.fade
+        self._until = max(self._until, self._there + 0.8 * 60.0 * self.stay)
+        return True
 
     def _relative(self, look: str) -> str:
         family = self.relatives.get(look)
@@ -224,7 +246,7 @@ class Teller:
         elif name != END and not self._after:
             name = self._without_small_steps(name)
         palette = self.palettes.get(self.story.theme, "")
-        storm = self.look in self.strong
+        storm = self.rests and self.drawn in self.strong
         if storm and name != END and (calm := self._calm(self.story.beats[name].looks)):
             self._enter(name, now, calm)
         elif storm and (calm := self._calm(palette)):
@@ -232,7 +254,7 @@ class Teller:
         elif name == END:
             self.stop()
         elif not self._after and palette and self.rng.random() < INTERLUDE:
-            self._pause(self._draw(self._calm(palette) or palette), name, now, 0.8)
+            self._pause(self._draw(self._calm(palette) if self.rests else palette), name, now, 0.8)
         else:
             self._enter(name, now)
 
@@ -240,12 +262,13 @@ class Teller:
         """Too early for the end: another way, if there is one, else a calm weather, and then we shall see."""
         assert self.story is not None
         ways = " ".join(part for part in self.story.beats[self.beat].next.split() if part.lstrip("!~").partition(":")[0] != END)
-        calm = self._calm(self.palettes.get(self.story.theme, ""))
-        if ways and not self._after and self.look not in self.strong:
+        palette = self.palettes.get(self.story.theme, "")
+        calm = self._calm(palette) if self.rests else palette
+        if ways and not self._after and not (self.rests and self.drawn in self.strong):
             self._enter(self._draw(ways), now)
         elif calm:
             look = self._draw(calm)
-            self._pause(look if look != self.look else self._draw(calm), END, now, REST)
+            self._pause(look if look != self.drawn else self._draw(calm), END, now, REST if self.rests else 1.0)
         else:
             self.stop()
 
@@ -263,7 +286,8 @@ class Teller:
 
     def _pause(self, look: str, after: str, now: float, share: float) -> None:
         """A weather between two beats."""
-        self.look, self.fade, self.time = look, self.rng.uniform(15.0, 40.0), None
+        self.fade, self.time = self.rng.uniform(15.0, 40.0), None
+        self._show(look)
         self._there, self._breath_at, self._after = now + self.fade, math.inf, after
         self._until = self._there + share * self._time_for(look)
 
@@ -287,7 +311,8 @@ class Teller:
         place = _BREATHING.index(self.look) + self.rng.choice((-1, 1))
         if not 0 <= place < len(_BREATHING):
             place = 1
-        self.look, self.fade = _BREATHING[place], self.rng.uniform(25.0, 60.0)
+        self.look = self.drawn = _BREATHING[place]
+        self.fade = self.rng.uniform(25.0, 60.0)
         self._there = self._now + self.fade
         self._until = max(self._until, self._there + 0.8 * 60.0 * self.stay)
         return True
@@ -296,8 +321,8 @@ class Teller:
     def save(self, now: float) -> dict[str, Any]:
         data: dict[str, Any] = {"recent": list(self.recent)}
         if self.story is not None:
-            data |= {"after": self._after, "clock": self.time is not None, "story": self.story.name, "beat": self.beat, "look": self.look, "left": round(self.left(now), 1),
-                     "pace": round(self.pace, 3), "bold": round(self.bold, 3), "hands_off": self.hands_off}
+            data |= {"after": self._after, "clock": self.time is not None, "story": self.story.name, "beat": self.beat, "look": self.look, "drawn": self.drawn,
+                     "left": round(self.left(now), 1), "pace": round(self.pace, 3), "bold": round(self.bold, 3), "hands_off": self.hands_off}
         return data
 
     def load(self, data: Any, now: float) -> None:
@@ -315,9 +340,12 @@ class Teller:
         self.hands_off = data.get("hands_off") is True
         self.pace, self.bold = _number(data.get("pace"), 0.55, 1.8, 1.0), _number(data.get("bold"), -2.0, 2.0, 0.0)
         self._enter(beat, now)
-        look = data.get("look")
-        if isinstance(look, str) and look in self._possible(story, self.beat):
-            self.look = look
+        look, drawn = data.get("look"), data.get("drawn")
+        possible = self._possible(story, self.beat)
+        if isinstance(drawn, str) and drawn in possible:
+            self.drawn = drawn
+        if isinstance(look, str) and (look in possible or look in self.wardrobe):
+            self.look = look                      # the same sky as before; one that has become an everyday one is changed soon
         if self.time is not None and (self.time.goal is not None or data.get("clock") is False):
             self.time = None                      # a jump is not made twice; a clock that stands or crawls goes on doing so
         after = data.get("after")

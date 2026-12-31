@@ -12,6 +12,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from functools import lru_cache
 
+from .likeness import LIKENESS
+
 # --- skies (NCS record -> layers it has). A layer a sky does not know is ignored by the game. ----------------------------------
 WORLD = "tod_world_p"
 SKIES: dict[str, frozenset[str]] = {name: frozenset(layers.split()) for name, layers in {
@@ -72,6 +74,9 @@ LEAVES_TRACES = frozenset("WTU_" + name for name in """
     CandyRain Vaporwave BlackRain CherryBlossoms TurquoiseSnow GoldenGlitter Confetti InkSky ToxicSpores MilkFog OrangeWorld MintMorning
     Radioactive SlagStorm EridiumDust RedSnow GoldenHour Noir SilentAsh PastelDream Sepia SilentFilm Western HorrorNight Underwater
     IndianSummer NeonRain FadedPhoto HardLight HeatWave Overcast FrontLine DreamSequence NordicLight
+    Watercolour HoneyLight Dandelions ForestLight PaleSun ThinAir SilverShafts GlowWorms GhostLights BlackPearl VelvetNight OpalNight
+    PaperLanterns Plankton PearlSky DiamondDust LavenderHaze SnowGlobe HeldBreath RedHaze InkPainting EmberDrift OilRainbow CottonCandy
+    LavaLamp Hourglass
 """.split())
 
 
@@ -90,7 +95,7 @@ def natural(sky: str, climate: str, mood: str) -> str | None:
 class Look:
     """One weather. ``mood`` is its place on the natural ladder; ``home`` the climates where it belongs (empty = everywhere)."""
     name: str
-    group: str                                    # vanilla, dlc, combo, storm, sky, colour, film
+    group: str                                    # vanilla, dlc, combo, storm, sky, colour, film, quiet
     mood: str
     layer: str = ""                               # vanilla layer, or WTU_ layer
     home: frozenset[str] = frozenset()
@@ -292,10 +297,49 @@ _NEW = (
         dream_sequence haze -
         nordic_light calm -
     """),
+    # made for the quiet stretches between two stories: one idea each, nothing falls hard, nothing flashes
+    *_more("quiet", """
+        giant_sun haze -
+        watercolour calm -
+        honey_light haze -
+        dandelions haze grass,tropic,bare snow=snow_globe desert=hourglass crater=hourglass
+        forest_light haze grass,tropic,bare snow=first_light desert=honey_light crater=honey_light
+        cloud_ceiling calm -
+        pale_sun fog -
+        thin_air calm -
+        moon_at_noon calm -
+        day_aurora calm -
+        pearl_sky haze -
+        diamond_dust calm snow,bare grass=pearl_sky tropic=lagoon desert=hourglass crater=hourglass
+        lavender_haze haze -
+        first_light haze -
+        lagoon calm -
+        snow_globe haze snow,bare grass=dandelions tropic=dandelions desert=hourglass crater=ember_drift
+        held_breath fog -
+        red_haze haze -
+        ink_painting fog -
+        ember_drift haze desert,crater,bare grass=red_haze snow=red_haze tropic=red_haze
+        amethyst calm -
+        oil_rainbow calm -
+        cotton_candy haze -
+        lava_lamp haze -
+        hourglass haze grass,desert,crater,tropic,bare snow=diamond_dust
+        moon_halo calm -
+        silver_shafts fog -
+        glow_worms haze -
+        river_of_stars calm -
+        ghost_lights fog -
+        black_pearl calm -
+        velvet_night calm -
+        opal_night calm -
+        sea_of_light fog -
+        paper_lanterns haze -
+        plankton haze -
+    """),
 )
 LOOKS: dict[str, Look] = {look.name: look for look in (*_VANILLA, *_DLC, *_COMBOS, *_NEW)}
 assert not set(LOOKS) & set(MOODS)               # a story means the mood, a player the look
-GROUPS = ("vanilla", "dlc", "combo", "storm", "sky", "colour", "film")
+GROUPS = ("vanilla", "dlc", "combo", "storm", "sky", "colour", "film", "quiet")
 
 
 # what the DLC maps call the usual weathers, and layers of the weather file that stand for several looks
@@ -314,19 +358,25 @@ def look_of(layer: str) -> str:
 
 @dataclass(frozen=True)
 class Shown:
-    """What one region is asked for. ``plain`` is the vanilla layer players without the file get to see."""
+    """What one region is asked for. ``plain`` is the vanilla layer players without the file get to see, ``under`` the base sky that brings it
+    closer to the new weather, where another one than that of the region does."""
     layer: str
     plain: str = ""
     look: str = ""                                # the look it became, when the world logic changed it
+    under: str = ""
 
 
 def _has(sky: str, layer: str) -> bool:
     return layer in SKIES.get(sky, frozenset())
 
 
-def _plain(sky: str, climate: str, mood: str) -> str:
-    """The closest vanilla weather of this place, or nothing where the sky has none."""
-    return natural(sky, climate, mood) or ""
+def _plain(sky: str, climate: str, look: Look) -> tuple[str, str]:
+    """The closest vanilla weather of this place and the base sky for it, or nothing where the sky has none. In the open world by comparing the
+    numbers (pack/make_likeness.py), elsewhere by its place on the ladder."""
+    if sky == WORLD and climate in OPEN_CLIMATES and look.name in LIKENESS:
+        layer, _, under = LIKENESS[look.name].split()[OPEN_CLIMATES.index(climate)].partition("@")
+        return layer, under
+    return natural(sky, climate, look.mood) or "", ""
 
 
 def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _depth: int = 0) -> Shown | None:
@@ -353,8 +403,8 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
             return resolve(other, sky, climate, True, file, _depth + 1)
         return resolve(look.mood, sky, climate, True, file)
     if look.needs_file:
-        plain = _plain(sky, climate, look.mood)
-        return Shown(look.layer, plain, name) if file else (Shown(plain, plain) if plain else None)
+        plain, under = _plain(sky, climate, look)
+        return Shown(look.layer, plain, name, under) if file else (Shown(plain, plain, under=under) if plain else None)
     layer = look.twins.get(climate, look.layer) if sky == WORLD else look.layer
     if _has(sky, layer):
         return Shown(layer, layer, name)
@@ -363,7 +413,7 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
     if look.name == "clear" and (own := natural(sky, climate, "calm")) is not None:
         return Shown(own, own, name)
     if file and look.classic and (not world_logic or sky in FORECAST_ONLY):
-        return Shown(look.classic, _plain(sky, climate, look.mood), name)
+        return Shown(look.classic, natural(sky, climate, look.mood) or "", name)
     if world_logic:
         return resolve(look.mood, sky, climate, True, file)
     return resolve(look.mood, sky, climate, False, file)

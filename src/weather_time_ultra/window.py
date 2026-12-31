@@ -31,8 +31,10 @@ from .canvas import BOLD, MEDIUM, Part, Stage, clear_notice, library, release_in
 from .daytime import clock_text, hour_of
 from .director import Director
 from .helpers import attempt
-from .pages import AMBER, AMBER_HOT, BAR_W, BAR_X, FIELD, FIELD_HOT, GREY, HELP_ROOM, INK, PANEL, TABS, WHITE, About, Pages, Rgb
+from .pages import AMBER, AMBER_HOT, BAR_W, BAR_X, COLUMN, FIELD, FIELD_HOT, GREY, HELP_ROOM, INK, PANEL, TABS, WHITE, About, Pages, Rgb
 from .rules import Question
+from .tints import bands
+from .updates import Updates
 
 IDLE_SECONDS = 300.0
 KEYS = ("W A S D E F G Q R T V X Z C I J K M Tab Escape SpaceBar LeftShift LeftControl One Two Three Four End LeftMouseButton "
@@ -82,8 +84,9 @@ class _LetGo:
 
 
 class Window(Pages):
-    def __init__(self, director: Director, take_out: Callable[[], None]) -> None:
+    def __init__(self, director: Director, take_out: Callable[[], None], version: Callable[[], str]) -> None:
         self.d = director
+        self.updates = Updates(version)
         self.take_out = take_out                  # removes the whole mod
         self._sure = False                        # the button for it was pressed once
         self.tab = TABS[0]
@@ -196,6 +199,9 @@ class Window(Pages):
         """A message while the window is open: it takes the place of the status line for a moment."""
         self._said, self._said_until = letters.plain(text.replace("\n", "  ")), self._last + 5.0
 
+    def _ask_for_updates(self) -> None:
+        self.updates.ask(self._last)
+
     # --- asking first -----------------------------------------------------------------------------------------------------------------
     def ask(self, question: Question | None) -> None:
         """Does it at once when nothing else has to give way, and when the player does not want to be asked."""
@@ -258,6 +264,7 @@ class Window(Pages):
         self._sun(pc, now)
         if now - self._drawn_at > 0.2:
             self._drawn_at = now
+            self.updates.look(now)
             if not pc.bShowMouseCursor:           # lost, for example by switching to another program
                 self._take_mouse(pc)
             self._draw(pc) if self._state() != self._drawn_state else self._refresh()
@@ -327,6 +334,11 @@ class Window(Pages):
         title, body = attempt("explain", about or self._about_page, otherwise=("", ""))
         self.overlay.dress(self._live["help_title"], text=letters.plain(letters.wrap(title, HELP_ROOM, 20)))
         self.overlay.dress(self._live["help"], text=letters.plain("\n\n".join(letters.wrap(part, HELP_ROOM, 16) for part in body.split("\n\n"))))
+        colours = bands(getattr(about, "look", ""))
+        for half, moment in enumerate(("noon", "night")):
+            self.overlay.dress(self._live[f"sky{half}"], text=letters.plain(self.d.t("moment." + moment)) if colours else "")
+            for band in range(3):
+                self.overlay.dress(self._live[f"sky{half}{band}"], colours[3 * half + band] if colours else COLUMN)
 
     # --- arrow keys and controller ----------------------------------------------------------------------------------------------------
     def _listen(self, pc: Any, now: float, held: Callable[[str], bool]) -> bool:
@@ -480,18 +492,19 @@ class Window(Pages):
         self.buttons, self._hot, self._asked_up_to = [], None, 0
         self._parts = frame = []
         self._frame()
+        always = len(self.buttons)                # those of the frame mean the same on every page
         self._parts = content = []
         getattr(self, "_page_" + self.tab)()
         self._parts = top = []
         if self.question is not None:
-            self.buttons = []                     # what lies below the question cannot be clicked
+            self.buttons, always = [], 0          # what lies below the question cannot be clicked
             self._page_question(self.question)
         self.overlay.present(frame, self.tab, content, top)
         self._pressed = next((b for b in self.buttons if held and b.hold == held), None)         # the hand is still on it
         if held and self._pressed is None:
             self.d.clock.scrub = 0
         place = self.tab, self.question, self.group, self.theme, self.tickets_of, self.region
-        self._sweep = [b for b in self.buttons if not b.hold and (was := b.widget.seat.means) and (place != self._place or was != b.label)]
+        self._sweep = [b for i, b in enumerate(self.buttons) if not b.hold and (was := b.widget.seat.means) and (i >= always and place != self._place or was != b.label)]
         for button in self.buttons:
             button.widget.seat.means = button.label
         self._place = place
@@ -507,7 +520,7 @@ class Window(Pages):
         d = self.d
         return (d.ready, d.mode, d.look, d.ruling, d.place, d.file, d.teller.story if d.teller.telling else None, *(option.value for option in s.SHOWN),
                 d.stands_at() if s.freeze.value else "", d.t.language, d.deciding_time(), d.other_half() if self.tab == "start" else 0, d.lottery_left() if self.tab == "start" and s.lottery_on.value else 0,
-                d.minutes_left() if self.tab == "start" else 0, self.tab in ("start", "stories") and d.nothing_to_tell)
+                d.minutes_left() if self.tab == "start" else 0, self.tab in ("start", "stories") and d.nothing_to_tell, self.updates.state)
 
     def _status(self) -> str:
         return self._said if self._drawn_at < self._said_until else letters.plain(self.d.status())

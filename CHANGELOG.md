@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.16.0-alpha (2026-12-31)
+
+**The quiet hours have become worth a look**, all new weathers were made better, and friends without the weather file see more of what you see. Replace both files, the mod and the weather file. Tested in the simulation only: whether the new skies are as beautiful as their numbers promise, only the game can tell.
+
+- **Quiet stretches, on or off.** On the page Stories there is a new switch "Quiet stretches" (from the start: on). On: between two stories and after a storm the sky rests, but it no longer goes back to the game's ordinary weather. Slow, gentle and unusual skies follow each other instead, whatever suits the place, the hour and the kinds of stories you have on. Off: no rest. One story follows the other, a storm may follow a storm, and calm chapters become bolder.
+- **36 new weathers, made only for these hours:** Giant sun, Watercolour, Honey light, Dandelion clocks, Forest light, Ceiling of clouds, Diamond dust, Moon halo, Glow-worms, River of stars, Ghost lights, Black pearl, Sea of light, Glowing plankton and more. They have a group of their own on the page Weather, "Quiet skies", and a mix in the lottery, "Quiet hours".
+- **All 94 older new weathers reworked** with 18 more of the values that Gearbox's own skies use: a glow around the sun, its size, the height of the clouds, a second layer of fog, ozone, the height of the air, shining fog at night. An eclipse, an aurora or a storm of dust now differ in more than their colour.
+- **Stories:** 231 chapters show a more fitting sky. While stories rule, no weather looks like an ordinary day any more, and one that would become ordinary, because the sun goes down or you walk into another region, is replaced.
+- **Friends without the weather file see something closer to your sky.** For every new weather and every region the closest weather of the game was found by comparing the numbers of all of them, by day and by night, and where it helps they also get the sky of another region below it. You notice little of it, because your new weather covers it. Switch: Settings, "Similar sky for friends".
+- **A trial, off from the start: "Colour veil for friends".** Lays the colour of the new weather very faintly over the picture of your friends. Only for sessions in which nobody but you has the weather file.
+- **Check for updates.** A button on the page Settings asks GitHub whether there is a newer version, only when you press it. Nothing is downloaded or installed; a second button opens the download page in your browser.
+- **The window shows colours.** Point at a weather, and below the explanation stand its colours at noon and at night, and whether it is seen best by day or by night. "Surprise me" no longer picks an ordinary weather, or one that cannot be seen at this hour.
+- **Fixed:**
+  - with a friend in the session the host saw the game's own weather for a moment between two new ones;
+  - a click on a page was lost while the page before it was still being built;
+  - whoever switched the mod off or removed it far away from a region could find that region under a foreign sky later, if a combination had been on. Now it gets its own sky back as soon as the game loads it, also when the mod is gone already;
+  - with the lottery on and 0 minutes of quiet time the lottery never drew. The shortest quiet time is now one minute on average; for none at all there is the switch;
+  - a friend who joined in the very moment in which the mod was switched on with frozen time kept a wrongly lit world.
+- **Performance and security**, checked with every change: playing costs the same as before (counted: 0.02 ms per frame). The weather file has 2.0 instead of 1.1 MB, it still only adds and changes nothing of the game. The question to GitHub runs beside the game, so nothing waits for it; what comes back is reduced to three numbers. `wtu` now also says what friends without the file see.
+
 ## 0.15.0-alpha (2026-12-31)
 
 **Every story has a switch of its own**, and the mod now knows every sky of the game: all scripts and all 23,502 levels were read for what they do with weather and time. Tested in the simulation only.

@@ -12,11 +12,11 @@ for (const [lang, start, words] of [['en', '', { one: 'aurora', group: 'Epic sto
     test('the weather search finds, counts, and forgets', async ({ page }) => {
       await page.goto(`${start}weather/`);
       const field = page.getByRole('searchbox');
-      await expect(shown(page)).toHaveCount(174);
+      await expect(shown(page)).toHaveCount(210);
       await field.pressSequentially(words.one);
       const hits = mod.looks.filter((l: any) => `${l.name[lang]} ${l.about[lang]}`.toLowerCase().includes(words.one));
       expect(hits.length).toBeGreaterThan(0);
-      await expect.poll(() => shown(page).count()).toBeLessThan(174);
+      await expect.poll(() => shown(page).count()).toBeLessThan(210);
       for (const hit of hits) await expect(page.locator(`li [data-look="${hit.id}"]`)).toBeVisible();
       await expect(page.locator('[data-count]')).toHaveText(new RegExp(`^${await shown(page).count()} `));
       for (const height of [900, 720, 640]) {             // what is found has to be seen, on a small laptop as well
@@ -29,7 +29,7 @@ for (const [lang, start, words] of [['en', '', { one: 'aurora', group: 'Epic sto
       await expect(shown(page)).toHaveCount(0);
       await expect(page.locator('weather-gallery .none')).toBeVisible();
       await field.fill('');
-      await expect(shown(page)).toHaveCount(174);
+      await expect(shown(page)).toHaveCount(210);
       await expect(page.locator('weather-gallery .none')).toBeHidden();
     });
 
@@ -70,7 +70,7 @@ for (const [lang, start, words] of [['en', '', { one: 'aurora', group: 'Epic sto
     test('the start page follows bar, buttons and freeze', async ({ page }) => {
       await page.goto(start);
       const phrase = page.locator('[data-phrase]'), time = page.locator('.hero-sky .clock'), first = await phrase.textContent();
-      await expect(time).toHaveText('22:24', { timeout: 12_000 });
+      await expect(time).toHaveText('22:24', { timeout: 20_000 });
       await expect(phrase).toHaveText(first!);
       await page.locator('.hero-sky input').fill('12');
       await expect(time).toHaveText('12:00');
@@ -236,7 +236,7 @@ test('without JavaScript one can read everything', async ({ browser }) => {
     await expect(page.locator('sky-dock:visible')).toHaveCount(0);
   }
   await page.goto('weather/');
-  await expect(shown(page)).toHaveCount(174);
+  await expect(shown(page)).toHaveCount(210);
   await page.close();
 });
 

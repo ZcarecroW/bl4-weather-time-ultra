@@ -6,10 +6,12 @@
 
 A mod for the Python SDK is a program with your rights; the SDK has no sandbox. So this is what the code uses, and `tests/test_safety.py` checks it in the source of every version:
 
-- **No network**, no other programs, no code made from data, no packages of others, no native code. The words of your language are a file of the mod itself, chosen from a fixed list.
+- **Network: one question, and only when you ask it.** The button "Check for updates" on the page Settings asks `api.github.com` for the list of releases of this project, over https with the certificates of Windows. Nothing happens without the click. GitHub sees the address of your connection, as every web page does, and the name of the mod; nothing about you, your PC or your game is sent. Of the answer only a version number is taken, three small whole numbers; no text of it reaches the screen, nothing is downloaded, kept or run. An answer that is late, too long or nonsense counts as no answer. All of it stands in one file, `updates.py`, and no other file may use the network.
+- **Other programs: none**, with one exception: "Open the download page" opens the page with the releases in your browser. It is always the same address, which stands in the source.
+- **No code made from data**, no packages of others, no native code. The words of your language are a file of the mod itself, chosen from a fixed list.
 - **Files:** it writes `sdk_mods/settings/weather_time_ultra.json` (for a moment under the name `.new` beside it, so that a crash cannot damage it) and deletes only its own files, by their exact names, after you pressed "Remove the mod" twice.
 - **Memory:** one single direct write, a 0 or 1 into a switch of the game's weather, at the place the running game itself reports.
-- **Co-op:** it takes nothing from other players. As a guest it does nothing at all.
+- **Co-op:** it takes nothing from other players. As a guest it does nothing at all. The trial "Colour veil for friends", which is off unless the host switches it on, lays a faint colour over the picture of the friends in the session, at most 16 percent, with an ordinary function of the game; it ends with the switch, the map or the mod.
 - **Settings:** every number is checked for type and range before the game gets it.
 
 ## Is my download the real one?

@@ -1,5 +1,5 @@
 """Decides what sky and clock should do, and has it done. Who rules the weather, first one wins:
-a story that is being told, the player's choice, the lottery, the game.
+a story that is being told, the player's choice, the lottery, the quiet stretch between two stories, the game.
 
 ``tick`` is called many times a second on the game thread. The clock moves in small steps, everything else is looked at once a second
 or at once after a click.
@@ -13,9 +13,9 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from . import letters
+from . import letters, wonders
 from . import settings as s
-from .catalog import HALL, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve, tells
+from .catalog import HALL, LOOKS, MOODS, WORLD, Look, Shown, climate_of, look_of, resolve, tells
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
 from .game import World, file_installed, language
 from .helpers import attempt
@@ -24,6 +24,7 @@ from .lottery import Lottery
 from .rules import Question, Rules
 from .stories import Story, Teller, _number
 from .story_book import BOOK, MILD, PALETTES, RARE, RELATIVES, STRONG
+from .tints import veil_of
 from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
@@ -31,6 +32,10 @@ PAUSE_EVERY = 0.25                                # between two looks whether th
 SAVE_EVERY = 30.0
 SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 LOOK_AGAIN = 60.0                                 # when no story fits the place and the time
+DRESS_AGAIN = 60.0                                # a weather that has become an everyday one is changed at most this often
+VEIL_AGAIN = 60.0                                 # seconds between two reminders of the colour over the picture of friends
+TRAVELS = 180.0                                   # so long friends may take to follow to another map
+RACING = 0.2                                      # so much of a day during one weather: it has to look good by day and by night
 JOINED_WAIT = 12.0                                # a friend needs some seconds until his sky is there
 FREE, HOLD = "free", "hold"
 
@@ -40,6 +45,15 @@ class Director:
         self.world, self.keeper, self.clock = World(), Keeper(), Clock()
         self.rng = random.Random()
         self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES, STRONG, MILD, RARE), Lottery(self.rng)
+        self._under = ("", "", "")                # (look, base sky below it, climate of the host) for friends without the weather file
+        self._veiled: tuple[Any, float] = (None, 0.0)                        # colour and strength of the veil over their picture
+        self._veil_next: tuple[float, Any, float] | None = None              # when the next colour begins, and which
+        self._veil_again = 0.0
+        self._veil_left = 0.0                     # until then it may still lie over the picture of friends from the map before
+        self.teller.finer, self.teller.wardrobe = self._finer, frozenset(LOOKS)
+        self.lull, self._lull_fade = "", 45.0     # the special sky of a quiet stretch, empty when there is none
+        self._lull_until = self._dress_at = 0.0
+        self._shown_lately: list[str] = []
         self.told = 0.0                           # seconds that stories go by: play time, faster or slower if the player wants that
         self.notice = notice
         self.ready = False
@@ -159,7 +173,8 @@ class Director:
         self.clock.frozen_at = _number(frozen, 0.0, 1.0, 0.5) if frozen is not None else None
         if s.freeze.value and self.clock.frozen_at is not None:
             self.clock.freeze(self.clock.frozen_at)
-        self.teller.stay = s.number(s.stay)
+        self.teller.stay, self.lull = s.number(s.stay), ""
+        self._lull_until = self._dress_at = 0.0
         self.teller.load(saved.get("story"), self.told)
         self.lottery.load(saved.get("drawn"), s.ticket_counts(), self.played)
 
@@ -217,6 +232,8 @@ class Director:
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
             self.keeper.forget()
             attempt("give back the base sky", self.world.set_base, "", 5.0)
+        self._under = "", "", ""
+        self._lift_the_veil()
         self.ready, self._off_at = False, self._last or self._off_at
 
     # --- the turns --------------------------------------------------------------------------------------------------------------------
@@ -263,6 +280,9 @@ class Director:
         if s.language.value != self._asked_language:                         # changed in the SDK's menu
             attempt("language", self.speak)
         if self.world.new_map:
+            if self._veiled[0] is not None or self._veil_next is not None:       # most likely every player has a new camera on the new map
+                self._veil_left = self.played + TRAVELS
+            self._veiled, self._veil_next, self._under, self._veil_again = (None, 0.0), None, ("", "", ""), self.played + JOINED_WAIT
             self._go_on = self._last_time
             self.keeper.forget()
             self.file = self.file or file_installed()
@@ -272,6 +292,7 @@ class Director:
         if self.world.guests != self._guests:
             if self.world.guests > self._guests:
                 self._again_at = self.played + JOINED_WAIT
+                self._veil_again = min(self._veil_again, self._again_at)
                 self.world.friend_comes()
             self._guests = self.world.guests
         self.keeper.guests = self._guests > 0
@@ -325,7 +346,7 @@ class Director:
             return self.teller.look
         if self.mode == HOLD:
             return self.look
-        return self.lottery.current if s.lottery_on.value else ""
+        return self.lottery.current if s.lottery_on.value else self.lull if s.stories_on.value else ""
 
     @property
     def seen(self) -> str:
@@ -340,6 +361,8 @@ class Director:
 
     def _wanted(self, region: Region) -> Shown | None:
         climate = climate_of(region.sky, region.base)
+        if self._under[1] and self.world.base == self._under[1] and region.sky == WORLD:
+            climate = self._under[2]              # one sky for the whole world: the one that fits where the host stands
         look = self.ruling
         if self.mode == HOLD and not self.teller.telling and region.sky == WORLD:
             look = s.region_looks().get(climate, look)
@@ -350,12 +373,17 @@ class Director:
             self.let_go()
         self._stories()
         self._lottery()
+        self._rest()
         look = LOOKS.get(self.ruling)
-        base = look.base if look is not None and self.world.sky == WORLD else ""
-        fade = max(self.teller.fade / self.story_pace, 5.0) if self.teller.telling else s.number(s.fade)
+        base = look.base or self._for_friends(look) if look is not None and self.world.sky == WORLD else ""
+        if base != self._under[1]:
+            self._under = "", "", ""
+        slowly = self.teller.fade if self.teller.telling else self._lull_fade if self.quiet else 0.0
+        fade = max(slowly / self.story_pace, 5.0) if slowly else s.number(s.fade)
         self.world.leans = not self.clock.goes_forward(self.world.time or 0.0, fade)
         if base != self.world.base and self.world.sky == WORLD:
-            if not self.keeper.clean(self.played, self.world.regions(), self.world):
+            # one new weather after another needs no neutral one in between: each states all of its colours itself
+            if not (look is not None and look.needs_file and self.file) and not self.keeper.clean(self.played, self.world.regions(), self.world):
                 return
             # another base sky, other lists of weather: give the old ones back first, or a combination stays in them for ever
             self.keeper.give_all_back(self.world.regions(), self.world)
@@ -366,6 +394,60 @@ class Director:
             self.world.settle()
             self.world.push()
         self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world)
+        self._veil(fade)
+
+    # --- friends without the weather file ---------------------------------------------------------------------------------------------
+    def _for_friends(self, look: Look) -> str:
+        """The base sky that brings the closest weather of the game nearer to the new one. Chosen once for each weather, so that nothing changes
+        while the host walks around. Nobody needs it while the host is alone and has the file; without it he is a friend like the others."""
+        if not look.needs_file or not s.similar.value or self.file and not self._guests or self.mode == HOLD and not self.teller.telling and s.region_looks():
+            return ""
+        if self._under[0] != look.name:
+            spot = self._spot
+            shown = resolve(look.name, *spot)
+            self._under = look.name, shown.under if shown is not None else "", spot.climate
+        return self._under[1]
+
+    def _veil(self, fade: float) -> None:
+        """The colour of the new weather, faintly, over the picture of friends. One colour goes before the next one comes; once a minute it is said
+        again, because the game has fades of its own that take ours away."""
+        look = LOOKS.get(self.ruling)
+        colour, strength = None, 0.0
+        if s.veil.value and self._guests and look is not None and look.needs_file and self.file and not (self.no_sky_for_stories or self.world.scene):
+            colour, strength = veil_of(look.name, is_night(self.world.time or 0.0))
+        now, (old, was) = self.played, self._veiled
+        if self._veil_next is not None:
+            at, colour_next, strength_next = self._veil_next
+            if now >= at:
+                self._veil_next, self._veiled, self._veil_again = None, (colour_next, strength_next), now + VEIL_AGAIN
+                if colour_next is not None:
+                    self.world.veil(colour_next, 0.0, strength_next, fade / 2)
+                else:
+                    self.world.veil((0.0, 0.0, 0.0), 0.0, 0.0, 0.0, ends=True)
+        elif colour != old:
+            half = fade / 2 if old is not None else 0.0
+            if old is not None:
+                self.world.veil(old, was, 0.0, half)
+            self._veil_next = now + half, colour, strength
+        elif now >= self._veil_again and (colour is not None or now < self._veil_left):
+            self._veil_again = now + VEIL_AGAIN
+            if colour is not None:
+                self.world.veil(colour, was, was, 0.1)
+            else:
+                self.world.veil((0.0, 0.0, 0.0), 0.0, 0.0, 0.0, ends=True)
+
+    def _lift_the_veil(self) -> None:
+        if self._veiled[0] is not None or self._veil_next is not None or self.played < self._veil_left:
+            self._veiled, self._veil_next, self._veil_left = (None, 0.0), None, 0.0
+            attempt("lift the veil", self.world.veil, (0.0, 0.0, 0.0), 0.0, 0.0, 0.0, True)
+
+    def for_friends(self) -> str:
+        """One line for the report: what somebody without the weather file sees where the host stands, and what is done for him."""
+        region = next((region for region in self.world.regions() if region.key == self.place), None)
+        shown = self._wanted(region) if region is not None else None
+        colour, strength = self._veiled
+        return (f"closest weather {shown.plain or '-' if shown is not None else '-'}, sky below it {self._under[1] or 'the own one'}"
+                f" ({'on' if s.similar.value else 'off'}), veil {f'{strength:.2f}' if colour is not None else 'none'} ({'on' if s.veil.value else 'off'})")
 
     def _lottery(self) -> None:
         on = bool(s.lottery_on.value)
@@ -388,17 +470,18 @@ class Director:
         return min(4.0, max(0.25, speed))
 
     def _plan_story(self) -> None:
-        self._planned_for = self._quiet
-        self._story_at = self.played + 60.0 * s.number(s.quiet) * self.rng.uniform(0.6, 1.45)
+        self._planned_for = self._plan
+        self._story_at = self.played + (60.0 * s.number(s.quiet) * self.rng.uniform(0.6, 1.45) if s.quiet_on.value else 0.0)
 
     @property
-    def _quiet(self) -> tuple[bool, float]:
+    def _plan(self) -> tuple[bool, bool, float]:
         """What the next story was planned with. Whoever switches stories on or changes the quiet time gets a new plan."""
-        return bool(s.stories_on.value), s.number(s.quiet)
+        return bool(s.stories_on.value), bool(s.quiet_on.value), s.number(s.quiet)
 
     @property
     def climate(self) -> str:
-        return climate_of(*self.place)
+        """Of the region the host stands in, whatever sky lies over it."""
+        return climate_of(WORLD, self.world.home) if self.world.home and self.place[0] == WORLD else climate_of(*self.place)
 
     @property
     def due(self) -> float | None:
@@ -411,13 +494,16 @@ class Director:
         return hour_of(now) if now is not None else 12.0
 
     def _stories(self) -> None:
+        self.teller.rests = bool(s.quiet_on.value)
         if self.teller.telling:
             self.teller.set_stay(s.number(s.stay), self.told)
             self.teller.step(self.told)
-            if not self.teller.telling:
-                self._plan_story()
-            return
-        if self._planned_for != self._quiet:
+            if self.teller.telling:
+                if self._out_of_place(self.teller.look):
+                    self.teller.dress_anew(self.told)
+                return
+            self._plan_story()                    # without quiet stretches the next one begins in this very moment
+        elif self._planned_for != self._plan:
             self._plan_story()
         if not s.stories_on.value or self.mode == HOLD or self.played < self._story_at:
             return
@@ -426,6 +512,59 @@ class Director:
             self._story_at = self.played + LOOK_AGAIN                        # none that is on fits now: soon after one does
         else:
             self.tell(story.name, asked=False)
+
+    # --- never an everyday sky, as long as stories rule it
+    @property
+    def _spot(self) -> wonders.Place:
+        return wonders.Place(self.place[0], self.climate, bool(s.world_logic.value), self.file)
+
+    def _part(self) -> str:
+        """The part of the day in which a weather that begins now will be seen: the sun may be about to go down, and some stories race it."""
+        now, told, mode = self.due or 0.0, self.teller.time if self.teller.telling else None, s.clock_mode()
+        here = wonders.NIGHT if is_night(now) else wonders.DAY
+        if s.freeze.value or mode == "real":
+            return here
+        speed = s.number(s.loop_speed) if mode == "loop" else s.number(s.night_speed if is_night(now) else s.day_speed) if mode == "speed" else 1.0
+        if told is not None and told.moves and mode != "loop":
+            if told.goal is not None:
+                return wonders.NIGHT if is_night(told.goal) else wonders.DAY
+            speed = 0.0 if told.stop else told.speed
+        way = speed * (40.0 + 36.0 * s.number(s.stay)) / self.world.day_length                   # until it has arrived and stayed for a while
+        later = wonders.NIGHT if is_night(now + way) else wonders.DAY
+        return wonders.BOTH if way > RACING or later != here and s.skip_part() != later else here
+
+    def _finer(self, look: str, theme: str) -> str:
+        """What the sky shows for a look of the book."""
+        if self.no_sky_for_stories:
+            return look
+        return wonders.special(look, theme, self._spot, self._part(), self.hour, self.rng, bool(s.quiet_on.value), [look for look in (self.teller.look or self.lull, *self._shown_lately) if look])
+
+    def _out_of_place(self, look: str) -> bool:
+        """What was special when it began is an everyday sky now: the sun has gone down, or the host stands in another region."""
+        if self.told < self._dress_at or self.world.soft or self.no_sky_for_stories or \
+                self.teller.telling and self.teller.time is not None and self.teller.time.goal is not None:              # the sun is on its way there
+            return False
+        if not wonders.ordinary(look, self._spot, wonders.NIGHT if is_night(self.due or 0.0) else wonders.DAY):
+            return False
+        self._dress_at = self.told + DRESS_AGAIN
+        return True
+
+    @property
+    def quiet(self) -> bool:
+        """A quiet stretch between two stories rules the sky."""
+        return bool(self.lull and s.stories_on.value and not self.teller.telling and self.mode == FREE and not s.lottery_on.value)
+
+    def _rest(self) -> None:
+        """Between two stories, or until one fits, gentle special skies follow each other slowly. The lottery goes before them."""
+        if self.teller.telling or self.mode == HOLD or s.lottery_on.value or not s.stories_on.value or not (told := s.told_stories()) or self.no_sky_for_stories:
+            self.lull, self._lull_until = "", 0.0
+            return
+        if self.told < self._lull_until and not (self.lull and self._out_of_place(self.lull)):
+            return
+        look = self._finer(wonders.QUIET, self.rng.choice(sorted({BOOK[name].theme for name in told})))
+        self.lull, self._lull_fade = "" if look == wonders.QUIET else look, self.rng.uniform(30.0, 60.0)
+        self._shown_lately = [look, *self._shown_lately][:5]                 # an evening shall not show the same three
+        self._lull_until = self.told + (self._lull_fade + 120.0 * s.number(s.stay) * self.rng.uniform(0.85, 1.2) if self.lull else LOOK_AGAIN)
 
     @property
     def no_sky_for_stories(self) -> bool:
@@ -549,8 +688,11 @@ class Director:
                 and (shown := resolve(name, sky, climate, logic, self.file)) is not None and shown.look == name}
 
     def any_fitting(self) -> str:
-        fitting = [name for name in self._fitting() if name != self.look]
-        return self.rng.choice(fitting) if fitting else ""
+        """For "Surprise me": no everyday weather, and none that is hardly to be seen at this time of day."""
+        fitting = [name for name in self._fitting() if name != self.seen]
+        when = wonders.NIGHT if is_night(self.due or 0.0) else wonders.DAY
+        special = [name for name in fitting if LOOKS[name].hour is not None or not wonders.ordinary(name, self._spot, when)]
+        return self.rng.choice(special or fitting) if fitting else ""
 
     def next_look(self, way: int) -> str:
         names = list(self._fitting())
@@ -633,6 +775,8 @@ class Director:
             text = self.chosen_names() + (", " + t("left", self.minutes_left()) if self.hold_until < math.inf else "")
         elif s.lottery_on.value and self.lottery.current:
             text = f"{t('now.lottery', self.name(self.lottery.current))}, {t('left', self.lottery_left())}"
+        elif self.quiet:
+            text = t("now.quiet", self.name(self.lull))
         else:
             text = t("game_weather")
         guests = f"   |   {t('guests', self._guests)}" if self._guests else ""
@@ -653,7 +797,7 @@ class Director:
         """Who can decide about the weather, the strongest first, and what he is doing. The first that is not idle decides."""
         t, story, held = self.t, self.teller.story, self.mode == HOLD
         stories = self.title(story.name) if story is not None else t("who.off") if not s.stories_on.value else t("who.waits") if held \
-            else t("who.no_fit") if self.nothing_to_tell else t("who.pause")
+            else t("who.no_fit") if self.nothing_to_tell else t("now.quiet", self.name(self.lull)) if self.quiet else t("who.pause")
         choice = t("who.none")
         if held:
             choice = self.chosen_names() + (", " + t("left", self.minutes_left()) if self.hold_until < math.inf else "")
@@ -665,7 +809,7 @@ class Director:
 
     def deciding(self) -> int:
         """The place in ``who_weather`` of the one who decides now."""
-        return 0 if self.teller.telling else 1 if self.mode == HOLD else 2 if s.lottery_on.value and self.lottery.current else 3
+        return 0 if self.teller.telling or self.quiet else 1 if self.mode == HOLD else 2 if s.lottery_on.value and self.lottery.current else 3
 
     def who_time(self) -> list[tuple[str, str]]:
         """The same for the clock. A real clock and a loop leave a story no room, any other clock does."""

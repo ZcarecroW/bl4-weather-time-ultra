@@ -26,6 +26,13 @@ BUILD = 26007962
 # Every map that one plays under a sky. Vaults, fortresses and the skies of cutscenes are left alone.
 CYCLES = ("ToD_World_P", "ToD_Cowbell_P", "ToD_Harmonica", "ToD_Banjo", "ToD_Cello_P", "ToD_Mandolin_P", "ToD_Harp_P", "ToD_Tuba",
           "ToD_Raid1_P", "ToD_Raid2", "ToD_City", "ToD_Viola_P")
+# The base skies a weather can lie over. Whatever a weather changes has to be stated there, or it would stay as it is until the map ends.
+UNDER = {"ToD_World_P": ("Grasslands_Default_Cycle", "Mountains_Default_Cycle", "Mountains_Fortress_Default_Cycle", "Shattered_Lands_Default_Cycle",
+                         "Shattered_Lands_Crater_Default_Cycle"),
+         "ToD_Cowbell_P": ("VotD_Default_Cycle",), "ToD_Harmonica": ("Harmonica_Solstice", "Harmonica_Night", "Harmonica_Boss_Phase1", "Harmonica_Boss_Phase2"),
+         "ToD_Banjo": ("Banjo_Default_Cycle_Snow",), "ToD_Cello_P": ("Cello_Default_Cycle",), "ToD_Mandolin_P": ("Mandolin_Default_Cycle",),
+         "ToD_Harp_P": ("Harp_Default_Cycle",), "ToD_Tuba": ("Tuba_Default_Cycle",), "ToD_Raid1_P": ("Raid1_Default_Cycle",),
+         "ToD_Raid2": ("Raid2_Default_Cycle_Base",), "ToD_City": ("City_Default_New EV",), "ToD_Viola_P": ("Viola_Cove_Sunrise",)}
 # Seconds of the game's day of 6730 s. Between DUSK and NIGHT the game swaps sun and moon in a dark gap (light colour 1,1,1).
 DAY_LENGTH = 6730.0
 DAY_FROM, DAY_TO, NIGHT_FROM, NIGHT_TO, MORNING = 1.0, 4800.0, 5235.0, 6544.0, 6700.0
@@ -33,6 +40,9 @@ DAY_FROM, DAY_TO, NIGHT_FROM, NIGHT_TO, MORNING = 1.0, 4800.0, 5235.0, 6544.0, 6
 LIGHT_KEYS = ((1.0, "day"), (5180.0, "day"), (5220.0, "night"), (6583.9, "night"), (6640.0, "day"))
 PAIR_KEYS = ((DAY_FROM, "day"), (DAY_TO, "day"), (NIGHT_FROM, "night"), (NIGHT_TO, "night"), (MORNING, "day"))
 LIGHTS = {"sun_power"}
+# The glow around the sun is a brightness of its own: as in every sky of the game it is out while sun and moon change places.
+GLOW_KEYS = ((1.0, "day"), (4700.0, "day"), (5080.0, "off"), (5225.0, "off"), (5300.0, "night"), (6500.0, "night"), (6580.0, "off"), (6620.0, "off"), (6715.0, "day"))
+GLOWS = {"halo", "sun_bloom"}
 SOUND = {"rain": "Rain", "snow": "Snow", "dust": "Sandstorm"}
 STATE_IDS = {
     "Rain": ("-985178845", "1294551850", "1551929763", "-116151580"),
@@ -85,9 +95,22 @@ def _lists(values: dict, ids: dict[str, dict]) -> dict[str, list]:
     return {key: items for key, items in out.items() if items}
 
 
-def layer(recipe: recipes.Recipe, ids: dict[str, dict], length: float) -> dict:
-    """One layer of the game. Pairs become keys at the times of the day, everything else holds all day."""
-    values = recipes.values_of(recipe)
+def stated(cycle: str, sky: dict) -> set[str]:
+    """Which of the FRESH values every base sky of this map states itself."""
+    found = {item["layername"]: item for item in sky.get("baselayers") or [] if isinstance(item, dict)}
+    if missing := sorted(set(UNDER[cycle]) - set(found)):
+        sys.exit(f"{cycle}: base skies the game does not have any more: {missing}")
+
+    def named(base: dict) -> set[str]:
+        parts = [base, *(key for key in base.get("keys") or [] if isinstance(key, dict))]
+        return {str(item["id"]) for part in parts for item in part.get("overridepropertyparameters") or [] if isinstance(item, dict)}
+    everywhere = set.intersection(*(named(found[name]) for name in UNDER[cycle]))
+    return {short for short in recipes.FRESH if "WorldTimeOfDay" + recipes.PROPERTIES[short][1] in everywhere}
+
+
+def layer(recipe: recipes.Recipe, ids: dict[str, dict], length: float, fresh: set[str] | frozenset[str] = recipes.FRESH) -> dict:
+    """One layer of the game. Pairs become keys at the times of the day, everything else holds all day. ``fresh``: see ``stated``."""
+    values = {short: value for short, value in recipes.values_of(recipe).items() if short not in recipes.FRESH or short in fresh}
     if "sun_kelvin" in values:
         values.setdefault("sun_use_kelvin", True)
     pairs = {short: value for short, value in values.items() if is_pair(value)}
@@ -98,8 +121,9 @@ def layer(recipe: recipes.Recipe, ids: dict[str, dict], length: float) -> dict:
                          "transitiontime": number(recipe.in_seconds)}]
     moments: dict[float, dict] = {}
     for short, (day, night) in pairs.items():
-        for at, phase in LIGHT_KEYS if short in LIGHTS else PAIR_KEYS:
-            moments.setdefault(at, {})[short] = day if phase == "day" else night
+        off = tuple(0.0 for _ in day) if isinstance(day, tuple) else 0.0
+        for at, phase in LIGHT_KEYS if short in LIGHTS else GLOW_KEYS if short in GLOWS else PAIR_KEYS:
+            moments.setdefault(at, {})[short] = {"day": day, "night": night, "off": off}[phase]
     for at in sorted(moments):
         keys.append({"structtype": TYPE.format("ParameterKey"), **_lists(moments[at], ids), "keytime": number(at * stretch)})
     result = {"layername": recipe.name, "defaultweatherlayer": "None", **_lists({**fixed, **first}, ids), "keys": keys,
@@ -138,7 +162,10 @@ def edit(cycle: str, sky: dict, ids: dict[str, dict]) -> dict:
     taken = {item["layername"] for item in sky.get("weatherlayers") or []}
     if clash := sorted(taken & {recipe.name for recipe in recipes.ALL}):
         sys.exit(f"{cycle}: the game has layers with our names: {clash}")
-    layers = [layer(recipe, ids, float(sky.get("cyclelength") or DAY_LENGTH)) for recipe in recipes.ALL]
+    fresh = stated(cycle, sky)
+    if left_out := sorted(recipes.FRESH - fresh):
+        print(f"{cycle}: without {', '.join(left_out)}")
+    layers = [layer(recipe, ids, float(sky.get("cyclelength") or DAY_LENGTH), fresh) for recipe in recipes.ALL]
     base = {"type": "timeofdaycycle", "entry": cycle, "path": ["weatherlayers"], "value": layers}
     return {**base, "op": "append"} if taken else {**base, "op": "set", "new": True}
 
@@ -153,12 +180,12 @@ def main() -> int:
     with ThreadPoolExecutor(6) as pool:
         skies = dict(zip(CYCLES, pool.map(lambda cycle: sky_record(Path(args.toolkit), cycle), CYCLES), strict=True))
     ids = ids_of(skies[CYCLES[0]], skies)
-    mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.9.0", "build": BUILD, "layer": LAYER,
+    mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.16.0", "build": BUILD, "layer": LAYER,
            "notes": "Adds the WTU_ weathers to the skies of the open world and the DLC maps. Changes nothing the game has.",
            "edits": [edit(cycle, sky, ids) for cycle, sky in skies.items()]}
     args.out.mkdir(parents=True, exist_ok=True)
     source = args.out / "mod.json"
-    source.write_text(json.dumps(mod, indent=1), encoding="utf-8")
+    source.write_text(json.dumps(mod, separators=(",", ":")), encoding="utf-8")
     print(f"{source}: {len(recipes.ALL)} weathers for {len(CYCLES)} skies")
     return subprocess.run([sys.executable, "-I", str(Path(args.toolkit) / "tools" / "bl4.py"), "layer", "build", str(source), "-o", str(args.out)],
                           check=False).returncode

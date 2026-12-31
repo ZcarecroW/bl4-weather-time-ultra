@@ -37,6 +37,9 @@ class Referee:
         self.weather()
         self.time()
         self.window()
+        self.special()
+        self.game.run(15, 0.1)
+        self.veil()
         return self.wrong
 
     def weather(self) -> None:
@@ -45,14 +48,21 @@ class Referee:
         catalog = game.part("catalog")
         world = game.sky.sky == "ToD_World_P"
         story, held = d.teller.story is not None, d.mode == "hold"
-        ruling = d.teller.look if story else d.look if held else d.lottery.current if s.lottery_on.value else ""
+        ruling = d.teller.look if story else d.look if held else d.lottery.current if s.lottery_on.value else d.lull if s.stories_on.value else ""
         base = catalog.LOOKS[ruling].base if ruling in catalog.LOOKS and world else ""
         self.say(not (s.lottery_on.value and not story and not held and not d.lottery.current and any(s.ticket_counts().values())), "the lottery draws nothing")
+        new = ruling in catalog.LOOKS and catalog.LOOKS[ruling].needs_file and world and not (held and not story and s.region_looks())
+        friends = new and not base and (not d.file or game.guests and s.similar.value)
+        if friends:                               # "the sky of another region below it": the one for the place where he chose it
+            under = {name.partition("@")[2] for name in game.part("likeness").LIKENESS[ruling].split()}
+            lies = {zone.base for zone in game.zones} - {zone.StartLayer for zone in game.zones} or {zone.base for zone in game.zones}
+            if len({zone.base for zone in game.zones}) == 1 and len(lies & under) == 1:
+                base = next(iter(lies & under))
         for zone in game.zones:
             own = game.swapped.get(str(zone._number), zone.StartLayer)
             self.say(zone.base == (base or own), f"base sky {zone.base}, wanted {base or own}")
         for shown_base in {zone.base for zone in game.zones}:
-            climate = catalog.climate_of(game.sky.sky.casefold(), shown_base)
+            climate = d._under[2] if friends and base else catalog.climate_of(game.sky.sky.casefold(), shown_base)
             look = s.region_looks().get(climate, ruling) if held and not story and world else ruling
             want = catalog.resolve(look, game.sky.sky.casefold(), climate, bool(s.world_logic.value), d.file) if look else None
             now = game.sky.weather.get(shown_base, "")
@@ -64,6 +74,28 @@ class Referee:
                 seen = friend.weather.get(shown_base, "")
                 right = want.layer if want.layer.casefold() in friend.layers else want.plain
                 self.say(not right or seen == right, f"{shown_base}: a friend sees {seen}, wanted {right} for {look}")
+                if want.layer.casefold() in friend.layers and friend.fading.get(shown_base, 0.0) <= 0.0 and game.sky.fading.get(shown_base, 0.0) <= 0.0:
+                    mine, his = (sky.mix.get(shown_base, {}).get(want.layer, 0.0) for sky in (game.sky, friend))
+                    self.say(abs(mine - his) < 0.05, f"{shown_base}: {want.layer} is {his:.2f} there for a friend who has the file, {mine:.2f} here")
+
+    def special(self) -> None:
+        """"The sky never looks like an ordinary day", as long as stories rule it and the weather file is there."""
+        game, d, s, wonders = self.game, self.game.director, self.game.settings, self.game.part("wonders")
+        text = ""
+        for _ in range(3):                        # when the sun goes down, another one may need a minute
+            rules = d.teller.telling or s.stories_on.value and s.told_stories() and d.mode == "free" and not s.lottery_on.value
+            if not rules or not d.file or d.no_sky_for_stories:
+                return
+            here = game.sky.weather.get(d.place[1], "")
+            when = wonders.NIGHT if game.part("daytime").is_night(game.sky.now) else wonders.DAY
+            look = game.part("catalog").LOOKS.get(d.ruling)
+            combined = look is not None and look.base and d.place[1] == look.base                          # a clear day under the sky of Elpis is none
+            if (combined or here not in wonders.EVERYDAY) and not wonders.ordinary(d.ruling, d._spot, when):
+                return
+            text = f"an everyday sky: {here} for {d.ruling}, {when}, story {d.teller.story and d.teller.story.name}, at {d.place}"
+            game.run(70, 0.1)
+            game.arrive()
+        self.say(False, text)
 
     def time(self) -> None:
         game, d, s, day = self.game, self.game.director, self.game.settings, self.game.part("daytime")
@@ -108,6 +140,14 @@ class Referee:
         for late in behind():
             self.say(fast or late < 40, f"a friend's light is {late:.0f} min behind ({mode}, {'' if s.freeze.value else 'not '}frozen, story time {story})")
 
+    def veil(self) -> None:
+        """Only while it is switched on, never strong, and only on friends."""
+        game, d, s = self.game, self.game.director, self.game.settings
+        for friend in game.guests:
+            self.say(friend.pc.strongest <= 0.16, f"a veil of {friend.pc.strongest}")
+            wanted = s.veil.value and d.file and (look := game.part("catalog").LOOKS.get(d.ruling)) is not None and look.needs_file
+            self.say(wanted or not friend.pc.enabled or friend.pc.alpha == 0.0, f"a veil of {friend.pc.alpha} that nobody asked for")
+
     def window(self) -> None:
         """The first who is not idle decides, and the status line names him."""
         game, d, s = self.game, self.game.director, self.game.settings
@@ -115,10 +155,11 @@ class Referee:
         teller = d.teller.time
         if not s.freeze.value and s.clock_mode() in ("game", "speed"):
             self.say(d.deciding_time() == (1 if teller is not None and teller.moves else 2), "the wrong one is lit for the time")
-        wanted = 0 if story is not None else 1 if held else 2 if s.lottery_on.value and d.lottery.current else 3
+        quiet = story is None and not held and not s.lottery_on.value and s.stories_on.value and d.lull
+        wanted = 0 if story is not None or quiet else 1 if held else 2 if s.lottery_on.value and d.lottery.current else 3
         self.say(d.deciding() == wanted, "the wrong one is lit")
         text = d.status()
-        self.say((d.title(story.name) if story is not None else d.chosen_names() if held else d.name(d.lottery.current) if wanted == 2 else d.t("game_weather")) in text, f"status: {text}")
+        self.say((d.title(story.name) if story is not None else d.chosen_names() if held else d.name(d.lottery.current) if wanted == 2 else d.name(d.lull) if quiet else d.t("game_weather")) in text, f"status: {text}")
         self.say(not s.freeze.value or d.stands_at() in d.who_time()[0][1], "frozen time says another time")
 
 
@@ -183,7 +224,8 @@ class TruthTest(unittest.TestCase):
         game = se.Session(self.tmp, time=rng.random(), guests=rng.choice((0, 0, 1, 2)), file=rng.random() < 0.8)
         game.director.rng.seed(seed)
         s = game.settings
-        s.stories_on.value, s.quiet.value, s.ask_first.value = rng.random() < 0.4, rng.choice((1, 3, 17)), rng.random() < 0.6
+        s.stories_on.value, s.quiet.value, s.ask_first.value = rng.random() < 0.6, rng.choice((1, 3, 17)), rng.random() < 0.6
+        s.quiet_on.value, s.similar.value, s.veil.value = rng.random() < 0.6, rng.random() < 0.7, rng.random() < 0.5
         s.fade.value = rng.choice((2, 5, 20))
         game.run(1.5)
         for _ in range(rounds):

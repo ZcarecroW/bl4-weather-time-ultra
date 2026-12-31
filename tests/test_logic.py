@@ -14,8 +14,8 @@ sys.path[:0] = [str(ROOT / "src"), str(ROOT / "pack")]
 package = types.ModuleType("weather_time_ultra")           # the logic without __init__.py, which needs the SDK
 package.__path__ = [str(ROOT / "src" / "weather_time_ultra")]
 sys.modules["weather_time_ultra"] = package
-catalog, daytime, letters, lottery, presets, stories, story_book, words = (importlib.import_module("weather_time_ultra." + name) for name in (
-    "catalog", "daytime", "letters", "lottery", "presets", "stories", "story_book", "words"))
+catalog, daytime, letters, lottery, presets, stories, story_book, tints, words = (importlib.import_module("weather_time_ultra." + name) for name in (
+    "catalog", "daytime", "letters", "lottery", "presets", "stories", "story_book", "tints", "words"))
 import build_pack  # noqa: E402
 import recipes  # noqa: E402
 
@@ -114,7 +114,7 @@ class Catalogue(unittest.TestCase):
                 continue
             for climate, foreign in (("grass", "Snow|Dust|Whiteout|Ember"), ("snow", "Rain_(L|M|H)|Dust|Ember|Monsoon"), ("desert", "Snow|Rain_(L|M|H)|Whiteout|Monsoon")):
                 shown = catalog.resolve(name, catalog.WORLD, climate, True, True)
-                self.assertIsNone(re.search(foreign, shown.layer), (name, climate, shown))
+                self.assertIsNone(re.search(foreign, shown.layer.replace("DiamondDust", "DiamondIce")), (name, climate, shown))       # ice in the air
 
     def test_traces(self) -> None:
         # what a vanilla weather sets back itself: the colour of the rain
@@ -123,7 +123,11 @@ class Catalogue(unittest.TestCase):
 
     def test_three_times_as_much(self) -> None:
         """What the player can choose from, and that each name stands there once."""
-        self.assertEqual(len(catalog.LOOKS), 174)
+        self.assertEqual(len(catalog.LOOKS), 210)
+        self.assertEqual({group: sum(look.group == group for look in catalog.LOOKS.values()) for group in catalog.GROUPS},
+                         {"vanilla": 16, "dlc": 4, "combo": 60, "storm": 22, "sky": 24, "colour": 23, "film": 25, "quiet": 36})
+        self.assertEqual(set(tints.TINTS), set(catalog.LOOKS), "colours for the preview: site/scripts/tints.mjs")
+        self.assertTrue(all(len(tints.bands(name)) == 6 for name in catalog.LOOKS))
         self.assertEqual(len(story_book.BOOK), 123)
         self.assertEqual(len(daytime.MOMENTS) + len(presets.LOOPS), 27)
 

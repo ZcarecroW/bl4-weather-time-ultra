@@ -91,10 +91,12 @@ class Sky:
         self.names: dict[str, str] = {}           # zone -> its name in the list of those
         self.listed: dict[str, str] = {}          # WorldWeatherData of the actor
         self.held: set[str] = set()               # base skies whose list is held by a wish without an end
+        self.lots: set[str] = set()               # and those whose weather the game itself has drawn by lot
         self.dirty: set[str] = set()
         self.sent: list[dict[str, Any]] = []
         self._sent_time: float | None = None
         self.guests: list[Sky] = []
+        self.pc = FriendsController()
         self.draws = self.updates = self.disturbed = 0
         self.fades: dict[str, float] = {}
         self.log: list[tuple[str, str]] = []
@@ -132,7 +134,10 @@ class Sky:
         """The world is lit by the sky one sees: the same weather, and the same time, as exactly as the game itself takes it: a clock that
         runs is up to two rounds of 15 minutes ahead of the light."""
         apart = abs((self.light.seen[0] - self.shown[0] + 0.5) % 1.0 - 0.5)
-        return apart < (1.0 if self.bTimeOfDayPaused else 31.0) / 1440.0 and self.light.seen[1] == self.shown[1]
+        seen, shown = (tuple(row for row in look[1] if self.over is None or row[0] in self.over()) for look in (self.light.seen, self.shown))
+        return apart < (1.0 if self.bTimeOfDayPaused else 31.0) / 1440.0 and seen == shown
+
+    over: Any = None                              # the base skies that lie over a zone now; a weather of another one arrives unseen
 
     def tick(self, seconds: float) -> None:
         self._tick(seconds)
@@ -205,6 +210,7 @@ class Sky:
             self.draws += 1
             for base in list(self.weather):
                 self._show(base, "G_Clear" if self.draws % 2 else "G_Rain_Light")
+                self.lots.add(base)
 
     def pause(self, on: bool) -> None:
         if self.authority and self.bTimeOfDayPaused != on:
@@ -235,6 +241,7 @@ class Sky:
             self.ask_for_light(True)              # 1418431ec
             self._show(base, "" if forecast.bLimitDuration else forecast.layer, forecast.TransitionTime)
             (self.held.discard if forecast.bLimitDuration else self.held.add)(base)
+            self.lots.discard(base)
             self.ForceNetUpdate()
 
     def ForceNetUpdate(self) -> None:
@@ -280,9 +287,10 @@ class Sky:
 
 def vanilla_layers(sky: str = "tod_world_p") -> set[str]:
     text = (MOD / "catalog.py").read_text(encoding="utf-8")
-    scope: dict[str, Any] = {"__name__": "catalog_alone"}
-    module = types.ModuleType("catalog_alone")
-    sys.modules["catalog_alone"] = module
+    alone = types.ModuleType("wtu_alone")
+    alone.__path__ = [str(MOD)]
+    scope: dict[str, Any] = {"__name__": "wtu_alone.catalog", "__package__": "wtu_alone"}
+    sys.modules["wtu_alone"], sys.modules["wtu_alone.catalog"] = alone, types.ModuleType("wtu_alone.catalog")
     exec(compile(text, "catalog.py", "exec"), scope)  # noqa: S102 - our own file, without the package
     return set(scope["SKIES"].get(sky, ()))
 
@@ -296,6 +304,27 @@ def new_layers() -> set[str]:
         import recipes
         _new.update(recipe.name for recipe in recipes.ALL)
     return set(_new)
+
+
+def releases(*tags: str) -> bytes:
+    """What GitHub answers, as far as it matters."""
+    return json.dumps([{"tag_name": tag, "draft": False, "prerelease": "-" in tag, "body": "# Changes"} for tag in tags]).encode()
+
+
+class FriendsController:
+    """What the host has of a friend's controller: whoever calls a Client function on it reaches the friend's PC."""
+
+    def __init__(self) -> None:
+        self.enabled, self.colour, self.alpha, self.calls = False, None, 0.0, 0
+        self.strongest = 0.0
+
+    def _get_address(self) -> int:
+        return id(self)
+
+    def ClientSetCameraFade(self, enabled: bool, colour: Any, alpha: Any, seconds: float, audio: bool, holds: bool) -> None:
+        assert seconds >= 0.0 and holds and not audio and all(0.0 <= value <= 1.0 for value in (alpha.X, alpha.Y)), (alpha, seconds)
+        self.enabled, self.colour, self.alpha, self.calls = enabled, (colour.R, colour.G, colour.B), alpha.Y if enabled else 0.0, self.calls + 1
+        self.strongest = max(self.strongest, alpha.X, alpha.Y)
 
 
 class Zone(standins.Thing):
@@ -366,6 +395,8 @@ class Library(standins.Library):
 
     def GetAllActorsOfClass(self, _ctx: Any, cls: str, _out: list[Any]) -> tuple[Any, list[Any]]:
         game = standins.CURRENT.game
+        if str(cls) == "PlayerController":
+            return ..., [game.pc, *(guest.pc for guest in game.guests)]
         return ..., [zone for zone in game.zones if zone.Class.Name == str(cls)]
 
     def SetTimeOfDay(self, _ctx: Any, time: float) -> None:
@@ -521,7 +552,27 @@ class Session(standins.Game):
         self.zones = [Zone("WorldTimeOfDayActor", self.sky, bases[0])]
         self.zones += [Zone("TimeOfDayVolume", self.sky, base, (i * 1000.0, 400.0)) for i, base in enumerate(bases)] if len(bases) > 1 else []
         self._saved = saved
+        self.pages: list[str] = []                # what was opened in the browser
+        self.asked = 0                            # so often GitHub was asked
+        self.github: Any = releases("v0.0.1-alpha")
         super().__init__(MOD)
+        self._no_network()
+
+    def _no_network(self) -> None:
+        """No test asks the real GitHub or opens the real browser, whatever it clicks. The thread does its work at once."""
+        def fetch() -> bytes:
+            self.asked += 1
+            if isinstance(self.github, Exception):
+                raise self.github
+            return self.github
+
+        class AtOnce:
+            def __init__(self, target: Any, args: tuple[Any, ...], **_named: Any) -> None:
+                self.start = lambda: target(*args)
+
+        updates = self.part("updates")
+        self.real_updates = {name: getattr(updates, name) for name in ("fetch", "threading", "os")}
+        updates.fetch, updates.threading, updates.os = fetch, Obj(Thread=AtOnce), Obj(startfile=self.pages.append)
 
     def travel(self, authority: bool = True) -> None:
         super().travel(authority)
@@ -561,6 +612,7 @@ class Session(standins.Game):
 
     def run(self, seconds: float, frame: float = 0.05) -> None:
         """Unreal's order (UWorld::Tick): the actors, then the cameras with the mod's turn, then the network sends what stands there now."""
+        self.sky.over = lambda: {zone.base for zone in self.zones if isinstance(zone, Zone)}
         for _ in range(round(seconds / frame)):
             self._now += frame
             for sky in (self.sky, *self.guests):

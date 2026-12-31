@@ -66,6 +66,43 @@ class Pack(unittest.TestCase):
                         self.assertLess(float(item["data"]), 100, recipe.name)
         self.assertFalse(any("sun_colour" in recipe.values for recipe in recipes.ALL))
 
+    def test_the_glow_of_the_sun_is_out_while_sun_and_moon_change_places(self) -> None:
+        """It is a brightness of its own, and the eye of the game has opened by then."""
+        for recipe in recipes.ALL:
+            layer = build_pack.layer(recipe, IDS, 6730.0)
+            for name in ("DirectionalInscatteringLuminance", "SunLight_BloomScale"):
+                points = [(float(key["keytime"]), item["data"]) for key in layer["keys"] if "keytime" in key for item in key.get("overridepropertyparameters", [])
+                          if item["id"].endswith(name)]
+                fixed = [item["data"] for item in layer["overridepropertyparameters"] if item["id"].endswith(name)] if not points else []
+                for at, data in [*points, *((5150.0, data) for data in fixed)]:
+                    bright = max(float(data[part]) for part in "rgb") if isinstance(data, dict) else float(data)
+                    if 5080 <= at <= 5225 or 6580 <= at <= 6620:
+                        self.assertLessEqual(bright, 0.1, (recipe.name, name, at))
+
+    def test_nothing_stays_behind_on_a_map_that_does_not_state_it(self) -> None:
+        """A value that the map's own sky never mentions would never be set back: such a map gets the weather without it."""
+        def base(*shorts: str) -> dict:
+            return {"overridepropertyparameters": [{"id": "WorldTimeOfDay" + recipes.PROPERTIES[short][1]} for short in shorts]}
+        sky = {"baselayers": [{"layername": name, **base("halo", "sun_size"), "keys": [base("ozone")] if i else [base("ozone", "distance")]}
+                              for i, name in enumerate(build_pack.UNDER["ToD_Harmonica"])]}
+        fresh = build_pack.stated("ToD_Harmonica", sky)
+        self.assertEqual(fresh, {"halo", "sun_size", "ozone"}, "only what every one of them states")
+        for recipe in recipes.ALL:
+            layer = build_pack.layer(recipe, IDS, 5730.0, fresh)
+            ids = {item["id"] for part in (layer, *layer["keys"]) for item in part.get("overridepropertyparameters", [])}
+            for short in recipes.FRESH - fresh:
+                self.assertNotIn("WorldTimeOfDay" + recipes.PROPERTIES[short][1], ids, recipe.name)
+        with self.assertRaises(SystemExit):
+            build_pack.stated("ToD_Harp_P", sky)
+        self.assertEqual(set(build_pack.UNDER), set(build_pack.CYCLES))
+
+    def test_every_new_weather_uses_more_than_colours(self) -> None:
+        """The glow, the height of the clouds, the second fog, the high air ...: at least three of them, each time others."""
+        used = {recipe.name: frozenset(recipe.values) & recipes.FRESH for recipe in recipes.NEW}
+        self.assertEqual([name for name, fresh in used.items() if len(fresh) < 3 and name.removeprefix("WTU_") in recipes.DEPTH], [])
+        self.assertGreater(len(set(used.values())), 60)
+        self.assertEqual(recipes.FRESH - frozenset().union(*used.values()), frozenset())
+
     def test_one_list_of_ids_for_all_skies(self) -> None:
         """Every weather is complete on every map, and nothing is guessed: another id or another collection stops the build."""
         names = [*recipes.SCALARS.values(), *recipes.VECTORS.values()]

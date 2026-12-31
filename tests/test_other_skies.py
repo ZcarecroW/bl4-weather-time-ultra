@@ -184,23 +184,25 @@ class OtherSkies(unittest.TestCase):
     def test_a_friend_without_the_file_after_two_missions(self) -> None:
         """The second time the mod only asked for the new weather again, which he does not know: he kept what the game had drawn."""
         game = self.game(guests=1)
+        plain, _, under = game.part("likeness").LIKENESS["aurora"].split()[0].partition("@")
+        base = under or se.GRASS
         game.do(lambda: game.director.choose("aurora"), 40)
-        self.assertEqual(game.guests[0].weather[se.GRASS], "G_Clear")
+        self.assertEqual(game.guests[0].weather[base], plain)
         for _ in range(3):
             game.sky.jump(0.8)
             game.run(0.7)
-        game.sky._show(se.GRASS, "G_Rain_Light")
+        game.sky._show(base, "G_Rain_Light")
         game.sky.ForceNetUpdate()
         game.run(9)
-        self.assertEqual((game.sky.weather[se.GRASS], game.guests[0].weather[se.GRASS]), ("WTU_Aurora", "G_Clear"))
+        self.assertEqual((game.sky.weather[base], game.guests[0].weather[base]), ("WTU_Aurora", plain))
         game.director.world._leapt_at = game.director.world._now             # and between the stand-in and the new one
         game.do(lambda: game.director.choose("snow"), 5)
         game.do(lambda: game.director.choose("aurora"), 0.4)
-        self.assertEqual(game.sky.weather[se.GRASS], "G_Clear")
-        game.sky._show(se.GRASS, "G_Rain_Light")
+        self.assertEqual(game.sky.weather[base], plain)
+        game.sky._show(base, "G_Rain_Light")
         game.sky.ForceNetUpdate()
         game.run(9)
-        self.assertEqual((game.sky.weather[se.GRASS], game.guests[0].weather[se.GRASS]), ("WTU_Aurora", "G_Clear"))
+        self.assertEqual((game.sky.weather[base], game.guests[0].weather[base]), ("WTU_Aurora", plain))
 
     def test_frozen_time_goes_before_a_mission(self) -> None:
         game = self.game(time=0.35)

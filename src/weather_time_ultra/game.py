@@ -46,11 +46,13 @@ LIGHT_EVERY, LIGHT_CALMLY, LIGHT_SELDOM = 0.1, 0.5, 3.0      # seconds between t
 LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
+REPEATS = 1.0                                     # so long friends without the weather file are behind with their weather
 LEAN = 30.0                                       # so many seconds a weather may take at most when the clock leans forward for it: 1.6 degrees of sun
 HASTE = 6.0                                       # so many times faster than usual the sky makes up for a rest
 NEW_HERE = 90.0                                   # so long a friend who has come may still see the light of another time
 SINK = 1.0e-6                                     # see World._keep: 0.0004 degrees of sun
 LEAP, LEAPS_EVERY = 20.0 / DAY_SECONDS, 5.0       # see World._leapt: so far a clock never goes between two looks; seconds between two leaps
+VEIL_MOST = 0.16                                  # never stronger than this: friends still have to see their enemies
 FILE_PATTERN = "WeatherTimeUltra*.pak"
 
 
@@ -98,6 +100,7 @@ class World:
         self.base = ""                            # base sky of a combination, empty = the game's own
         self._zones: dict[tuple[str, str], WeakPointer] = {}                 # the world drops zones while you travel
         self._based: dict[int, WeakPointer] | None = None                    # zones that got their base sky from us; None: none ever on this map
+        self.lent: dict[str, str] = {}            # name of a zone -> its own base sky, as long as another one lies over it
         self._paused_by_us = False
         self.moved = False                        # whether the clock ever went another way than the game's own
         self._pushes: list[float] = []
@@ -124,13 +127,15 @@ class World:
         self._runs_until = self._waits = 0.0      # until then the game's timer for one weather runs; seconds of the one that waits for that
         self._broken = False                      # the clock was moved elsewhere meanwhile: then the weather is there at once
         self.spot = ("", "")                      # the region where the host stands
+        self.home = ""                            # the base sky it has of its own, while a combination lies over it
         self._asked_at = self._begun_at = -1.0    # what is asked for in the same turn begins together
         self._lead = self._lead_end = 0.0         # so far the sky is ahead of the clock now; the time of day at which the weather is there
         self._led_at = self._owed = 0.0
         self._late = False                        # the clock has rested while a weather was on its way
         self._by_hand = False                     # the last step was made by the player's hand
         self._last: dict[tuple[str, str], str] = {}                          # region -> layer it showed last
-        self._ours: dict[tuple[str, str], str] = {}                          # region -> layer we asked for last
+        self._ours: dict[tuple[str, str], str] = {}                          # region -> layer we asked for last,
+        self._running: dict[tuple[str, str], str] = {}                       # and the one that began last
         self._scene = False                       # a cutscene or the photo mode has the light
         self._left = 0.0                          # so long the sky was still changing when that began
         self.paused = False                       # the world stands, the mod gets its turns all the same
@@ -170,10 +175,10 @@ class World:
         self.photo = bool(attempt("photo mode", self._actors, pc, "KPhotoModePawn", otherwise=()))       # lives as long as the mode is on
         if before is None or before._get_address() != actor._get_address():
             self.new_map, self.base, self._paused_by_us, self._scene = True, "", False, False
-            self._pushes, self._based = [], None
+            self._pushes, self._based, self.lent = [], None, {}
             self._stand, self._lit, self._goes = None, None, True
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
-            self._last, self._ours, self._put = {}, {}, None
+            self._last, self._ours, self._running, self._put = {}, {}, {}, None
         if not self.host:
             return False
         state = ENGINE.GameViewport.World.GameState
@@ -200,20 +205,22 @@ class World:
             {str(entry.ZoneId).casefold(): _name(entry.BaseLayerOverride) for entry in actor.WorldBaseLayerOverrides}
 
     def here(self) -> tuple[str, str]:
-        """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none."""
+        """(sky, base) of the zone the host stands in, by the boxes of the zones; the map's own sky when he is in none. ``home`` is the base
+        sky that belongs to this zone while a combination lies over it."""
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or pc.Pawn is None:
             return self.sky, self.base
         found = (self.sky, self._base_of(self.sky, actor))
-        spot, best = pc.Pawn.K2_GetActorLocation(), None
+        spot, best, stands = pc.Pawn.K2_GetActorLocation(), None, actor
         vector = unrealsdk.make_struct
         for zone in self._actors(pc, "TimeOfDayVolume"):
             centre, half = zone.GetActorBounds(False, vector("Vector"), vector("Vector"), False)[-2:]
             inside = all(abs(getattr(spot, axis) - getattr(centre, axis)) <= getattr(half, axis) for axis in "XYZ")
             if inside and (best is None or int(zone.Priority) > best):
-                best = int(zone.Priority)
+                best, stands = int(zone.Priority), zone
                 sky = self._sky_of(zone)
                 found = (sky, self._base_of(sky, zone))
+        self.home = _name(stands.StartLayer) if self.base else ""
         return found
 
     # --- weather -------------------------------------------------------------------------------------------------------------------
@@ -253,9 +260,14 @@ class World:
             set_flag(actor, "bEnableWeather", True)
         fade = self._fade(fade)
         zone.TransitionWeatherLayer(self._forecast(layer, fade))
-        self._ours[region.key] = layer
+        if self._went >= self._timer_until or self._begun_at == self._went:
+            self._running[region.key] = layer
+        elif self._waits and self._went >= self._runs_until:
+            self._running = dict(self._ours)      # the one that has waited is on its way now
         if region.shown.casefold() != layer.casefold():                      # else it is there already
-            self._comes(fade)
+            # back to the one that is just arriving: what friends without the weather file needed in between never begins here
+            self._comes(REPEATS if self._running.get(region.key) == layer and self._went < self._runs_until else fade)
+        self._ours[region.key] = layer
         self._sky_changes(fade)
         self.push()
         return True
@@ -269,6 +281,19 @@ class World:
             self._comes(fade + stay)
             self._sky_changes(fade + stay)
             self.push()
+
+    def veil(self, colour: tuple[float, float, float], before: float, after: float, seconds: float, ends: bool = False) -> None:
+        """A faint colour over the picture of every friend, from one strength to another: an ordinary function of the engine that the host may
+        call on their controllers. ``ends``: nothing of it stays. The host's own picture has the real weather."""
+        pc = self._pc()
+        if pc is None or not self.host:
+            return
+        own, struct = pc._get_address(), unrealsdk.make_struct
+        red, green, blue = (int(255 * min(max(part, 0.0), 1.0)) for part in colour)
+        before, after = (min(max(part, 0.0), VEIL_MOST) for part in (before, after))
+        for other in self._actors(pc, "PlayerController"):
+            if other._get_address() != own:
+                other.ClientSetCameraFade(not ends, struct("Color", R=red, G=green, B=blue, A=255), struct("Vector2D", X=before, Y=after), float(seconds), False, True)
 
     def set_base(self, base: str, fade: float) -> bool:
         """Puts one base sky over the whole open world, or gives every region its own back. True when something changed."""
@@ -299,12 +324,33 @@ class World:
             sky = self._sky_of(zone)
             if self._based is not None and sky == catalog.WORLD and ((known := self._based.get(address := zone._get_address())) is None or known() is None):
                 self._based[address] = WeakPointer(zone)                     # a new zone may lie where a dropped one was
-                fade = self._fade(fade)
-                zone.TransitionBaseLayer(self.base or _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky], float(fade))
+                fade, own = self._fade(fade), _name(zone.StartLayer) or catalog.DEFAULT_BASE[sky]
+                zone.TransitionBaseLayer(self.base or own, float(fade))
+                if self.base and self.base != own:
+                    self.lent[str(zone.Name).casefold()] = own
+                else:
+                    self.lent.pop(str(zone.Name).casefold(), None)
                 self._comes(fade)
                 self._sky_changes(fade)
             if sky in catalog.SKIES or zone is actor:
                 self._zones.setdefault((sky, self._base_of(sky, zone)), WeakPointer(zone))
+
+    def give_back_late(self) -> bool:
+        """After the mod has been switched off. The game notes the base sky of a zone under the zone's name, for as long as the map is open, and only
+        the zone itself can change that. One that was not loaded at the end gets its own sky back as soon as it is there. True: nothing is left
+        to do."""
+        actor = self._actor()
+        if actor is None or not self.lent:        # that map is gone, and its notes with it
+            self.lent = {}
+            return True
+        if (pc := get_pc(possibly_loading=True)) is None:
+            return False
+        for zone in [actor, *self._actors(pc, "TimeOfDayVolume")]:
+            if own := self.lent.get(name := str(zone.Name).casefold()):
+                zone.TransitionBaseLayer(own, 2.0)
+                actor.ForceNetUpdate()
+                del self.lent[name]               # only now: after an error it is tried again
+        return not self.lent
 
     # --- softly --------------------------------------------------------------------------------------------------------------------
     def _fade(self, seconds: float) -> float:
@@ -537,7 +583,7 @@ class World:
     def settle(self) -> None:
         """A friend has arrived. His sky began at another time, and his world has the light of that: the clock rests until it is right."""
         self._settled, self._rest_until = self._now, self._now + SETTLES
-        if self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None and self._stopped > self._came):
+        if self._came > self._now - NEW_HERE and (self._crawls or self._stand is not None and self._stopped >= self._came):
             self._light_anew()                    # the clock has gone on since he came: the time cannot just sink below his
 
     def look_for_pause(self) -> None:
@@ -548,6 +594,11 @@ class World:
     def stands_still(self) -> bool:
         """A scene, a photo, a pause: nobody moves the clock now."""
         return self._scene or self.paused
+
+    @property
+    def scene(self) -> bool:
+        """Whether one was running at the last look."""
+        return self._scene
 
     def in_a_scene(self) -> bool:
         """Whether a cutscene or the photo mode has sky and clock. They have a light of their own, too, so the world needs new one

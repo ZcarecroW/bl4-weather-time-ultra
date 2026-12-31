@@ -48,6 +48,10 @@ class LeavingTest(unittest.TestCase):
         game.do(d.toggle_freeze, 5)
         game.do(lambda: d.tell("two_fronts" if "two_fronts" in game.part("story_book").BOOK else None), 5)
         game.do(lambda: d.choose("aurora"), 5)
+        self.assertTrue(game.sky.bases, "a sky for friends without the file")
+        game.settings.veil.value = True
+        game.run(25)
+        self.assertTrue(all(friend.pc.enabled for friend in game.guests))
         game.do(lambda: d.rules.single("summer_storm", False).answer())
         game.do(lambda: d.rules.singles("madness", False).answer())
         return game
@@ -61,9 +65,12 @@ class LeavingTest(unittest.TestCase):
         game.click("remove.sure")
 
     def assert_as_before(self, game: se.Session) -> None:
+        self.assertEqual(game.sky.held, set(), "no wish of ours goes on")
+        drawn = {base: layer for base, layer in game.sky.weather.items() if base in game.sky.lots}           # when the clock went back
         for sky in (game.sky, *game.guests):
             self.assertFalse(sky.bTimeOfDayPaused)
-            self.assertEqual({layer for layer in sky.weather.values() if layer}, set(), "the game decides about the weather")
+            self.assertEqual({base: layer for base, layer in sky.weather.items() if layer}, drawn, "the game decides about the weather")
+        self.assertFalse(any(friend.pc.enabled for friend in game.guests), "no colour stays on the screen of a friend")
         for zone in game.zones:
             self.assertEqual(game.sky.bases.get(str(zone._get_address()), zone.StartLayer), zone.StartLayer)
 

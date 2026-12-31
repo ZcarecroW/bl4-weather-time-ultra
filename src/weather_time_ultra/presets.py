@@ -40,6 +40,7 @@ MIXES: dict[str, dict[str, int]] = {
     "cinema": {name: 1 for name, look in LOOKS.items() if look.group == "film"},
     "haunted": _tickets("spooky:4 foggy:3 silent_ash:3 blood_rain:3 horror_night:4 black_rain:2 charged_fog:2 soot_fall:2 ink_sky new_moon:2 "
                         "blood_moon:2 ghost_hour ghost_crater cell_block_ghosts red_snow"),
+    "quiet": {name: 1 for name, look in LOOKS.items() if look.group == "quiet"},
     "everything": {name: 1 for name in LOOKS},
     "nothing": {},
 }

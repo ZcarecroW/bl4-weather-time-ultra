@@ -181,8 +181,8 @@ class Coop(unittest.TestCase):
         game.do(lambda: game.director.choose("golden_rain"), 4)
         self.assertEqual(game.sky.weather[se.GRASS], "WTU_GoldenRain")
         self.assertEqual(with_file.weather[se.GRASS], "WTU_GoldenRain")
-        self.assertEqual(game.guests[0].weather[se.GRASS], "G_Rain_Light")
-        self.assertEqual(game.guests[0].weather[se.SNOW], "M_Snow_Light")
+        rain, snow, *_rest = game.part("likeness").LIKENESS["golden_rain"].split()
+        self.assertEqual((game.guests[0].weather[se.GRASS], game.guests[0].weather[se.SNOW]), (rain, snow))
 
     def test_new_weather_for_a_friend_who_joins_during_it(self) -> None:
         game = self.game()
@@ -274,7 +274,7 @@ class Coop(unittest.TestCase):
         game = self.game(guests=1)
         game.sky.layers -= {name.casefold() for name in se.new_layers()}
         game.do(lambda: game.director.choose("golden_rain"), 30)
-        self.assertEqual(game.sky.weather[se.GRASS], "G_Rain_Light")
+        self.assertEqual(game.sky.weather[se.GRASS], game.part("likeness").LIKENESS["golden_rain"].split()[0])
         asked = len(game.sky.log)
         game.run(60)
         self.assertEqual(len(game.sky.log), asked)
@@ -449,7 +449,7 @@ class Coop(unittest.TestCase):
         game = self.game(guests=1, time=0.4)
         game.settings.stories_on.value, game.settings.quiet.value = True, 1
         game.do(game.director.toggle_freeze)
-        frozen, told = game.sky.now, set()
+        frozen, told = game.director.clock.frozen_at, set()                   # the sky is a moment ahead: a quiet sky is just arriving
         for _ in range(600):
             game.run(10, frame=0.5)
             if game.director.teller.story is not None:

@@ -9,7 +9,7 @@ import math
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from . import letters, presets
+from . import letters, presets, wonders
 from . import settings as s
 from .canvas import BOLD, DESIGN_H, DESIGN_W, Part
 from .catalog import GROUPS, HALL, LOOKS, OPEN_CLIMATES, WORLD, Look, Shown, resolve
@@ -22,6 +22,7 @@ from .words import LANGUAGES
 if TYPE_CHECKING:
     from .director import Director
     from .rules import Question
+    from .updates import Updates
 
 Rgb = tuple[float, float, float]
 About = Callable[[], tuple[str, str]]             # gives title and text of the column on the right
@@ -33,6 +34,7 @@ CX, CY, CW = X + 262, Y + 122, 1010.0             # the page
 HX, HW = X + 1296, 340.0                          # the column on the right
 HELP_ROOM = HW - 36
 BOTTOM = Y + HEIGHT - 60                          # below it the status line
+SKIES = BOTTOM - 110                              # the colours of a weather, at the lower end of the column on the right
 PANEL, FIELD, FIELD_HOT = (0.035, 0.05, 0.075), (0.10, 0.14, 0.19), (0.19, 0.26, 0.34)
 COLUMN = (0.06, 0.085, 0.12)
 AMBER, AMBER_HOT, INK = (0.95, 0.66, 0.16), (1.0, 0.78, 0.34), (0.05, 0.04, 0.02)
@@ -51,6 +53,7 @@ class Pages:
     group: str
     theme: str
     tickets_of: str
+    updates: Updates
 
     # --- words ----------------------------------------------------------------------------------------------------------------------
     def _about(self, key: str, title: str = "", more: Callable[[], str] | str = "", question: Callable[[], Question | None] | None = None) -> About:
@@ -78,14 +81,15 @@ class Pages:
         self._button(x, y, w, h, f"{self.d.t(key)}: {self.d.t('on' if on else 'off')}", act, self._about(key + ".about", question=wish), on=on)
 
     def _stepper(self, x: float, y: float, w: float, key: str, option: Any, values: Any, show: Callable[[float], str] = lambda v: f"{v:g}",
-                 about: str = "", put: Callable[[Any], None] | None = None) -> None:
-        """A label, minus, the value, plus. Values that would not go together with another one are not offered at all."""
+                 about: str = "", put: Callable[[Any], None] | None = None, idle: bool = False) -> None:
+        """A label, minus, the value, plus. Values that would not go together with another one are not offered at all. ``idle``: it counts
+        for nothing at the moment."""
         now, put = s.number(option), put or (lambda value: s.put(option, value))
-        lower, higher = [v for v in values if v < now - 1e-6], [v for v in values if v > now + 1e-6]
+        lower, higher = ([v for v in values if v < now - 1e-6], [v for v in values if v > now + 1e-6]) if not idle else ([], [])
         tell = self._about(about or key + ".about", self.d.t(key))
-        self._button(x, y, w - 176, 38, self.d.t(key), None, tell, size=16, fill=PANEL)
+        self._button(x, y, w - 176, 38, self.d.t(key), None, tell, size=16, fill=PANEL, faint=idle)
         self._button(x + w - 172, y, 40, 38, "-", (lambda: put(max(lower))) if lower else None, tell, faint=not lower)
-        self._button(x + w - 128, y, 84, 38, show(now), None, tell, size=16)
+        self._button(x + w - 128, y, 84, 38, show(now), None, tell, size=16, faint=idle)
         self._button(x + w - 40, y, 40, 38, "+", (lambda: put(min(higher))) if higher else None, tell, faint=not higher)
 
     def _chips(self, y: float, names: list[tuple[str, str, Rgb | None]], chosen: str, field: str, about: Callable[[str], About], dots: frozenset[str] = frozenset()) -> None:
@@ -122,7 +126,12 @@ class Pages:
         self._box(HX, CY, HW, BOTTOM - CY, COLUMN)
         self._label(HX + 18, CY + 14, HELP_ROOM, t("help.title"), 13)
         self._live["help_title"] = self._text(HX + 18, CY + 36, HELP_ROOM, 60, "", 20, AMBER, BOLD)
-        self._live["help"] = self._text(HX + 18, CY + 100, HELP_ROOM, BOTTOM - CY - 110, "", 16, WHITE)
+        self._live["help"] = self._text(HX + 18, CY + 100, HELP_ROOM, SKIES - CY - 110, "", 16, WHITE)
+        for half in range(2):                     # two small skies: the weather below the mouse, by day and by night
+            x = HX + 18 + half * (HELP_ROOM / 2 + 3)
+            self._live[f"sky{half}"] = self._label(x, SKIES, HELP_ROOM / 2 - 3, "", 13)
+            for band in range(3):
+                self._live[f"sky{half}{band}"] = self._box(x, SKIES + 22 + band * 24, HELP_ROOM / 2 - 3, 24, COLUMN, 3)
         self._live["status"] = self._label(X + PAD, BOTTOM + 18, WIDTH - 2 * PAD, d.status(), 18, AMBER)
 
     def _time_bar(self) -> None:
@@ -220,8 +229,16 @@ class Pages:
                 parts.append(f"{t('help.here')}: {note}")
             if look.hour is not None:
                 parts.append(f"{t('help.time')}: {t('here.hour', hour_text(look.hour))}")
+            elif best := wonders.best(look.name):
+                parts.append(f"{t('help.time')}: {t('here.by_' + best)}")
             return "\n\n".join(parts)
-        return self._about(f"look.{look.name}.about", d.name(look.name), more, lambda: d.rules.weather(look.name, climate))
+        return self._coloured(look.name, self._about(f"look.{look.name}.about", d.name(look.name), more, lambda: d.rules.weather(look.name, climate)))
+
+    @staticmethod
+    def _coloured(look: str, about: About) -> About:
+        """The column on the right also shows the colours of this weather."""
+        about.look = look  # type: ignore[attr-defined]
+        return about
 
     def _page_weather(self) -> None:
         d, t, rules = self.d, self.d.t, self.d.rules
@@ -265,10 +282,12 @@ class Pages:
 
     def _page_stories(self) -> None:
         d, t, rules = self.d, self.d.t, self.d.rules
-        self._switch(CX, CY, 500, "stories.on", s.stories_on, rules.stories)
-        self._stepper(CX + 510, CY, 500, "stories.quiet", s.quiet, (0, 1, 3, 5, 8, 12, 17, 25, 35, 50, 70, 90), lambda v: f"{v:g} min")
+        self._switch(CX, CY, 330, "stories.on", s.stories_on, rules.stories)
+        self._switch(CX + 340, CY, 330, "stories.rest", s.quiet_on, rules.quiet)
+        self._switch(CX + 680, CY, 330, "stories.clock", s.story_clock)
         self._stepper(CX, CY + 46, 500, "stories.stay", s.stay, (0.5, 1, 2, 3, 4, 5, 7, 10, 15), lambda v: f"{v:g} min")
-        self._switch(CX + 510, CY + 46, 500, "stories.clock", s.story_clock, h=38)
+        self._stepper(CX + 510, CY + 46, 500, "stories.quiet", s.quiet, (1, 3, 5, 8, 12, 17, 25, 35, 50, 70, 90), lambda v: f"{v:g} min",
+                      idle=not s.quiet_on.value)
         self._button(CX, CY + 92, 500, 40, t("stories.now"), lambda: self.ask(rules.story()), self._about("start.story.about", t("stories.now")))
         self._button(CX + 510, CY + 92, 500, 40, t("stories.end"), d.end_story if d.teller.telling else None, self._about("stories.end.about"),
                      faint=not d.teller.telling)
@@ -321,7 +340,7 @@ class Pages:
         looks, total = [look for look in LOOKS.values() if look.group == self.tickets_of], sum(tickets.values()) or 1
         for i, look in enumerate(looks):
             x, y, count = CX + i % 4 * 254, CY + 156 + i // 4 * 38, tickets.get(look.name, 0)
-            about = self._about("lottery.ticket.about", d.name(look.name), t(f"look.{look.name}.about"))
+            about = self._coloured(look.name, self._about("lottery.ticket.about", d.name(look.name), t(f"look.{look.name}.about")))
             self._button(x, y, 142, 34, d.name(look.name), None, about, size=14, stripe=self._stripe(look), faint=not count)
             self._button(x + 144, y, 28, 34, "-", change(look.name, -1) if count else None, about, faint=not count)
             self._button(x + 174, y, 42, 34, f"{count / total:.0%}", None, about, size=14, faint=not count)
@@ -393,9 +412,20 @@ class Pages:
         y += 116
         self._label(CX, y, CW, t("file"), 18, WHITE, BOLD)
         self._button(CX, y + 30, CW, 40, t("file.yes" if d.file else "file.no"), None, self._about("file.about"), size=16, stripe=EVERYONE if d.file else AMBER)
-        y = self._lines(CX, y + 80, CW, t("file.about"), 15) + 24
+        y = self._lines(CX, y + 80, CW, t("file.about"), 15) + 12
+        self._switch(CX, y, 500, "similar", s.similar)
+        self._switch(CX + 510, y, 500, "veil", s.veil)
+        y = self._updates(y + 56) + 16
         self._button(CX, y, 500, 44, t("remove.sure" if self._sure else "remove"), self._remove, self._about("remove.about"), on=self._sure)
         self._lines(CX, y + 54, CW, t("remove.about"), 15)
+
+    def _updates(self, y: float) -> float:
+        t, news = self.d.t, self.updates
+        asking, newer = news.state == "asking", news.state == "newer"
+        self._button(CX, y, 500, 44, t("update.asking" if asking else "update"), None if asking else self._ask_for_updates, self._about("update.about"), faint=asking)
+        self._button(CX + 510, y, 500, 44, t("update.page"), news.open_the_page, self._about("update.page.about"), on=newer)
+        words = t("update." + news.state, news.found, news.own()) if news.state in ("newest", "newer", "failed") else t("update.own", news.own())
+        return self._lines(CX, y + 54, CW, words, 15, AMBER if newer else GREY)
 
     def _speak(self, value: str) -> None:
         s.put(s.language, value)

@@ -2,8 +2,9 @@
 
 Knows no game functions, only a ``Sky`` that can be asked. What it takes care of (all read in the game's code, docs/how-it-works.md):
 - the game draws a new weather after each jump of the clock and on a new map: whatever is not ours any more is asked again;
-- a player without the weather file ignores a name he does not know and keeps the weather before. So the closest vanilla weather goes
-  out first and the new one a moment later: he stays on the first, everybody else moves on to the second;
+- a player without the weather file ignores a name he does not know and keeps the weather before. So the new one is asked for, a moment
+  later the closest vanilla one, and then the new one again. He moves to the vanilla one and stays there. Everybody else is on the way to
+  the new one already, and the game remembers only the last weather that waits: nobody who has the file sees the vanilla one in between;
 - some new weathers colour the snow or take the colours out of the picture. Before a vanilla weather follows, a neutral one sets
   everything back;
 - a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever, and so is the closest
@@ -19,6 +20,7 @@ from typing import Protocol
 from .catalog import LEAVES_TRACES, RESET_LAYER, Shown
 
 HAND_OVER = 0.8                                   # seconds between the vanilla weather and the new one: enough for one update to every guest
+BEGINS = 0.3                                      # and before that, until the new one has begun here
 RESET_FADE, RESET_WAIT = 6.0, 7.0
 CHECK_AFTER = 4.0
 TRIES = 3
@@ -72,22 +74,25 @@ class Keeper:
         self.slots.clear()
 
     def again(self, jumped: bool = True) -> None:
-        """After a jump of the clock, or when somebody joined: ask for everything once more, at once."""
+        """After a jump of the clock, or when somebody joined: ask for everything once more, at once. After a jump the game has thrown everything
+        out, and the new weather begins again. When somebody joins it is there already: then the vanilla one is to be seen for a moment."""
         for slot in self.slots.values():
             if slot.asked == RESET_LAYER and slot.was and (slot.steps or slot.want is _NOTHING):
                 if not jumped:
                     continue                      # what follows is asked for in a moment anyway
                 slot.asked = slot.was             # the neutral one was thrown out before it had done its work
             if slot.want is not None and slot.want.layer:
-                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True), 0.0, 0
+                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True, jumped), 0.0, 0
 
-    def _way(self, old: str, want: Shown, fade: float, repeat: bool = False) -> list[tuple[str, float, float]]:
+    def _way(self, old: str, want: Shown, fade: float, repeat: bool = False, begins: bool = True) -> list[tuple[str, float, float]]:
         steps = []
         if old in LEAVES_TRACES and not want.layer.startswith("WTU_"):
             steps.append((RESET_LAYER, RESET_FADE, RESET_WAIT))
         new = want.layer.startswith("WTU_")
         if new and self.guests and want.plain and (repeat or old != want.plain):
-            steps.append((want.plain, fade / 2, HAND_OVER))                  # the game plays both after each other where the file is
+            if begins:
+                steps.append((want.layer, fade, BEGINS))
+            steps.append((want.plain, fade if begins else fade / 2, HAND_OVER))
         steps.append((want.layer, fade, 0.0))
         return steps
 

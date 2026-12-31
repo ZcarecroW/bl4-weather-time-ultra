@@ -46,8 +46,11 @@ loop_to = _hidden(SliderOption, "Loop to", 21.0, 0.0, 24.0, 0.25, False)
 loop_speed = _hidden(SliderOption, "Speed of the loop", 1.0, 0.1, 60.0, 0.1, False)
 scrub = _hidden(SliderOption, "Rewind and fast forward (hours per second)", 1.5, 0.25, 6.0, 0.25, False)
 stories_on = _hidden(BoolOption, "Weather stories", True)
-quiet = _hidden(SliderOption, "Quiet time between stories (minutes)", 17, 0, 90, 1)
+quiet_on = _hidden(BoolOption, "Quiet stretches between stories", True)
+quiet = _hidden(SliderOption, "Quiet time between stories (minutes)", 17, 1, 90, 1)                      # none at all: the switch above
 stay = _hidden(SliderOption, "Stories: each weather stays (minutes)", 3.0, 0.5, 15.0, 0.5, False)
+similar = _hidden(BoolOption, "Similar sky for friends without the weather file", True)
+veil = _hidden(BoolOption, "Colour veil for friends without the weather file", False)
 story_clock = _hidden(BoolOption, "Stories follow the clock", False)
 themes = {theme: _hidden(BoolOption, f"Stories: {title}", True) for theme, title in zip(THEMES, ("Nature", "Dread", "Cosmic", "Madness"), strict=True)}
 lottery_on = _hidden(BoolOption, "Weather lottery", False)
@@ -63,8 +66,8 @@ stories_off = HiddenOption("stories_off", [])     # single stories that may not 
 greeted = HiddenOption("greeted", False)
 
 HIDDEN = (state, tickets, favourites, regions, stories_off, greeted)
-SHOWN = (language, messages, ask_first, resume, carry, world_logic, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
-         loop_speed, scrub, stories_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites,
+SHOWN = (language, messages, ask_first, resume, carry, world_logic, similar, veil, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
+         loop_speed, scrub, stories_on, quiet_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites,
          regions, stories_off)
 # option -> key of its words; its name in the menu, in the player's language, comes from there
 SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other settings change": "ask", "Continue after a restart": "resume"}
@@ -72,9 +75,9 @@ SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other sett
 
 def groups(buttons: dict[str, Any]) -> list[Any]:
     return [
-        GroupedOption("Weather", [fade, minutes, world_logic], is_hidden=True),
+        GroupedOption("Weather", [fade, minutes, world_logic, similar, veil], is_hidden=True),
         GroupedOption("Time", [freeze, carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub], is_hidden=True),
-        GroupedOption("Stories", [stories_on, quiet, stay, story_clock, *themes.values()], is_hidden=True),
+        GroupedOption("Stories", [stories_on, quiet_on, quiet, stay, story_clock, *themes.values()], is_hidden=True),
         GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to], is_hidden=True),
         GroupedOption("General", [buttons["where"], language, messages, ask_first, resume, buttons["reset"]], display_name="Weather & Time Ultra"),
         NestedOption(REMOVE, [buttons["remove"]]),

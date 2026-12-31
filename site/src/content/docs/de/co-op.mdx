@@ -14,7 +14,7 @@ import Trio from '../../../components/Trio.astro';
 |---|---|---|---|
 | **Zeit**, auch angehalten | ja | dieselbe | dieselbe |
 | **Wetter des Spiels**, Kombinationen | ja | dasselbe | dasselbe |
-| **94 neue Wetter** | ja, mit der Wetterdatei | das ähnlichste Wetter des Spiels | dasselbe |
+| **130 neue Wetter** | ja, mit der Wetterdatei | das ähnlichste Wetter des Spiels | dasselbe |
 | **Fenster und Tasten** | ja | nein | nein |
 
 </div>
@@ -23,11 +23,21 @@ import Trio from '../../../components/Trio.astro';
 
 <Trio crew of={[
   { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'Du, mit Mod und Wetterdatei', text: 'Es regnet Gold.' },
-  { look: 'light_rain', hour: 16.5, region: 'grass', title: 'Ein Freund ohne alles', text: 'Es regnet leicht. Die Uhrzeit ist dieselbe.' },
+  { look: 'rain', hour: 16.5, region: 'grass', title: 'Ein Freund ohne alles', text: 'Es regnet. Die Uhrzeit ist dieselbe.' },
   { look: 'golden_rain', hour: 16.5, region: 'grass', title: 'Ein Freund mit der Wetterdatei', text: 'Auch hier regnet es Gold.' },
 ]} />
 
 Niemand muss etwas installieren, um mit dir zu spielen. Wer die neuen Wetter sehen will, kopiert [eine Datei](/bl4-weather-time-ultra/de/download/) in den Ordner `OakGame\Content\Paks`. Ein SDK braucht es dafür nicht.
+
+## So nah an deinem Himmel, wie das Spiel es zulässt
+
+Ein Freund ohne die Wetterdatei kann die neuen Wetter nicht bekommen: Nichts, was im Spiel durchs Netz geht, trägt sie. Vieles kommt aber doch auf seinem PC an, und das nutzt die Mod:
+
+- **Das ähnlichste Wetter.** Für jedes neue Wetter und jede Gegend weiß die Mod, welches Wetter des Spiels ihm am nächsten kommt. Dafür wurden die Zahlen von allen verglichen, bei Tag und bei Nacht. Goldregen ist Regen, eine Staubwand ist ein Staubsturm.
+- **Der Himmel darunter.** Wo es hilft, bekommen Freunde unter dieses Wetter auch den Himmel einer anderen Gegend, zum Beispiel für eine violette oder kosmische Nacht. Du merkst davon wenig, weil dein neues Wetter darüberliegt. Der Schalter steht auf der Seite Einstellungen: **Ähnlicher Himmel für Freunde**.
+- **Ein Schleier aus Farbe**, ein Versuch, der von Anfang an aus ist. **Farbschleier für Freunde** legt die Farbe des neuen Wetters ganz schwach über das ganze Bild deiner Freunde. Er trifft auch Freunde, die die Datei haben. Nimm ihn also nur, wenn außer dir niemand sie hat.
+
+Der Unterschied bleibt sichtbar, vor allem bei Dingen, die es im Spiel selbst nicht gibt, wie Konfetti oder Neonregen. Die Wetterdatei ist immer der bessere Weg.
 
 ## Wer ist der Host?
 

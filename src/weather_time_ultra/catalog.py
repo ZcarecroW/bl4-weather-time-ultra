@@ -10,6 +10,7 @@ Names of layers and skies: NCS table ``timeofdaycycle``, build 26007962.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from functools import lru_cache
 
 # --- skies (NCS record -> layers it has). A layer a sky does not know is ignored by the game. ----------------------------------
 WORLD = "tod_world_p"
@@ -297,9 +298,18 @@ assert not set(LOOKS) & set(MOODS)               # a story means the mood, a pla
 GROUPS = ("vanilla", "dlc", "combo", "storm", "sky", "colour", "film")
 
 
+# what the DLC maps call the usual weathers, and layers of the weather file that stand for several looks
+_OTHER_NAMES = {"V_Snow_Light": "light_snow", "V_Snow_Medium": "snow", "V_Snow_Heavy": "heavy_snow", "B_Snow": "snow", "H_Clear": "clear", "Skip": "clear",
+                "DisableWeather": "clear", "WTU_Snow": "snow", "WTU_Dust": "dust"}
+
+
 def look_of(layer: str) -> str:
     """The look that shows this layer of the game, empty when there is none."""
-    return next((look.name for look in LOOKS.values() if layer and layer in (look.layer, *look.twins.values()) and not look.base), "")
+    if not layer:
+        return ""
+    looks = [look for look in LOOKS.values() if not look.base]
+    return next((look.name for look in looks if layer in (look.layer, *look.twins.values())), "") or _OTHER_NAMES.get(layer, "") \
+        or next((look.name for look in looks if layer == look.classic), "")
 
 
 @dataclass(frozen=True)
@@ -324,8 +334,10 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
 
     ``name`` is a look or a mood of the ladder (stories speak in moods). ``file``: the weather file is installed."""
     file = file and sky in PACKED
-    if world_logic and climate == HALL:
-        return None                               # it does not rain in a room
+    if climate == HALL:
+        if world_logic:
+            return None                           # it does not rain in a room
+        climate = _SKY_CLIMATE.get(sky, BARE)     # but whoever wants it gets what falls outside
     if name in MOODS:
         if (layer := natural(sky, climate, name)) is not None:
             return Shown(layer, layer)
@@ -355,3 +367,9 @@ def resolve(name: str, sky: str, climate: str, world_logic: bool, file: bool, _d
     if world_logic:
         return resolve(look.mood, sky, climate, True, file)
     return resolve(look.mood, sky, climate, False, file)
+
+
+@lru_cache(64)
+def tells(sky: str, climate: str, world_logic: bool, file: bool) -> bool:
+    """Whether a story can be seen here: there is a weather for its moods, or at least one of the new ones."""
+    return any(resolve(name, sky, climate, world_logic, file) is not None for name in (*MOODS, *(LOOKS if file else ())))

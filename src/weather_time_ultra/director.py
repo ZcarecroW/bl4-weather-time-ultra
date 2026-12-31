@@ -15,7 +15,7 @@ from typing import Any
 
 from . import letters
 from . import settings as s
-from .catalog import BARE, HALL, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve
+from .catalog import HALL, LOOKS, MOODS, WORLD, Shown, climate_of, look_of, resolve, tells
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
 from .game import World, file_installed, language
 from .helpers import attempt
@@ -49,7 +49,7 @@ class Director:
         self.file = False
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
-        self._story_at = self._pause_at = 0.0
+        self._story_at = self._pause_at = self._lost_at = 0.0
         self._planned_for: tuple[bool, float] | None = None
         self._again_at = math.inf
         self._guests = 0
@@ -255,6 +255,7 @@ class Director:
         was_ready, self.ready = self.ready, self.world.refresh()
         if not self.ready:
             if was_ready:
+                self._lost_at = self._last
                 self.save(True)                   # the way to another map, to the title screen or out of the game
             return
         if not self._loaded:
@@ -267,6 +268,7 @@ class Director:
             self.file = self.file or file_installed()
         if not was_ready:
             self._step_at = 0.0
+            self.world.looked_away(self._last - self._lost_at)
         if self.world.guests != self._guests:
             if self.world.guests > self._guests:
                 self._again_at = self.played + JOINED_WAIT
@@ -419,16 +421,20 @@ class Director:
             self._plan_story()
         if not s.stories_on.value or self.mode == HOLD or self.played < self._story_at:
             return
-        story = None if self._no_sky_for_stories else self.teller.pick(s.told_stories(), self.hour, self.climate)
+        story = None if self.no_sky_for_stories else self.teller.pick(s.told_stories(), self.hour, self.climate)
         if story is None:
             self._story_at = self.played + LOOK_AGAIN                        # none that is on fits now: soon after one does
         else:
             self.tell(story.name, asked=False)
 
     @property
-    def _no_sky_for_stories(self) -> bool:
+    def no_sky_for_stories(self) -> bool:
         """In a room, or under a sky without weather, nobody would see anything of a story."""
-        return bool(s.world_logic.value) and (self.climate == HALL or self.climate == BARE and not self.file)
+        return not tells(self.place[0], self.climate, bool(s.world_logic.value), self.file)
+
+    def no_sky(self) -> str:
+        """Why there is no weather here."""
+        return self.t("here.hall" if self.climate == HALL and s.world_logic.value else "here.nothing")
 
     def any_story(self) -> Story | None:
         """One for somebody who asks: of those that are on, and if possible one that fits the place and the time."""
@@ -439,7 +445,7 @@ class Director:
     def nothing_to_tell(self) -> bool:
         """Stories may begin by themselves, but none of those that are on fits the place and the time."""
         return bool(s.stories_on.value) and not self.teller.telling and (
-            self._no_sky_for_stories or not self.teller.candidates(s.told_stories(), self.hour, self.climate))
+            self.no_sky_for_stories or not self.teller.candidates(s.told_stories(), self.hour, self.climate))
 
     def tell(self, name: str | None, asked: bool = True, hands_off: bool = False) -> None:
         """``hands_off``: without the parts that move the clock. So does one that begins by itself while a part of the day is left out."""
@@ -451,7 +457,7 @@ class Director:
         self.teller.begin(story, self.told)
         if hands_off or not asked and s.skip_part() != "none":
             self.teller.leave_the_clock()
-        whisper = self.t(f"story.{story.name}.say")
+        whisper = self.no_sky() if asked and self.no_sky_for_stories else self.t(f"story.{story.name}.say")
         self.say(f"{self.title(story.name)}: {whisper}" if asked else whisper, story=not asked)
 
     def drop_story(self) -> None:
@@ -493,7 +499,7 @@ class Director:
         sky, here = (WORLD, climate) if climate else (self.place[0], self.climate)
         shown = resolve(look, sky, here, bool(s.world_logic.value), self.file)
         if shown is None:
-            self.say(self.t("here.hall" if here == HALL else "say.nothing"))
+            self.say(self.t("here.hall" if here == HALL and s.world_logic.value else "say.nothing"))
         elif LOOKS[look].needs_file and not self.file:
             self.say(self.t("say.no_file", self.name(look), self.layer_name(shown.layer)))
         elif shown.look != look:

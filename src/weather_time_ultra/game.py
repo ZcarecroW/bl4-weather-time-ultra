@@ -140,6 +140,7 @@ class World:
         self._seen = 0.0                          # the actor's time at the last look
         self._put: tuple[float, float] | None = None                         # where the clock was last, and when; None: nobody knows
         self._leapt_at = -LEAPS_EVERY
+        self._gap: float | None = None            # so many seconds nobody has looked at the clock: it may have stood, or gone on
         self.leapt_to: float | None = None        # the game has set the clock itself, to this time, and it was noticed in the last step
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
@@ -393,10 +394,12 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
-        before = self._put[0] if self._put is not None else self._seen
+        before, lead = self._put[0] if self._put is not None else self._seen, self._lead
         self.leapt_to = self._seen if self._leapt() else None
-        if self.leapt_to is not None and not order.by_hand and (order.do in (Do.RUN, Do.MOVE) or order.do is Do.HOLD and abs(distance(order.at, self.leapt_to)) < SAME):
-            order = Order(Do.JUMP, self.leapt_to, then_run=order.do is Do.RUN)       # not when frozen time brings the clock back anyway
+        if self.leapt_to is not None and self._now - self._leapt_at >= LEAPS_EVERY and not order.by_hand and (
+                order.do in (Do.RUN, Do.MOVE) or order.do is Do.HOLD and abs(distance(order.at, self.leapt_to - lead)) < SAME):
+            self._leapt_at = self._now            # not when frozen time brings the clock back anyway
+            order = Order(Do.JUMP, self.leapt_to, then_run=order.do is Do.RUN)
         self._look_softly(actor, order.by_hand)
         goes = order.do in (Do.RUN, Do.MOVE) or order.on_the_way
         later = self.soft and self._run_past      # one step too far now, and a friend's game would begin the weather there
@@ -426,8 +429,8 @@ class World:
         elif self._strolls and not order.on_the_way:                         # the slow way is over: now the light has to be right
             self._strolls = False
             self._sky_changes(0.0)
-        if jumped:
-            library.SetTimeOfDay(pc, order.at)    # the game's own way: also moves its events and forecasts
+        if jumped and order.at != self.leapt_to:  # the game's own way: also moves its events and forecasts. What it has done itself is not done
+            library.SetTimeOfDay(pc, order.at)    # again: it would throw out a weather that the script has set together with the time
         if order.do is Do.RUN or (jumped and order.then_run and not self.guests):
             if self._paused_by_us:
                 library.StartTimeOfDay(pc)
@@ -457,16 +460,26 @@ class World:
 
     def _leapt(self) -> bool:
         """Whether the clock stands somewhere else than it can have come to: the game has set it, as some missions and boss fights do. It has
-        drawn a new weather then, and its light would come minutes late, as after every jump. So the same is done as after one of ours. Not
-        more often than every few seconds: another mod may set the clock all the time."""
+        drawn a new weather then, and its light would come minutes late, as after every jump. So ``follow`` does what it does after one of
+        ours, but not more often than every few seconds: another mod may set the clock all the time."""
         before, self._put = self._put, (self._seen, self._went)
-        if before is None or self._now - self._leapt_at < LEAPS_EVERY:
+        gap, self._gap = self._gap, None
+        if before is None:
             return False
-        should = before[0] + (0.0 if self._paused_by_us else (self._went - before[1]) / self.day_length)
-        if abs(distance(should, self._seen)) <= LEAP:
-            return False
-        self._leapt_at, self._lead, self._late = self._now, 0.0, False
-        return True
+        went = (self._went - before[1]) / self.day_length
+        if gap is None:
+            leapt = abs(distance(before[0] + (0.0 if self._paused_by_us else went), self._seen)) > LEAP
+        else:                                     # after a scene, a photo or without a body: anything between "stood" and "went on"
+            most = max(went, gap / self.day_length) + LEAP
+            leapt = most < 0.5 and not -LEAP <= distance(before[0], self._seen) <= most
+        if leapt:
+            self._lead, self._late = 0.0, False
+            self.push()                           # the friends hear of it at once, whatever is done here
+        return leapt
+
+    def looked_away(self, seconds: float) -> None:
+        """So long the mod got no turn for the clock: the host had no body."""
+        self._gap = max(self._gap or 0.0, seconds)
 
     def _draw_at(self, actor: Any, at: float) -> None:
         """Draws the sky for this time, here and, with the next update, on every other machine. No new weather is drawn by lot."""
@@ -539,7 +552,7 @@ class World:
         was, actor = self._scene, self._actor()
         self._scene = actor is not None and (self.photo or bool(actor.bUseCinematicTimeOfDay))
         if self._scene:
-            self._put = None                      # whatever happens to the clock meanwhile is no leap
+            self._gap = self._gap or 0.0          # the clock of a cutscene stands; that of a photo among friends goes on
         if self._scene and not was:
             self._left = max(0.0, self._light_until - self._now - SETTLES)
         if self._scene and self.photo:

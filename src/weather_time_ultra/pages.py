@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING, Any
 from . import letters, presets
 from . import settings as s
 from .canvas import BOLD, DESIGN_H, DESIGN_W, Part
-from .catalog import GROUPS, HALL, LOOKS, OPEN_CLIMATES, WORLD, Look, resolve
+from .catalog import GROUPS, HALL, LOOKS, OPEN_CLIMATES, WORLD, Look, Shown, resolve
 from .daytime import MOMENTS, clock_text, fraction_of, hour_of, hour_text, is_night
 from .lottery import MOST
 from .stories import THEMES, Story
@@ -102,10 +102,12 @@ class Pages:
         for text, words, act in self.d.rules.waits(tab):
             self._box(CX, y, CW, 46, (0.20, 0.15, 0.05))
             self._box(CX, y, 5, 46, AMBER, 3)
-            lines = letters.wrap(text, CW - 270, 14)
-            self._text(CX + 18, y + (46 - letters.height(lines, 14)) / 2, CW - 270, 44, lines, 14, AMBER)
-            self._button(CX + CW - 236, y + 5, 230, 36, words, lambda act=act: self.ask(asked) if (asked := act()) is not None else None,
-                         lambda text=text, words=words: (words, text), size=15)
+            room = CW - (270 if act is not None else 36)
+            lines = letters.wrap(text, room, 14)
+            self._text(CX + 18, y + (46 - letters.height(lines, 14)) / 2, room, 44, lines, 14, AMBER)
+            if act is not None:
+                self._button(CX + CW - 236, y + 5, 230, 36, words, lambda act=act: self.ask(asked) if (asked := act()) is not None else None,
+                             lambda text=text, words=words: (words, text), size=15)
             y += 52
         return y
 
@@ -174,14 +176,19 @@ class Pages:
         for place in range(4):
             look, x = s.favourite(place), CX + place * 254
             self._button(x, y + 36, 246, 46, d.name(look), lambda look=look: self.ask(rules.weather(look)), self._about_look(LOOKS[look]), size=17,
-                         stripe=self._stripe(LOOKS[look]))
+                         stripe=self._stripe(LOOKS[look], self._shown(look)))
             self._button(x, y + 86, 246, 34, t("fav.keep"), lambda place=place: d.keep_favourite(place), self._about("fav.about", t("fav.title")), size=14)
         self._waits("stories", y + 144)
 
     # --- weather -------------------------------------------------------------------------------------------------------------------
     @staticmethod
-    def _stripe(look: Look) -> Rgb:
-        return FILE if look.needs_file else DLC if look.group == "dlc" else EVERYONE
+    def _stripe(look: Look, shown: Shown | None = None) -> Rgb:
+        """``shown``: what it is at this place. On one map even rain comes out of the weather file."""
+        return FILE if look.needs_file or shown is not None and shown.layer.startswith("WTU_") else DLC if look.group == "dlc" else EVERYONE
+
+    def _shown(self, look: str) -> Shown | None:
+        """What this look is where the host stands."""
+        return resolve(look, self.d.place[0], self.d.climate, bool(s.world_logic.value), self.d.file)
 
     def _here(self) -> tuple[str, str]:
         return (WORLD, self.region) if self.region else (self.d.place[0], self.d.climate)
@@ -195,15 +202,15 @@ class Pages:
             shown = resolve(look.name, sky, here, bool(s.world_logic.value), d.file)
             free = resolve(look.name, sky, here, False, d.file)
             seen = t("seen.dlc") if look.group == "dlc" else t("seen.all")
-            if look.needs_file:
+            if look.needs_file or shown is not None and shown.layer.startswith("WTU_"):
                 plain = shown.plain if shown is not None and shown.plain else ""
                 seen = t("seen.file", d.layer_name(plain))
-            parts = [f"{t('help.seen')}: {seen}"]
+            parts = [f"{t('help.seen')}: {seen}"] if shown is not None or look.needs_file else []          # nobody sees what is not there
             note = ""
             if look.base and sky != WORLD:
                 note = t("here.world")
             elif shown is None:
-                note = t("here.hall" if here == HALL else "here.nothing")
+                note = t("here.hall" if here == HALL and s.world_logic.value else "here.nothing")
             elif look.needs_file and not d.file:
                 note = t("here.file", d.shown_name(shown))
             elif shown.look != look.name:
@@ -239,7 +246,7 @@ class Pages:
             shown = resolve(look.name, sky, climate, bool(s.world_logic.value), d.file)
             here = shown is not None and shown.look == look.name and (d.file or not look.needs_file)
             self._button(CX + i % 4 * 254, CY + 176 + i // 4 * 42, 246, 37, d.name(look.name), lambda name=look.name: self.ask(rules.weather(name, self.region)),
-                         self._about_look(look, self.region), on=look.name in ruling, size=16, stripe=self._stripe(look), faint=not here)
+                         self._about_look(look, self.region), on=look.name in ruling, size=16, stripe=self._stripe(look, shown), faint=not here)
 
     # --- stories -------------------------------------------------------------------------------------------------------------------
     def _about_story(self, story: Story) -> About:
@@ -251,6 +258,8 @@ class Pages:
                 parts.append(t("stories.silent"))
             elif story.hours is not None:
                 parts.append(t("stories.only", *(hour_text(hour) for hour in story.hours)))
+            if self.d.no_sky_for_stories:
+                parts.append(f"{t('help.here')}: {self.d.no_sky()}")
             return "\n\n".join(parts)
         return self._about(f"story.{story.name}.say", self.d.title(story.name), more, lambda: self.d.rules.story(story.name))
 

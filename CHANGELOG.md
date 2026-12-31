@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.15.0-alpha (2026-12-31)
+
+**Every story has a switch of its own**, and the mod now knows every sky of the game: all scripts and all 23,502 levels were read for what they do with weather and time. Tested in the simulation only.
+
+- **Switch single stories on and off.** On the page Stories each tile has a small field: bright, it may begin by itself; dark, it never does. "All on" and "All off" for each kind, so three favourites are picked in four clicks. The switch of the kind says how many of its stories are on, and keeps your choice when you switch it off and on. A click on a name still tells any story.
+- **With few stories on:** a single story comes again and again (before, one that was told last was always left out). If none fits the time of day or the place, the next one waits until one does, instead of for a whole quiet time, and the window says so. "Tell one now" only takes stories that are on.
+- **Bounty Pack 5, "Amara and the Vile Shadows":** the mod did nothing on this map. With the weather file it has weather now.
+- **Halls and vaults stay dry.** It snowed inside the houses on the map of Mercenary Day and in the Vault of the Damned. As long as the world logic is on, rooms keep their own light, and no story begins while you stand in one.
+- **Boss fights and missions that change the sky:**
+  - when the game itself sets the clock, the world gets the right light and your weather is back at once, not after a minute or some seconds;
+  - in the second phase of the fight in the volcano your weather disappeared, and one chosen there was given up for the rest of the session;
+  - a friend without the weather file could keep the weather that the game had drawn, while you saw yours;
+  - "Remove the mod" puts the clock where it would stand without the mod, and now that includes times that missions have set.
+- **No story begins where nobody can see it**, for example in the tower of the Timekeeper, or on maps without weather when the weather file is missing. The page Stories says why.
+- On DLC maps the window showed names such as "V_Snow_Medium" when the world logic turned one weather into another. Now it says "Snow".
+- **New weathers are complete everywhere.** On Harmonica and in the city some had no aurora, stars or dust. This needs the new weather file.
+- **Light for friends:** right after somebody has joined, a jump from day to night left his world bright for up to a minute if a weather was on its way. And with frozen time it stayed wrong for good after a photo that was taken while a weather arrived.
+- **Performance and security**, checked with every change: playing costs the same as before (counted: 0.02 ms per frame), the page Stories 0.4 instead of 0.3 ms while it is open. No new permissions, files or connections. The one new thing in the settings file, the list of stories that are off, is checked before use.
+
 ## 0.14.0-alpha (2026-12-30)
 
 **Weathers come softly, and stories take their time.** Everything has to work together: this version was checked for what happens **between** the parts. Found by the owner while playing, by reading the mod and the game's code again, by two independent readers, and by a referee who compares after thousands of random plays what the mod promises with what everybody sees. The repairs were tested in the simulation only. The weather file is the same as in 0.13.0.

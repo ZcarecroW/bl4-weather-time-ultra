@@ -88,7 +88,30 @@ What this mod does:
 
 ## The weather file
 
-One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 11 skies and changes nothing the game has. The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+One small data table layer (`oak2.proto_352400`) in a pak. It adds 105 layers with own numbers to 12 skies and changes nothing the game has. Since 0.15.0 every weather is complete on every map: before, values were left out that a map's sky does not have in its list of allowed parameters (aurora, stars and dust on Harmonica and in the city). That list is only for Gearbox's editor: Harmonica's own layers use 135 values that are missing in it, and nothing in the running game was found that reads it. [data, code] The numbers of light, fog and air stay inside the range that Gearbox's own skies use. Sunlight goes down before the game swaps sun and moon in a dark gap at dusk, otherwise the evening would flash.
+
+## Every sky of the game
+
+All 23,502 levels of the game were read for their sky actors and zones [data, 0.15.0]. What came out of it:
+
+| Map | Sky | What the mod does |
+|---|---|---|
+| Kairos (`World_P`), Prison (`Intro_P`) | `ToD_World_P`, 5 regions + the city's own `ToD_City` | everything |
+| `Cowbell_P`, `Harmonica_P`, `VolcanoFortress_P`, `Banjo_P`, `Harp_P` | their own, with weathers | their own weathers, and the new ones |
+| `Cello_P`, `Mandolin1_P`, `Tuba_P`, `Raid1_P`, `Raid2_P` | their own, without weathers | the new ones |
+| `Viola_P` (Amara and the Vile Shadows) | `ToD_Viola_P`. Its forecast names the weathers of the grasslands, but the sky has none of them | the new ones, with the forecast as Gearbox meant it: rain is rain there |
+| Rooms: `VaultoftheDamned_P`, `Mandolin_CoS_P`, `Viola_ElpisVile_P`, 11 houses on `Banjo_P` | a base sky of their own without any forecast | nothing, as long as the world logic is on; before 0.15.0 it snowed in there |
+| Vaults, fortresses, the tower of the Timekeeper, Elpis | constant skies of their own | nothing |
+
+`tests/test_logic.py` holds this list (`LEVELS`).
+
+## When the game itself changes the sky
+
+Read in the 5,053 scripts and the missions of the game [data, 0.15.0]:
+
+- **It sets the clock**: `SetTimeOfDay` in the fight on Elpis (twice, five seconds apart), and four story missions through the fact `TimeOfDay`. Such a jump draws a new weather, and its light comes a minute late like after every jump. The mod sees that the clock stands more than 20 seconds of the day away from where it can have gone to, and does the same as after a jump of its own: light, the wanted weather again, a moment of rest for the friends' light. Only the clock itself is not set again, or a weather that the script has set together with the time would be thrown out. After a cutscene, a photo or a while without a body the clock may have stood or gone on, so anything in between is no leap. At most every five seconds, so another mod that sets the clock all the time does not make both work without end. A time that a mission sets counts; only frozen time, a loop and the real clock go before it. [sim]
+- **It swaps the base sky**: `TransitionToLayer` in the fights against the Timekeeper and in the volcano (second phase). A zone's weather belongs to the forecast of the base sky it has now, so from then on a mod that looks at the old one sees nothing, asks again and again, and gives up. `WorldBaseLayerOverrides` has one entry per zone (`WorldTimeOfDayActor`, or the name of the volume) [code: 148601a78, 1486075a6, 14571d786, 140d39748]; the mod reads it once a second, only outside of the open world. [sim]
+- **It switches the weather off**: one mission of the main story writes `transient.weather_enabled` = false, which clears all weathers once [code: 14604be93, 14604bf88]. A weather you have chosen comes back after a few seconds.
 
 ## What excludes what
 
@@ -117,7 +140,7 @@ Each touch of the game through the SDK costs about a hundredth of a millisecond,
 | Counted in the simulation (`tests/cost.py`) | per frame at 60 fps | longest frame |
 |---|---|---|
 | playing, with or without frozen time | 0.02 ms | 0.3 ms |
-| window open | 0.2 to 0.4 ms | 0.7 ms |
+| window open (most on the page Stories: 33 tiles with a switch each) | 0.2 to 0.4 ms | 0.7 ms |
 | opening a page for the first time | up to 4.3 ms, for 5 to 25 frames | 4.3 ms |
 | a click | | 0.2 ms |
 

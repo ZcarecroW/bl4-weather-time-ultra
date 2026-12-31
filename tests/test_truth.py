@@ -128,7 +128,7 @@ class TruthTest(unittest.TestCase):
 
     def more(self, game: se.Session, rng: random.Random) -> str:
         """What the other monkey does not know."""
-        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene", "mission", "boss"))
+        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene", "mission", "boss", "no body"))
         if what == "pause" and not game.guests:
             game.pause(rng.uniform(1, 90), 0.1, rng.random() < 0.8)
             if rng.random() < 0.4:                # a key while the menu is open
@@ -156,6 +156,12 @@ class TruthTest(unittest.TestCase):
             for _ in range(rng.randint(1, 2)):
                 game.sky.jump(rng.random())
                 game.run(rng.uniform(0.1, 6), 0.1)
+        elif what == "no body":                   # a long scene, or the way back to life
+            game.pc.Pawn, pawn = None, game.pc.Pawn
+            game.run(rng.choice((1, 5, 30, 90)), 0.1)
+            if rng.random() < 0.3:
+                game.sky.jump(rng.random())
+            game.pc.Pawn = pawn
         elif what == "boss" and game.sky.sky != "ToD_World_P":
             game.swap(rng.choice(("Phase_1", "Phase_2", "VotD_Vault")))
         elif what == "hitch":

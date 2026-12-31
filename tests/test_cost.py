@@ -33,7 +33,7 @@ class CostTest(unittest.TestCase):
         self.assertLess(paused, playing)
 
     def test_an_open_window_asks_only_a_share_of_its_buttons(self) -> None:
-        for tab in ("start", "weather", "lottery", "time", "settings"):
+        for tab in ("start", "weather", "stories", "lottery", "time", "settings"):
             with self.subTest(tab=tab):
                 bill = cost.Bill(cost.in_state(f"window open: {tab}"), 5.0)
                 self.assertLess(bill.average, 0.5, bill.names)

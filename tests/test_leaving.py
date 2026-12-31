@@ -48,6 +48,8 @@ class LeavingTest(unittest.TestCase):
         game.do(d.toggle_freeze, 5)
         game.do(lambda: d.tell("two_fronts" if "two_fronts" in game.part("story_book").BOOK else None), 5)
         game.do(lambda: d.choose("aurora"), 5)
+        game.do(lambda: d.rules.single("summer_storm", False).answer())
+        game.do(lambda: d.rules.singles("madness", False).answer())
         return game
 
     def ask_twice(self, game: se.Session) -> None:
@@ -96,6 +98,19 @@ class LeavingTest(unittest.TestCase):
         for sky in (game.sky, *game.guests):
             self.assertLess(abs(sky.now - untouched), 5 / 6730)
         self.assertEqual(game.part("daytime").phase(game.sky.now), "Day")
+
+    def test_in_the_middle_of_a_boss_fight(self) -> None:
+        """A base sky that a script has put over the map is not ours to take back; the weather below it is."""
+        game = se.Session(self.tmp, sky="ToD_Harmonica", guests=1)
+        game.do(lambda: game.director.choose("monsoon_dlc"), 5)
+        game.swap("Harmonica_Boss_Phase2")
+        game.sky.jump(0.6)
+        game.run(5)
+        game.package.take_out()
+        game.run(20)
+        self.assertEqual(game.sky.held, set())
+        self.assertEqual(game.zones[0].base, "Harmonica_Boss_Phase2")
+        self.assertFalse(game.sky.bTimeOfDayPaused)
 
     def test_a_file_the_game_holds_open_is_named(self) -> None:
         game = self.play()

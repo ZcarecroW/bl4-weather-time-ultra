@@ -1,6 +1,6 @@
 # Live test
 
-What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9 and P1 to P3 are new.
+What only the running game can show, most important first. Solo first, then with a friend. Version 0.12.0 was tried by the owner on 2026-12-30 ("everything seems to work"), and again later that day (stories: weathers changed too often and sometimes with a cut), except for the light, rows L1 to L11; these, N1 to N9, P1 to P3 and E1 to E7 are new.
 
 **Before:** copy your saves (`Documents/My Games/Borderlands 4/Saved/SaveGames`). Remove other weather or time mods. If something looks wrong: `Borderlands 4/OakGame/Binaries/Win64/Plugins/unrealsdk.log`, lines with `weather_time_ultra`.
 
@@ -20,6 +20,13 @@ What only the running game can show, most important first. Solo first, then with
 | P1 | Freeze time at noon, open the photo mode and pull its time slider to night | sky and world get dark and stay so; after leaving, it is noon again | whether the slider jumps back, and whether the ground stays bright |
 | P2 | "Make it night", then Escape within a second, wait ten seconds, go on | the world is dark two seconds later | |
 | P3 | Lottery with 1 minute, then five minutes of photo mode | the weather stays until you leave the photo mode | |
+| E1 | Stories, "All off" in all four kinds, then switch on two stories that fit the time of day; quiet time 1 | only these two begin, by turns | which other one came |
+| E2 | Switch a kind off, then click the dark field of one of its stories | a question with a third way "Only this story of its kind" | |
+| E3 | `Viola_P` (Amara and the Vile Shadows) with the weather file: Rain, then Aurora, then a story | it rains, there are northern lights | whether nothing falls although the fog changes |
+| E4 | Harmonica with the weather file: Aurora and Star ocean at night | northern lights, stars (before 0.15.0 they were missing there) | |
+| E5 | `Banjo_P`: Heavy snow, then go into a house | it does not snow in the house | which house |
+| E6 | The fight in the volcano with a chosen weather, second phase | the weather is there in both phases | `wtu` in the second phase |
+| E7 | A mission or fight that sets the clock (Elpis), with own speed or without | sky and world change together, your weather is back within two seconds | what stays bright |
 | N1 | Open the window | writing in the font of the game, in the language of the game, nothing cut off | a picture of the page |
 | N2 | Change the language of the game in Steam or the menu, open the window again | the window speaks it too | which language |
 | N3 | Point at ten buttons on different pages | the column on the right explains each | |

@@ -20,6 +20,10 @@
 - **A new setting that can get in the way of another one** gets its rule in `rules.py`, never a silent change: `tests/test_rules.py` tries random wishes in random states, and complains when something changes that was not announced, or when a wish has no effect. Values that never go together are not offered at all.
 - **A weather is a curve over the time of day** (`docs/how-it-works.md`, "A weather comes softly"): whoever moves the clock or asks for a weather goes through `World._comes` and `_lean`, or it comes with a cut. `tests/test_soft.py`.
 - **Rhythm of stories** (owner, 2026-12-30, after a test in the game): a weather stays about 3 minutes, counted from the moment it is fully there, scale 0.5 to 15; stories 15 to 25 minutes, fewer weathers; independent of the clock, with a switch; rare skies stay longer; within a chapter only the strength changes; after a storm always a calm weather. "Madness" is not quicker than the others.
+- **Which stories may begin** is `settings.told_stories()`: its kind is on, and its name is not in `stories_off`. Only names that are OFF are saved, so stories of a later version are on. Nobody is ever told a story he has switched off, unless he clicks it.
+- **Every level of the game and its sky** is listed in `tests/test_logic.py` (`LEVELS`), read out of the game on 2026-12-31. After a patch with a new map: read them again (BL4 modding skills, `bl4m-data` world.md 1), add the sky to `catalog.SKIES` and `build_pack.CYCLES`, and look whether it is a room (`catalog.HALLS`: no forecast, walls around it).
+- **The game sets the clock and swaps base skies too** (`World._leapt`, `World._look_for_swaps`). The referee knows both ("mission", "boss"). Whatever the game has done itself is never done once more, only completed.
+- **What a player reads is never the name of a layer** (`Director.shown_name`); who sees a weather is decided by the layer at this place, not by the look (`Pages._stripe`).
 - **Whoever changes the sky** must tell the light (`World._sky_changes`), or the world stays lit as before. `tests/test_light.py`.
 
 ## Decisions of the owner (interview of 2026-12-30)
@@ -30,6 +34,7 @@
 - Quiet time between stories "balanced" by default, adjustable. World logic on by default, can be switched off. Dense weather stays dense.
 - Control centre with tabs; messages only for own actions by default; continue after a restart by default. All of it adjustable.
 
+- Every single story can be switched on and off, not only the four kinds (2026-12-31).
 - After the first test in the game (2026-12-30, version 0.12.0: "everything seems to work"): all languages of the game, by default the one the game runs in; everything explained in the window itself, nobody should need a manual; settings that exclude each other are shown and the player decides; three times as many weathers and stories.
 
 - **The mod leaves nothing behind** (very important to the owner, 2026-12-30): no file besides the settings file, nothing in the save, everything given back when it goes. Every new feature is checked for that first and added to `tests/test_leaving.py`; the facts stand in `docs/how-it-works.md`.

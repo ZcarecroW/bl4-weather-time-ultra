@@ -137,8 +137,8 @@ class Rules:
         d, changes = self.d, []
         held = [(d.look, d.place[0], d.climate), *((look, WORLD, climate) for climate, look in s.region_looks().items())]
         for look, sky, climate in held if on and d.mode == HOLD else ():
-            shown = resolve(look, sky, climate, True, d.file) if look else None
-            if shown is not None and shown.look != look and LOOKS[look].needs_file <= d.file:
+            shown, free = (resolve(look, sky, climate, logic, d.file) if look else None for logic in (True, False))
+            if (shown.look != look if shown is not None else free is not None) and LOOKS[look].needs_file <= d.file:
                 changes.append(Change(d.t("change.logic_look", d.name(look), d.shown_name(shown))))
         return Question(d.t("logic"), lambda: s.put(s.world_logic, on), changes)
 
@@ -243,8 +243,9 @@ class Rules:
         return question
 
     # --- what waits ------------------------------------------------------------------------------------------------------------------
-    def waits(self, tab: str) -> list[tuple[str, str, Callable[[], Question | None]]]:
-        """Things on this page that are switched on and yet do nothing now: why, and the button that ends it, sometimes with a question."""
+    def waits(self, tab: str) -> list[tuple[str, str, Callable[[], Question | None] | None]]:
+        """Things on this page that are switched on and yet do nothing now: why, and the button that ends it, sometimes with a question.
+        No button: only going somewhere else helps."""
         d, found = self.d, []
         if tab == "stories":
             if s.stories_on.value and d.mode == HOLD and not d.teller.telling:
@@ -254,6 +255,8 @@ class Rules:
                 found.append((d.t("wait.frozen_story"), d.t("wait.run"), lambda: d.freeze(False)))
             if s.stories_on.value and not s.told_stories():
                 found.append((d.t("wait.none_on"), d.t("stories.all"), self.every_story))
+            elif d.no_sky_for_stories and not d.teller.telling:
+                found.append((d.t("wait.no_sky", d.no_sky()), "", None))
             elif d.nothing_to_tell and d.mode != HOLD:
                 found.append((d.t("wait.no_fit"), d.t("stories.now"), self.story))
         elif tab == "lottery" and s.lottery_on.value:

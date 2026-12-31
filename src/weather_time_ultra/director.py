@@ -44,6 +44,7 @@ DRESS_AGAIN = 60.0                                # a weather that has become an
 VEIL_AGAIN = 60.0                                 # seconds between two reminders of the colour over the picture of friends
 TRAVELS = 180.0                                   # so long friends may take to follow to another map
 RACING = 0.2                                      # so much of a day during one weather: it has to look good by day and by night
+TRIES = 3                                         # seconds in which the base sky waits for a weather that the game does not take back
 JOINED_WAIT = 12.0                                # a friend needs some seconds until his sky is there
 FREE, HOLD = "free", "hold"
 
@@ -77,6 +78,7 @@ class Director:
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
         self._story_at = self._pause_at = self._lost_at = 0.0
+        self._tries = 0                           # so often what was left has been tried after switching off, see pay
         self._stumbled = 0.0                      # the last look at the world was refused: until then there is no other one
         self._planned_for: tuple[bool, float] | None = None
         self._again_at = math.inf
@@ -258,6 +260,7 @@ class Director:
 
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
+        self._tries = 0
         attempt("remember", self.save)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if self._sky_there():
@@ -300,8 +303,12 @@ class Director:
         if self.world.holds_the_clock:
             self.world.run_free()
         if self.keeper.slots or self.world.base:                             # in the same order as in stop
+            self._tries += 1
             self.world.refresh_zones()
-            self._give_back(self.world.regions())
+            if self._tries <= TRIES:
+                self._give_back(self.world.regions())
+            else:                                 # the weather is not to be had: then at least the sky itself goes back
+                attempt("give back the weather", lambda: self._give_back(self.world.regions()))
             self.keeper.forget()
             self.world.set_base("", 5.0)
         self.world.lay(UNTOUCHED)

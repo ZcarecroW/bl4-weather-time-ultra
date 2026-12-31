@@ -252,7 +252,7 @@ class TogetherTest(unittest.TestCase):
         game.run(1.5)
         game.photo_time(23.0)
         game.run(200)
-        game.director.save(True)
+        game.director.save()
         self.assertLess(abs(se.SAVED["state"]["time"] - 0.4) * 1440, 10)
 
     def test_stories_follow_the_clock_only_when_they_should(self) -> None:
@@ -371,7 +371,7 @@ class TogetherTest(unittest.TestCase):
         game.do(lambda: director.wish(director.rules.lottery(True)), 5)
         game.run(310)
         self.assertEqual(director.lottery.current, "foggy")
-        director.save(True)
+        director.save()
         saved = dict(se.SAVED)
         left = director.lottery_left()
         again = se.Session(self.tmp, saved=saved)

@@ -63,7 +63,7 @@ class ReviewTest(unittest.TestCase):
         game.settings.lottery_on.value, game.settings.minutes.value = True, 10
         game.run(1.5)
         game.do(lambda: game.director.choose("rain"), 60)
-        game.director.save(True)
+        game.director.save()
         game = self.again()
         self.assertEqual((game.director.mode, game.director.look), ("hold", "rain"))
         self.assertEqual(game.director.minutes_left(), 9)
@@ -75,7 +75,7 @@ class ReviewTest(unittest.TestCase):
         game.settings.resume.value = False
         game.do(lambda: game.director.choose("rain", "snow"))
         game.do(lambda: game.director.freeze(True))
-        game.director.save(True)
+        game.director.save()
         self.assertEqual(se.SAVED["regions"], {"snow": "rain"})
         game = self.again()
         s = game.settings
@@ -85,7 +85,7 @@ class ReviewTest(unittest.TestCase):
     def test_regions_only_come_back_when_they_ruled(self) -> None:
         game = self.game()
         game.do(lambda: game.director.choose("rain", "snow"))
-        game.director.save(True)
+        game.director.save()
         self.assertEqual(self.again().director.mode, "hold")
         saved = dict(se.SAVED)
         saved["state"] = {**saved["state"], "held": False}

@@ -294,7 +294,7 @@ class SecondLookTest(unittest.TestCase):
     def test_back_to_normal_from_the_title_screen(self) -> None:
         game = self.game()
         game.do(lambda: game.director.choose("rain"), 40)
-        game.director.save(True)
+        game.director.save()
         saved = dict(se.SAVED)
         game = se.Session(self.tmp, saved=saved)
         game.pc.Pawn = None                       # the title screen
@@ -419,12 +419,12 @@ class SecondLookTest(unittest.TestCase):
         game.do(lambda: d.tell("the_long_night"), 1)
         d.teller._enter("deeper", d.played)       # time stands still in this part
         self.assertTrue(d.teller.time.stop)
-        d.save(True)
+        d.save()
         game = self.game(saved=dict(se.SAVED))
         d = game.director
         self.assertTrue(d.teller.time.stop)
         d.teller._enter("crack", d.played)        # a goal is not reached twice
-        d.save(True)
+        d.save()
         self.assertIsNone(self.game(saved=dict(se.SAVED)).director.teller.time)
 
     def test_a_message_after_a_long_look_at_the_window(self) -> None:

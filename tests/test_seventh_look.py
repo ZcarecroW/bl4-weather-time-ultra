@@ -340,7 +340,10 @@ class SeventhLook(Look):
             setattr(holder, name, fails)
             game.mod.disable()
             self.assertFalse(game.sky.bTimeOfDayPaused, name)
+            game.run(8, 0.1)                      # a weather that is not to be had holds the sky below it back for three seconds, not for ever
             self.assertEqual(game.director.world.base, "", name)
+            self.assertEqual([zone.base for zone in game.zones], [zone.StartLayer for zone in game.zones])
+            self.assertFalse(game.package.aftercare.get_active_count(), "and that is the end")
             self.assertTrue(standins.ERRORS)
             standins.ERRORS.clear()
 

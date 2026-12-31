@@ -15,7 +15,7 @@ from unrealsdk import logging
 from unrealsdk.hooks import Type
 from unrealsdk.unreal import BoundFunction, UObject, WrappedStruct
 
-from . import canvas, leaving, settings
+from . import canvas, carry_over, leaving, settings
 from .director import Director
 from .game import weather_files
 from .helpers import attempt, failed, guarded, problems
@@ -220,12 +220,13 @@ def report() -> list[str]:
         f"weather: {director.status()}",
         f"stories: {len(settings.told_stories())} of {len(BOOK)} may begin by themselves, {'on' if settings.stories_on.value else 'switched off'}",
         f"quiet stretches: {'on' if settings.quiet_on.value else 'off'}, now {director.lull or '-'}",
-        f"weather file: {'found' if director.file else 'not found'}",
+        f"weather file: {'not found' if not director.file else 'OF ANOTHER VERSION, please copy the one of this version over it' if director.old_file else 'found'}",
         f"friends without it: {attempt('ask what friends see', director.for_friends, otherwise='-')}",
         f"language: {director.t.language} (the game: {director.game_language}, setting: {settings.language.value})",
         f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "
         "the worst frame",
     ]
+    lines += [f"settings taken over: {line}" for line in mod.carried]
     lines += [f"file of this mod: {file}" for file in leaving.traces(mod.settings_file, __file__, weather_files())]
     for region in attempt("read the regions", world.regions, otherwise=[]):
         slot = director.keeper.slots.get(region.key)
@@ -254,6 +255,8 @@ def greet() -> None:
         settings.greeted.value = True
         settings.greeted.save()
         notice(director.t("say.hello", key))
+    elif director.old_file and settings.messages.value != settings.MESSAGES[-1]:                       # only the mod was updated, not the file beside it
+        notice(f"{director.t('file')}: {director.t('file.old')}")
 
 
 # --- the turn ------------------------------------------------------------------------------------------------------------------------
@@ -343,18 +346,35 @@ class OwnMod(Mod):
     """The SDK's mod, only with safer saving. A class, because the SDK saves for the first time while it loads the mod."""
 
     damaged = False
+    switched_off = False                          # by the player, says a file that only we could read
+    carried: tuple[str, ...] = ()                 # what had to be done with the settings of an older version
 
     def save_settings(self) -> None:
         """Never raises: else a wish would be carried out by half when the file cannot be written."""
         attempt("save the settings", settings.save_in_one_piece, self, super().save_settings)
 
     def load_settings(self) -> None:
-        """The SDK stops at the first impossible value of a file that was edited by hand, and the whole mod with it."""
+        """First the settings of an older version become those of this one (carry_over.py). And the SDK stops at the first impossible value, and the
+        whole mod with it."""
+        said, values = attempt("carry the settings over", carry_over.carry_over, self.settings_file, self.options, [bind.identifier for bind in self.keybinds],
+                               otherwise=((), None))
+        self.carried = tuple(said)
+        for line in said:
+            logging.info(f"[wtu] settings: {line}")
         try:
             super().load_settings()
         except Exception as error:  # noqa: BLE001 - the rest keeps its defaults
             failed("read the settings", error)
             self.damaged = True
+        if values is None:
+            return
+        for _path, option in carry_over.leaves(self.options):                  # the file could not be written, so the SDK has read the old one
+            option.value = values["options"].get(option.identifier, option.default_value)
+        for bind in self.keybinds:
+            bind.key = values.get("keybinds", {}).get(bind.identifier, bind.key)
+        self.switched_off = values.get("enabled") is False
+        if values.get("enabled") and not self.is_enabled:
+            self.enable()
 
 
 mod = build_mod(cls=OwnMod, options=settings.groups(BUTTONS), keybinds=KEYS, hooks=[every_frame], commands=[show_report], on_enable=on_enable,
@@ -362,5 +382,5 @@ mod = build_mod(cls=OwnMod, options=settings.groups(BUTTONS), keybinds=KEYS, hoo
 
 # New mods start switched off, and "nothing happens" is the most frequent complaint about mods for this game. Whoever puts the file into
 # the folder wants it: so it is on at the very first start, and when the settings are damaged. Else they decide, that is, the player.
-if not mod.is_enabled and mod.settings_file is not None and (mod.damaged or not settings.readable(mod.settings_file)):
+if not mod.is_enabled and mod.settings_file is not None and not mod.switched_off and (mod.damaged or not settings.readable(mod.settings_file)):
     mod.enable()

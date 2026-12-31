@@ -8,7 +8,7 @@
 .sky > svg.wide { --arc-wide: 1.65; }
 .sk-stars { opacity: var(--st); }
 .sk-aurora { opacity: var(--ao); }
-.sk-sun { transform: translate(calc((var(--sx) * var(--arc-wide, 1) + var(--arc-from, 0)) * 1px), calc(var(--sy) * 1px)); opacity: var(--so); }
+.sk-sun { transform: translate(calc((var(--sx) * var(--arc-wide, 1) + var(--arc-from, 0)) * 1px), calc(var(--sy) * 1px)) scale(var(--ss, 1)); opacity: var(--so); }
 .sk-moon { transform: translate(calc((var(--mx) * var(--arc-wide, 1) + var(--arc-from, 0)) * 1px), calc(var(--my) * 1px)) scale(var(--ms)); opacity: var(--mo); }
 .sk-front { opacity: var(--f3); }
 .sk-bolt { opacity: var(--bo); }

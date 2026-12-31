@@ -5,7 +5,7 @@ export type Rgb = [number, number, number];
 type Fall = [number, number, number, number];
 export interface Sky {
   c: number; w: number; rain?: Fall; snow?: Fall; dust?: Fall; pollen?: Fall; tint?: Rgb[]; scatter?: Rgb[]; fog?: Fall; bolt?: number;
-  aurora?: number[]; stars?: number[]; moon?: number[]; moonc?: Rgb; sun?: number; k?: number; sat?: Rgb; con?: Rgb; gain?: Rgb;
+  aurora?: number[]; stars?: number[]; moon?: number[]; moonc?: Rgb; sun?: number; low?: number; size?: number; black?: number; k?: number; sat?: Rgb; con?: Rgb; gain?: Rgb;
 }
 export type Region = 'grass' | 'snow' | 'desert' | 'crater' | 'prison' | 'home';
 export const FALLS = ['rain', 'snow', 'dust', 'pollen'] as const;
@@ -51,15 +51,20 @@ function kelvin(k: number): Rgb {
   return [r, g, b];
 }
 
+const band = (hour: number): Rgb[] => {
+  const at = Math.max(1, DAY.findIndex(([h]) => h >= hour)), [h0, ...before] = DAY[at - 1], [h1, ...after] = DAY[at];
+  return before.map((c, i) => mix(c, after[i], (hour - h0) / (h1 - h0)));
+};
+
 export interface Paint { vars: Record<string, string>; falls: { kind: FallKind; amount: number; colour: Rgb }[]; night: number; wind: number; bolt: number; dark: boolean }
 
 export function paint(sky: Sky, hour: number, region: Region = 'grass'): Paint {
   hour = ((hour % 24) + 24) % 24;
-  const at = Math.max(1, DAY.findIndex(([h]) => h >= hour));
-  const [h0, ...before] = DAY[at - 1], [h1, ...after] = DAY[at];
-  const [top, middle, low] = before.map((c, i) => mix(c, after[i], (hour - h0) / (h1 - h0)));
+  // a sun that stays low all day has the sky of early morning until noon, and that of late afternoon afterwards
+  const over = smooth(11.2, 13.6, hour), slow = sky.low !== undefined && hour > 6.9 && hour < 18.2;
+  const [top, middle, low] = slow ? band(6.9 + (hour - 6.9) * 0.12).map((c, i) => mix(c, band(18.2 - (18.2 - hour) * 0.12)[i], over)) : band(hour);
   const dim = sky.sun === undefined ? 1 : 0.12 + 0.88 * Math.sqrt(sky.sun);
-  const day = daylight(hour) * dim, warm = warmth(hour) * (sky.sun === undefined ? 1 : 0.5);
+  const day = daylight(hour) * dim, warm = Math.max(warmth(hour), slow ? 0.5 : 0) * (sky.sun === undefined ? 1 : 0.5);
   const sun = kelvin(sky.k ?? (warm > 0.3 ? 3600 : 5800));
 
   // the tint of the sky, by day and by night; 0.36 is what the game's own nights have
@@ -104,7 +109,9 @@ export function paint(sky: Sky, hour: number, region: Region = 'grass'): Paint {
 
   // sun from 6 to 20 o'clock, moon the rest: from left to right, highest in the middle
   const arc = (t: number): [number, number] => [140 + t * 1320, 640 - Math.sin(clamp(t) * Math.PI) * 500];
-  const [sx, sy] = arc((hour - 5.7) / 14.4), [mx, my] = arc((((hour - 19.4 + 24) % 24) / 11.2));
+  const way = (hour - 5.7) / 14.4, [sx, high] = arc(sky.low === undefined ? way : Math.min(way, 0.17) * (1 - over) + Math.max(way, 0.83) * over);
+  const sy = sky.low === undefined ? high : Math.max(high, 640 - 520 * Math.sin((sky.low * Math.PI) / 180));
+  const [mx, my] = arc((((hour - 19.4 + 24) % 24) / 11.2));
   const moon = sky.moon ? mix([sky.moon[1], 0, 0], [sky.moon[0], 0, 0], daylight(hour))[0] : 1;
   const out: Record<string, string> = {
     s1: css(grade(heavens[0])), s2: css(grade(mix(heavens[0], heavens[1], 0.5))), s3: css(grade(heavens[1])), s4: css(grade(mix(heavens[1], heavens[2], 0.55))), s5: css(grade(heavens[2])),
@@ -113,7 +120,7 @@ export function paint(sky: Sky, hour: number, region: Region = 'grass'): Paint {
     ink: css(mix([0.05, 0.07, 0.14], [0.02, 0.03, 0.08], 1 - day)), lamp: css(grade(mix([1, 0.62, 0.22], [1, 0.82, 0.42], 1 - day))),
     cl: css(grade(cloud)), cls: css(grade(cloudLow)), fog: css(grade(mist)), f1: (thick * 0.82).toFixed(2), f2: (thick * 0.6).toFixed(2), f3: (thick * 0.34).toFixed(2),
     st: stars.toFixed(2), au: css(grade(mix(aurora, [1, 1, 1], 0.12))), au2: css(grade([aurora[2] * 0.6 + 0.3, aurora[0] * 0.6, aurora[1] * 0.5 + 0.5])), ao: clamp(glow / 7).toFixed(2),
-    sx: sx.toFixed(0), sy: sy.toFixed(0), so: (hour > 5 && hour < 20.8 ? clamp(1.15 - grey * 0.85 - thick * 0.6) : 0).toFixed(2), sc: css(grade(mix(sun, [1, 1, 0.86], 0.45))), sd: dim < 0.6 ? '1' : '0',
+    sx: sx.toFixed(0), sy: sy.toFixed(0), so: (hour > 5 && hour < 20.8 ? clamp(1.15 - grey * 0.85 - thick * 0.6) : 0).toFixed(2), sc: css(grade(mix(sun, [1, 1, 0.86], 0.45))), sd: sky.black ? '1' : '0', ss: clamp((sky.size ?? 4) / 6, 1, 3.2).toFixed(2),
     mx: mx.toFixed(0), my: my.toFixed(0), mo: (hour > 19 || hour < 6.6 ? clamp(1.1 - grey * 0.7 - thick * 0.6) * clamp(moon * 3) : 0).toFixed(2), ms: (0.8 + clamp(moon, 0, 5) * 0.32).toFixed(2),
     bo: (sky.bolt ?? 0) > 0.6 ? '1' : '0', mc: css(grade(mix(sky.moonc ?? [0.86, 0.9, 1], [1, 1, 1], 0.12))),
   };

@@ -30,9 +30,10 @@ def strange(layer: str, night: bool) -> float:
     """How far a sky is from an ordinary clear one, in the numbers of its recipe: colours, light, what falls, what shines. No matter of
     taste, only a lower limit: whoever stays below it is an ordinary sky with a tint."""
     recipe = recipe_of(layer)
+    own = recipes.values_of(recipe)
 
     def value(name: str, usual: Any) -> Any:
-        found = recipe.values.get(name, usual)
+        found = own[name] if name in recipe.values else usual
         return found[night] if isinstance(found, tuple) and len(found) == 2 else found
 
     def colour(name: str, usual: tuple[float, ...]) -> float:
@@ -51,7 +52,8 @@ def strange(layer: str, night: bool) -> float:
             found += 1.0                          # no moon at all
     else:
         found += abs(value("sun_kelvin", 5500) - 5500) / 4000 + value("sun_shafts", 1.0) / 8.0 + (0.8 if value("sun_power", 5000.0) < 1000 else 0.0)
-        found += min(1.0, max(value("sky_sphere", 2.12) - 2.12, 0.0) / 3.0) + 2.0 * max(value("exposure", 0.23) - 0.23, 0.0)
+        dim = 25.0 / value("sun_power", 9000.0)   # what shines in the sky is as bright as by night, but the sun is not
+        found += min(2.0, dim * value("aurora", 0.25)) + min(1.5, dim * max(value("sky_sphere", 2.12) - 2.12, 0.0) / 2.0) + (0.6 if "sun_low" in recipe.values else 0.0) + 2.0 * max(value("exposure", 0.23) - 0.23, 0.0)
     found += 3.0 * (1.0 - sum(value("saturation", (1, 1, 1))[:3]) / 3) + 2.0 * (sum(value("contrast", (1, 1, 1))[:3]) / 3 - 1.0)
     falls = {"snow": "snow_colour", "rain": "rain_colour", "sand": "sand_colour", "pollen": "pollen_colour"}
     return found + sum(0.8 for what, tint in falls.items() if value(what, 0.0) > 0.05 and tint in recipe.values) + min(1.0, value("dry_lightning", 0.0)) \
@@ -162,13 +164,15 @@ class WondersTest(unittest.TestCase):
     # --- whole evenings
     def evening(self, game: se.Session, minutes: float) -> dict[str, Any]:
         d, wonders, day = game.director, game.part("wonders"), game.part("daytime")
-        seen: dict[str, Any] = {"seconds": 0, "everyday": 0, "dull": 0, "between": 0, "looks": [], "after": []}
+        seen: dict[str, Any] = {"seconds": 0, "everyday": 0, "dull": 0, "between": 0, "neutral": 0, "looks": [], "after": []}
         for _ in range(round(minutes * 30)):
             game.run(2, 0.1)
             here = game.sky.weather.get(d.place[1], "")
             own = not game.director.world.base
             seen["seconds"] += 2
-            seen["everyday"] += 2 * (here in wonders.EVERYDAY and own or not d.ruling)
+            washes = here == "WTU_Neutral"        # seven seconds that take colours out of the world before a weather of the game follows
+            seen["neutral"] += 2 * washes
+            seen["everyday"] += 2 * (here in wonders.EVERYDAY and own and not washes or not d.ruling)
             seen["dull"] += 2 * wonders.ordinary(d.ruling, d._spot, "night" if day.is_night(game.sky.now) else "day")
             seen["between"] += 2 * (not d.teller.telling)
             if not seen["looks"] or seen["looks"][-1] != d.ruling:
@@ -185,6 +189,7 @@ class WondersTest(unittest.TestCase):
                 game.run(90)
                 seen = self.evening(game, 45)
                 self.assertEqual(seen["everyday"], 0, seen["looks"])
+                self.assertLess(seen["neutral"] / seen["seconds"], 0.02, seen["looks"])
                 self.assertLess(seen["dull"] / seen["seconds"], 0.05, seen["looks"])
                 self.assertGreater(len(set(seen["looks"])), 6)
                 self.assertTrue(seen["between"] > 300 if quiet else seen["between"] == 0, seen["between"])

@@ -1,0 +1,109 @@
+{
+    "options": {
+        "Weather": {
+            "Change of weather (seconds)": 49,
+            "Keep a chosen weather (minutes)": 72,
+            "World logic": false,
+            "Similar sky for friends without the weather file": false,
+            "Colour veil for friends without the weather file": true
+        },
+        "Time": {
+            "Freeze time": true,
+            "The day goes on": false,
+            "Clock": "Loop between two times",
+            "Speed of the day": 24.0,
+            "Speed of the night": 24.0,
+            "Leave out": "The day",
+            "Loop from": 9.5,
+            "Loop to": 9.5,
+            "Speed of the loop": 24.0,
+            "Rewind and fast forward (hours per second)": 2.5
+        },
+        "Stories": {
+            "Weather stories": false,
+            "Quiet stretches between stories": false,
+            "Quiet time between stories (minutes)": 37,
+            "Stories: each weather stays (minutes)": 6.25,
+            "Stories follow the clock": true,
+            "Stories: Nature": false,
+            "Stories: Dread": false,
+            "Stories: Cosmic": false,
+            "Stories: Madness": false
+        },
+        "Lottery": {
+            "Weather lottery": true,
+            "Lottery as a playlist": true,
+            "Lottery: at least (minutes)": 49,
+            "Lottery: at most (minutes)": 49
+        },
+        "General": {
+            "Language": "\u0e44\u0e17\u0e22 (Thai)",
+            "Messages": "None",
+            "Ask before other settings change": false,
+            "Continue after a restart": false
+        },
+        "Remove the mod": {},
+        "state": {
+            "story": {
+                "recent": [
+                    "summer_storm"
+                ],
+                "after": "",
+                "clock": false,
+                "story": "summer_storm",
+                "beat": "still",
+                "look": "forest_light",
+                "drawn": "forest_light",
+                "left": 246.0,
+                "pace": 1.107,
+                "bold": 1.15,
+                "hands_off": false
+            },
+            "held": false,
+            "time": 0.3045
+        },
+        "lottery_tickets": {
+            "aurora": 3,
+            "heavy_rain": 2,
+            "noir": 1
+        },
+        "favourites": [
+            "noir",
+            "aurora",
+            "blood_moon",
+            "snow"
+        ],
+        "regions": {
+            "grass": "aurora",
+            "snow": "heavy_snow",
+            "desert": "heavy_dust"
+        },
+        "stories_off": [
+            "summer_storm",
+            "black_sun"
+        ],
+        "greeted": true
+    },
+    "keybinds": {
+        "Open the window": "F7",
+        "Open the window (controller)": null,
+        "Freeze time / let it run": null,
+        "Rewind time (hold)": null,
+        "Fast forward time (hold)": null,
+        "Day / night": null,
+        "Next weather": "N",
+        "Previous weather": null,
+        "Surprise me": null,
+        "The game's own weather": null,
+        "Tell a story": null,
+        "Favourite 1": null,
+        "Favourite 2": null,
+        "Favourite 3": null,
+        "Favourite 4": null,
+        "Save as favourite 1": null,
+        "Save as favourite 2": null,
+        "Save as favourite 3": null,
+        "Save as favourite 4": null
+    },
+    "enabled": true
+}

@@ -5,8 +5,9 @@ Knows no game functions, only a ``Sky`` that can be asked. What it takes care of
 - a player without the weather file ignores a name he does not know and keeps the weather before. So the new one is asked for, a moment
   later the closest vanilla one, and then the new one again. He moves to the vanilla one and stays there. Everybody else is on the way to
   the new one already, and the game remembers only the last weather that waits: nobody who has the file sees the vanilla one in between;
-- some new weathers colour the snow or take the colours out of the picture. Before a vanilla weather follows, a neutral one sets
-  everything back;
+- most new weathers colour something that a vanilla weather does not state: the snow, the picture, the edges of the figures. Before one of those
+  follows, a neutral one takes that back. It has to arrive first: the game plays one weather after another and remembers only the last one that
+  waits, so whatever is asked for too early takes the place of the neutral one, and the colours stay;
 - a layer the game never shows (file missing after all) is given up after three tries instead of asking for ever, and so is the closest
   vanilla weather that stood in for it.
 """
@@ -21,7 +22,9 @@ from .catalog import LEAVES_TRACES, RESET_LAYER, Shown
 
 HAND_OVER = 0.8                                   # seconds between the vanilla weather and the new one: enough for one update to every guest
 BEGINS = 0.3                                      # and before that, until the new one has begun here
-RESET_FADE, RESET_WAIT = 6.0, 7.0
+RESET_FADE, RESET_WAIT = 6.0, 7.0                 # the neutral weather: how quickly it comes at best, and until it has done its work
+RESET_MOST = 20.0
+PATIENCE = 60.0                                   # and so much longer it is waited for at most
 CHECK_AFTER = 4.0
 TRIES = 3
 
@@ -41,10 +44,23 @@ class Region:
 
 class Sky(Protocol):
     def request(self, region: Region, layer: str, fade: float) -> bool: ...
-    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0) -> None: ...
+    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0, seen: bool = True) -> None: ...
+    def arrives_in(self) -> float: ...            # seconds until the last weather asked for is there, with the one before it that is still on its way
 
 
 _NOTHING = Shown("")
+
+
+def _washes(layer: str) -> bool:
+    """Every weather of the file states all colours itself. So the neutral one takes back what others have left, and so does each one without colours of
+    its own; but only when it has arrived."""
+    return layer.startswith("WTU_") and layer not in LEAVES_TRACES
+
+
+def washing(fade: float) -> float:
+    """Seconds in which the neutral weather arrives. Slower when everything goes slowly: many new weathers hold the sun near the horizon, and it
+    travels back in this time."""
+    return min(max(0.6 * fade, RESET_FADE), RESET_MOST)
 
 
 @dataclass
@@ -57,8 +73,8 @@ class _Slot:
     fade: float = 20.0
     tries: int = 0
     lost: int = 0                                 # so often the game has thrown out the closest vanilla weather before the new one followed
-    was: str = ""                                 # the weather before the neutral one,
-    clean_at: float = 0.0                         # and until when its colours are still on their way out
+    stain: str = ""                               # the last weather whose colours nothing has taken back yet
+    clean_at: float = 0.0                         # when the weather asked last has done that, if it is one that does: see _washes
 
 
 @dataclass
@@ -67,7 +83,7 @@ class Keeper:
     slots: dict[tuple[str, str], _Slot] = field(default_factory=dict)
     refused: set[tuple[str, str]] = field(default_factory=set)               # (sky, layer) the game does not know
     here: set[tuple[str, str]] = field(default_factory=set)                  # regions that are loaded now
-    clean_at: float = 0.0                         # until then the neutral sky stays, see clean()
+    _left: float = 0.0                            # seconds until everything has arrived, at the beginning of this turn: the same for every region
 
     def forget(self) -> None:
         """New map: the game has forgotten everything."""
@@ -77,17 +93,17 @@ class Keeper:
         """After a jump of the clock, or when somebody joined: ask for everything once more, at once. After a jump the game has thrown everything
         out, and the new weather begins again. When somebody joins it is there already: then the vanilla one is to be seen for a moment."""
         for slot in self.slots.values():
-            if slot.asked == RESET_LAYER and slot.was and (slot.steps or slot.want is _NOTHING):
+            if slot.asked == RESET_LAYER and slot.stain and (jumped or slot.steps or slot.want is _NOTHING):
                 if not jumped:
                     continue                      # what follows is asked for in a moment anyway
-                slot.asked = slot.was             # the neutral one was thrown out before it had done its work
+                slot.asked = slot.stain           # the neutral one was thrown out before it had done its work
             if slot.want is not None and slot.want.layer:
-                slot.steps, slot.next_at, slot.tries = self._way(slot.asked, slot.want, min(slot.fade, 3.0), True, jumped), 0.0, 0
+                slot.steps, slot.next_at, slot.tries = self._way(slot, slot.want, min(slot.fade, 3.0), True, jumped), 0.0, 0
 
-    def _way(self, old: str, want: Shown, fade: float, repeat: bool = False, begins: bool = True) -> list[tuple[str, float, float]]:
-        steps = []
-        if old in LEAVES_TRACES and not want.layer.startswith("WTU_"):
-            steps.append((RESET_LAYER, RESET_FADE, RESET_WAIT))
+    def _way(self, slot: _Slot, want: Shown, fade: float, repeat: bool = False, begins: bool = True) -> list[tuple[str, float, float]]:
+        steps, old = [], slot.asked
+        if slot.stain and not want.layer.startswith("WTU_"):
+            steps.append((RESET_LAYER, washing(fade), washing(fade) + 1.0))
         new = want.layer.startswith("WTU_")
         if new and self.guests and want.plain and (repeat or old != want.plain):
             if begins:
@@ -97,7 +113,7 @@ class Keeper:
         return steps
 
     def step(self, now: float, wanted: Iterable[tuple[Region, Shown | None]], fade: float, sky: Sky) -> None:
-        wanted = list(wanted)
+        wanted, self._left = list(wanted), sky.arrives_in()
         self.here = {region.key for region, _want in wanted}
         for region, want in wanted:
             slot = self.slots.setdefault(region.key, _Slot())
@@ -108,19 +124,22 @@ class Keeper:
                     self._let_go(region, slot, fade, sky, now)
                 continue
             if slot.want is None or slot.want.layer != want.layer:
-                slot.steps, slot.tries = self._way(slot.asked, want, fade) if not want.layer == slot.asked == RESET_LAYER else [], 0
-                slot.next_at = slot.clean_at if slot.asked == RESET_LAYER and not want.layer.startswith("WTU_") else 0.0
+                # one that washes is on its way already: that is enough
+                waits = not self._settle(region, slot, now) and _washes(slot.asked) and not want.layer.startswith("WTU_")
+                slot.steps, slot.tries = self._way(slot, want, fade) if not want.layer == slot.asked == RESET_LAYER else [], 0
+                if waits:
+                    slot.steps = slot.steps[1:]
+                slot.next_at = slot.clean_at if waits else 0.0
                 slot.fade = fade
             slot.want = want
             self._work(region, slot, now, sky)
 
     def _let_go(self, region: Region, slot: _Slot, fade: float, sky: Sky, now: float) -> None:
         slot.want, slot.steps = _NOTHING, []      # not None: this slot still has something to give back
-        if slot.asked in LEAVES_TRACES and slot.asked != RESET_LAYER:
-            sky.request(region, RESET_LAYER, RESET_FADE)
-            slot.was, slot.asked, slot.next_at = slot.asked, RESET_LAYER, now + RESET_WAIT
-            slot.clean_at = slot.next_at
-            return                                # the next call after the wait gives the sky back
+        if not self._settle(region, slot, now):
+            if slot.asked != RESET_LAYER:
+                self._next_step(region, slot, now, sky, (RESET_LAYER, washing(fade), 0.0))
+            return                                # the first call after it has arrived gives the sky back
         if now < slot.next_at:
             return
         if slot.asked:
@@ -131,9 +150,11 @@ class Keeper:
         if slot.steps:
             if now < slot.next_at:
                 return
+            if slot.want is not None and not slot.want.layer.startswith("WTU_") and _washes(slot.asked) and not self._settle(region, slot, now):
+                return                            # what follows would take the place of the one that takes the colours back
             if slot.want is not None and slot.asked == slot.want.plain and region.shown.casefold() != slot.asked.casefold() and slot.lost < TRIES:
                 slot.lost += 1                    # else a friend without the weather file would keep what the game has drawn
-                slot.steps = self._way(slot.asked, slot.want, slot.fade, True)
+                slot.steps = self._way(slot, slot.want, slot.fade, True)
             self._next_step(region, slot, now, sky)
             return
         if region.shown.casefold() == slot.asked.casefold():
@@ -145,32 +166,38 @@ class Keeper:
         if slot.tries >= TRIES:
             self.refused.add((region.sky, slot.asked))
             sky.give_back(region, slot.asked, 5.0)
-            slot.want, slot.steps, slot.asked, slot.tries = None, [], "", 0
+            slot.want, slot.steps, slot.asked, slot.tries, slot.stain = None, [], "", 0, ""
             return
         assert slot.want is not None
         # the game has drawn another one. The whole way again: a friend without the weather file has that one now, too
-        slot.steps = self._way(slot.asked, slot.want, min(slot.fade, 5.0), True)
+        slot.steps = self._way(slot, slot.want, min(slot.fade, 5.0), True)
         self._next_step(region, slot, now, sky)
 
-    @staticmethod
-    def _next_step(region: Region, slot: _Slot, now: float, sky: Sky) -> None:
-        layer, fade, wait = slot.steps.pop(0)
+    def _settle(self, region: Region, slot: _Slot, now: float) -> bool:
+        """Whether nothing of an earlier weather is left in the world. The game plays one weather after another, and after a jump of the clock it draws
+        one of its own first: so what matters is when everything that was asked for has really arrived."""
+        if slot.stain and ((region.sky, RESET_LAYER) in self.refused or _washes(slot.asked) and now >= slot.clean_at
+                           and (self._left <= 0.5 or now >= slot.clean_at + PATIENCE)):
+            slot.stain = ""
+        return not slot.stain
+
+    def _next_step(self, region: Region, slot: _Slot, now: float, sky: Sky, step: tuple[str, float, float] | None = None) -> None:
+        layer, fade, wait = step or slot.steps.pop(0)
+        self._settle(region, slot, now)
         sky.request(region, layer, fade)
-        if layer == RESET_LAYER:
-            slot.was, slot.clean_at = slot.asked if slot.asked in LEAVES_TRACES else "", now + RESET_WAIT
+        if layer in LEAVES_TRACES:
+            slot.stain = layer
+        if _washes(layer):                        # it has to be there before anything else is asked for, or that takes its place in the queue
+            slot.clean_at = now + max(wait, fade + 1.0, sky.arrives_in() + 1.0)
         slot.asked, slot.asked_at, slot.next_at = layer, now, now + wait
 
-    def clean(self, now: float, regions: Iterable[Region], sky: Sky) -> bool:
+    def clean(self, now: float, regions: Iterable[Region], sky: Sky, fade: float) -> bool:
         """Before another base sky comes: weathers that colour the world are followed by the neutral one, and that has to be seen first,
         also when the clock jumps meanwhile. True when nothing of them is left."""
-        here = list(regions)
-        slots = [slot for region in here if (slot := self.slots.get(region.key)) is not None]
-        if any(slot.asked in LEAVES_TRACES for slot in slots):
-            self.clean_at = now + RESET_WAIT
-        self.clean_at = max(self.clean_at, *(slot.clean_at for slot in slots if slot.asked == RESET_LAYER), 0.0)
-        if now >= self.clean_at:
+        here, self._left = list(regions), sky.arrives_in()
+        if all([self._settle(region, slot, now) for region in here if (slot := self.slots.get(region.key)) is not None]):
             return True
-        self.step(now, [(region, Shown(RESET_LAYER)) for region in here], RESET_FADE, sky)
+        self.step(now, [(region, Shown(RESET_LAYER)) for region in here], washing(fade), sky)
         return False
 
     @property
@@ -183,13 +210,16 @@ class Keeper:
         here = {region.key for region in regions}
         return any(slot.asked for key, slot in self.slots.items() if key not in here)
 
-    def give_all_back(self, regions: Iterable[Region], sky: Sky) -> None:
-        """The mod is switched off, or another base sky comes: no time for a slow way back, the game itself has to end the last weather. A
-        region that is not loaded now cannot be told anything: its slot stays, and it is given back when it is there again."""
+    def give_all_back(self, regions: Iterable[Region], sky: Sky, gone: bool = True) -> None:
+        """The mod is switched off (``gone``), or another base sky comes: no time for a slow way back, the game itself has to end the last weather.
+        Under another base sky nobody sees it any more, and the colours it leaves are the business of ``clean`` or of the next new weather. A region
+        that is not loaded now cannot be told anything: its slot stays, and it is given back when it is there again."""
         for region in regions:
             slot = self.slots.pop(region.key, None)
             if slot is not None and slot.asked:
-                if slot.asked in LEAVES_TRACES or slot.asked == RESET_LAYER:
+                if not gone:
+                    sky.give_back(region, slot.asked, 5.0, seen=False)
+                elif slot.stain or slot.asked == RESET_LAYER:
                     sky.give_back(region, RESET_LAYER, 2.0, RESET_WAIT)
                 else:
                     sky.give_back(region, slot.asked, 5.0)

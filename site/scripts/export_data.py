@@ -29,7 +29,8 @@ WORDS = {tongue: words_of(tongue) for tongue in TONGUES}
 RECIPES = {recipe.name: recipe for recipe in recipes.ALL}
 REGIONS = {"Grasslands_Default_Cycle": "grass", "Grasslands_Start": "grass", "Mountains_Default_Cycle": "snow", "Mountains_Fortress_Default_Cycle": "snow",
            "Shattered_Lands_Default_Cycle": "desert", "Shattered_Lands_Crater_Default_Cycle": "crater", "Prison_Intro": "prison", "Return_From_Elpis": "home"}
-CLOUDS = {"fair": 0.25, "pollen": 0.35, "fog": 0.7, "rain_light": 0.6, "rain": 0.8, "rain_heavy": 1.0, "snow": 0.75, "snow_heavy": 1.0, "dust": 0.45, "dust_heavy": 0.8}
+CLOUDS = {"fair": 0.25, "pollen": 0.35, "fog": 0.7, "rain_light": 0.6, "rain": 0.8, "rain_heavy": 1.0, "snow": 0.75, "snow_heavy": 1.0, "dust": 0.45, "dust_heavy": 0.8,
+          "dust_light": 0.3, "desert": 0.25, "desert_fog": 0.6, "poison": 0.5, "crater": 0.7, "peaks": 0.3, "snow_light": 0.55, "blood": 0.55, "city": 0.35}
 # The game's own weathers have no recipe here. Their look, in the same terms, as somebody who has seen them would describe it.
 OWN = {
     "blood_rain": ("rain", "rain_heavy", {"rain": 0.8, "rain_colour": (0.62, 0.02, 0.02, 0), "sky_tint": ((0.8, 0.3, 0.28), (0.36, 0.1, 0.1)),
@@ -62,10 +63,12 @@ def sky(name: str) -> dict[str, Any]:
         carrier, clouds, own = OWN[name]
     else:
         recipe = RECIPES[look.layer if look.needs_file else look.classic]
-        carrier, clouds, own = recipe.carrier, recipe.clouds, recipe.values
+        middle = recipes.values_of(recipe)        # of what swings
+        carrier, clouds, own = recipe.carrier, recipe.clouds, {short: middle.get(short, value) for short, value in recipe.values.items()}
     values = {**recipes.NEUTRAL, **recipes.CARRIERS[carrier], **own}
     scale = STRENGTH.get(name, 1.0)
-    found: dict[str, Any] = {"c": CLOUDS[clouds], "w": round(max(map(float, pair(values["wind"]))), 2)}
+    bare = not any(values["area3"]) and not any(values["area4"])
+    found: dict[str, Any] = {"c": 0.05 if bare else CLOUDS[clouds], "w": round(max(map(float, pair(values["wind"]))), 2)}
     for short, key, tint in (("rain", "rain", "rain_colour"), ("snow", "snow", "snow_colour"), ("dust", "sand", "sand_colour"), ("pollen", "pollen", "pollen_colour")):
         if amount := max(map(float, pair(values[key]))) * scale:
             found[short] = [round(amount, 2), *colour(values[tint])]
@@ -84,9 +87,18 @@ def sky(name: str) -> dict[str, Any]:
     if "elpis" in own:
         found["moon"] = [float(part) for part in pair(own["elpis"])]
     if "moon_colour" in own:
-        found["moonc"] = [round(part / 255, 3) for part in own["moon_colour"]]
-    if "sun_power" in own:
-        found["sun"] = round(min(1.0, float(pair(own["sun_power"])[0]) / 1256.0), 3)
+        found["moonc"] = [round(part / 255, 3) for part in pair(own["moon_colour"])[1]]
+    # how dark the sky is by day. The camera of the game makes up for a weak sun, down to some 60 lux; thin air is black behind any sun
+    air, lux = float(pair(own.get("sky_scatter_scale", 1.0))[0]), float(pair(own.get("sun_power", 9000.0))[0])
+    dark = min(next((value for limit, value in ((0.006, 0.02), (0.012, 0.1), (0.017, 0.3)) if air <= limit), 1.0), lux / 600.0 if lux <= 60 else 1.0)
+    if dark < 1.0:
+        found["sun"] = round(dark, 3)
+    if own.get("disc_colour") == (0.0, 0.0, 0.0):
+        found["black"] = 1
+    if "sun_low" in own:
+        found["low"] = own["sun_low"]
+    if (size := pair(own.get("sun_size", 0.5))[0]) > 4:
+        found["size"] = size
     if "sun_kelvin" in own:
         found["k"] = int(max(map(float, pair(own["sun_kelvin"]))))
     for short, key in (("sat", "saturation"), ("con", "contrast"), ("gain", "gain")):

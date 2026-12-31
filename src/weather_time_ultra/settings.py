@@ -10,7 +10,7 @@ from typing import Any
 
 from mods_base import BoolOption, GroupedOption, HiddenOption, NestedOption, SliderOption, SpinnerOption
 
-from . import catalog, lottery
+from . import carry_over, catalog, lottery
 from .stories import THEMES, finite
 from .story_book import BOOK
 from .words import LANGUAGES
@@ -64,8 +64,9 @@ favourites = HiddenOption("favourites", ["clear", "heavy_rain", "aurora", "golde
 regions = HiddenOption("regions", {})             # climate -> look, for the open world
 stories_off = HiddenOption("stories_off", [])     # single stories that may not begin by themselves; so those of a later version are on
 greeted = HiddenOption("greeted", False)
+format_number = HiddenOption(carry_over.KNOWN, carry_over.FORMAT)     # how the values above are meant: see carry_over.py
 
-HIDDEN = (state, tickets, favourites, regions, stories_off, greeted)
+HIDDEN = (state, tickets, favourites, regions, stories_off, greeted, format_number)
 SHOWN = (language, messages, ask_first, resume, carry, world_logic, similar, veil, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
          loop_speed, scrub, stories_on, quiet_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites,
          regions, stories_off)

@@ -49,7 +49,7 @@ class ReviewTest(unittest.TestCase):
         asked: list[tuple[float, str]] = []
         real = game.sky.ask
         game.sky.ask = lambda base, forecast: (asked.append((game._now - begun, forecast.layer)), real(base, forecast))[1]
-        game.do(lambda: game.director.choose("red_night"), 30)
+        game.do(lambda: game.director.choose("red_night"), 60)
         layers = [layer for _at, layer in asked]
         self.assertIn("WTU_Neutral", layers)
         neutral, combination = (next(at for at, layer in asked if layer == name) for name in ("WTU_Neutral", "Global_BLOODRAIN"))

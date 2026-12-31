@@ -33,6 +33,14 @@ What only the running game can show, most important first. Solo first, then with
 | P1 | Freeze time at noon, open the photo mode and pull its time slider to night | sky and world get dark and stay so; after leaving, it is noon again | whether the slider jumps back, and whether the ground stays bright |
 | P2 | "Make it night", then Escape within a second, wait ten seconds, go on | the world is dark two seconds later | |
 | P3 | Lottery with 1 minute, then five minutes of photo mode | the weather stays until you leave the photo mode | |
+| R1 | **Update from an older version:** note three settings, replace both files, start | everything as before; `wtu` says "settings taken over" at most once, at the first start | send the old `weather_time_ultra.json` |
+| R2 | Replace only the mod, not the weather file | a short message at the start; Settings names it in yellow | |
+| R3 | Noon, clear, then "Giant sun" | the sun travels down to the horizon within the seconds of the change, without jerks; huge disc behind the mountains; warm around it, blue above | is the way of the sun beautiful or disturbing? too fast? |
+| R4 | Noon: Aurora, Ocean of stars, Solar eclipse, Thin air | northern lights and stars can be seen by day, the eclipse is dark with a bright ring; the ground is not black | too bright, too dark, or nothing to be seen: which one |
+| R5 | Thunder fury for five minutes with running time | the rain swells and calms down, the sound with it, once in about three minutes | whether one notices it at all |
+| R6 | Vaporwave, Red giant, Golden hour, Western, Blood moon, Neon rain, one after another | each has two colours, a light side and a shade; none looks like a coloured filter | name + what is wrong |
+| R7 | One of them, then "The game decides". Also Noir, and five seconds later Rain | after a minute everything is as before: sun high, edges of figures white, clouds white; look in the mountains above all | what stays |
+| R8 | Fight at Red giant or Eclipse | enemies can be seen well | where not |
 | E1 | Stories, "All off" in all four kinds, then switch on two stories that fit the time of day; quiet time 1 | only these two begin, by turns | which other one came |
 | E2 | Switch a kind off, then click the dark field of one of its stories | a question with a third way "Only this story of its kind" | |
 | E3 | `Viola_P` (Amara and the Vile Shadows) with the weather file: Rain, then Aurora, then a story | it rains, there are northern lights | whether nothing falls although the fog changes |

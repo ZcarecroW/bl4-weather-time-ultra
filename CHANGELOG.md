@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.17.0-alpha (2026-12-31)
+
+**The new weathers got a sun, depth and movement, and your settings survive every update by themselves.** Replace both files, the mod and the weather file. Tested in the simulation only: nobody has seen the new skies in the running game yet.
+
+- **All 130 new weathers reworked from the ground up**, this time with a drawing of each one from its real numbers. It showed what the numbers alone had hidden: by day many looked like the same blue sky with a tint, an "eclipse" was a bright noon, and northern lights could not be seen beside a full sun.
+  - **The sun stands where you can see it.** In 120 weathers it stays low above the horizon all day, with long shadows, a glow around it and blue above. The clock stays where it is; the sun travels there while the weather arrives, and back when it goes. "Giant sun", "Red giant" and "Vaporwave" have a huge disc behind the mountains.
+  - **Magical skies work by day as well.** Aurora, Ocean of stars, Blood moon and others turn the sun down as Gearbox does on its own magical maps; the camera makes up for it, and what shines in the sky shines.
+  - **Two colours instead of one:** the light in the shade has its own, mostly the opposite one. Figures and enemies get a matching edge of light.
+  - **Rays of light reach between hills**, not only between trees. More of the game's own cloud types, among them those of the blood rain and of the crater.
+- **Weathers breathe.** In 79 of them, and in seven that stand in for the game's own on DLC maps, something never stands still: rain, snow and dust come in gusts, northern lights rise and sink, glowing fog swells, "Oil film rainbow" and "Pearl sky" wander between two colours. Slowly, in three minutes from low to low. With frozen time they stand still, too; and where the light itself rises and sinks, rewinding goes a little slower, so that nothing flickers.
+- **36 stories told anew**, the thinnest ones: more chapters, a beginning, a climax and an end, with the new skies.
+- **Settings of older versions carry over by themselves.** Once per start, before anything else, the mod looks at your settings file. Whatever a new version calls or counts differently is converted, and what does not fit any more is brought to the nearest possible value. Files damaged by a crash or by a slip while editing are rescued as far as they can be read; before, one wrong comma, or an editor that marks its files, set everything back to the beginning. You do not have to do anything, and there is no second file.
+- **Fixed on the way:** "0 minutes between stories" from versions up to 0.15 had silently become 1 minute with quiet stretches. Now it means what it did: no quiet stretches.
+- **No more leftovers.** Whoever chose "Noir" and a few seconds later rain could keep the black and white under the rain, sometimes until the next new weather. Now the neutral weather in between is waited for. A combination with a time of day of its own brings that time when its sky is there, not before.
+- **Softer endings.** When a new weather gives way to one of the game, its colours are now taken back in 12 to 20 seconds instead of 6, and no change in a story is quicker than 8 seconds.
+- **Forgot the weather file?** If it is of another version than the mod, a short message says so at the start, and the page Settings, too.
+- **Performance and security**, checked with every change: playing costs the same as before. The weather file has 5.3 instead of 2.0 MB because of the movement, a twentieth of the game's own tables; it still only adds and changes nothing of the game. No new permissions, files or connections.
+
 ## 0.16.0-alpha (2026-12-31)
 
 **The quiet hours have become worth a look**, all new weathers were made better, and friends without the weather file see more of what you see. Replace both files, the mod and the weather file. Tested in the simulation only: whether the new skies are as beautiful as their numbers promise, only the game can tell.

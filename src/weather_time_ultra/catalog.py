@@ -68,16 +68,6 @@ _NATURE: dict[tuple[str, str], tuple[str, ...]] = {
 _CLASSIC = {"calm": "WTU_Clear", "haze": "WTU_Pollen", "fog": "WTU_Fog", "fall1": "WTU_Drizzle", "fall2": "WTU_Rain",
             "fall3": "WTU_Downpour", "wild": "WTU_Downpour"}
 RESET_LAYER = "WTU_Neutral"
-# New weathers that change something a vanilla weather does not set back by itself (tests compare this with pack/recipes.py).
-LEAVES_TRACES = frozenset("WTU_" + name for name in """
-    ThunderFury EmberStorm VolcanicAsh MudRain IceStorm BlackBlizzard MarsStorm SparkStorm SootFall Stardust RedGiant CometNight
-    CandyRain Vaporwave BlackRain CherryBlossoms TurquoiseSnow GoldenGlitter Confetti InkSky ToxicSpores MilkFog OrangeWorld MintMorning
-    Radioactive SlagStorm EridiumDust RedSnow GoldenHour Noir SilentAsh PastelDream Sepia SilentFilm Western HorrorNight Underwater
-    IndianSummer NeonRain FadedPhoto HardLight HeatWave Overcast FrontLine DreamSequence NordicLight
-    Watercolour HoneyLight Dandelions ForestLight PaleSun ThinAir SilverShafts GlowWorms GhostLights BlackPearl VelvetNight OpalNight
-    PaperLanterns Plankton PearlSky DiamondDust LavenderHaze SnowGlobe HeldBreath RedHaze InkPainting EmberDrift OilRainbow CottonCandy
-    LavaLamp Hourglass
-""".split())
 
 
 def climate_of(sky: str, base: str) -> str:
@@ -339,6 +329,17 @@ _NEW = (
 )
 LOOKS: dict[str, Look] = {look.name: look for look in (*_VANILLA, *_DLC, *_COMBOS, *_NEW)}
 assert not set(LOOKS) & set(MOODS)               # a story means the mood, a player the look
+# New weathers that change something a vanilla weather does not set back by itself, such as saturation, the colour of the snow or the light on the edges
+# of a figure: all but these (tests compare this with pack/recipes.py).
+_CLEAN = ("april_squall blue_hour bright_night cathedral_light cloudburst crystal_air frosty_morning hurricane lagoon low_mist moon_at_noon moon_halo moonlit_snow "
+          "new_moon river_of_stars sleet whiteout").split()
+LEAVES_TRACES = frozenset(look.layer for look in LOOKS.values() if look.needs_file and look.name not in _CLEAN)
+# In these the light itself rises and sinks once in three minutes of the day. Rewinding at full speed would make them flicker (tests compare this with
+# pack/recipes.py).
+GLIMMERS = frozenset("WTU_" + name for name in """
+    Aurora BlackBlizzard BubblegumFog ChargedFog Cloudburst DayAurora EmberDrift GhostLights GlowWorms HorrorNight Hurricane LavaLamp LowMist
+    MilkFog OilRainbow OpalNight PaperLanterns PearlSky Plankton SeaOfLight SirenSky Underwater WallOfDust Watercolour Whiteout
+""".split())
 GROUPS = ("vanilla", "dlc", "combo", "storm", "sky", "colour", "film", "quiet")
 
 

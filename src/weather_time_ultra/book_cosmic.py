@@ -119,13 +119,16 @@ STORIES = (
         "shut": B("vault_light hourglass", (2, 5), "-", (15, 40))}),
     _s("jade_night", 6, {
         "leaf": B("glow_worms:2 mint_morning", (1, 3), "moon", (40, 80)),
-        "moon": B("jade_moon", (4, 9), "rain:2 -", (50, 100), "slow 0.4"),
-        "rain": B("emerald_rain", (2, 5), "moon2 -", (30, 60)),
-        "moon2": B("jade_moon sea_of_light", (2, 5), "-", (40, 80))}, (20.5, 4)),
+        "moon": B("jade_moon", (4, 8), "rain:2 crown:2", (50, 100), "slow 0.4"),
+        "rain": B("emerald_rain", (2, 5), "crown:2 moon2", (30, 60)),
+        "crown": B("aurora:3 siren_sky", (3, 7), "moon2:2 -", (50, 100), "slow 0.4"),
+        "moon2": B("sea_of_light:2 jade_moon", (3, 6), "-", (40, 80))}, (20.5, 4)),
     _s("ice_moon_rise", 6, {
-        "cold": B("diamond_dust:2 frosty_morning", (1, 3), "rise", (40, 80)),
-        "rise": B("ice_moon", (4, 9), "glitter:2 -", (50, 110), "slow 0.3"),
-        "glitter": B("moonlit_snow diamond_dust", (2, 6), "-", (40, 90))}, (20, 4)),
+        "cold": B("diamond_dust:2 frosty_morning", (1, 3), "blue", (40, 80)),
+        "blue": B("polar_night:2 blue_hour:2", (2, 5), "rise", (50, 100)),
+        "rise": B("ice_moon", (4, 9), "crown:2 glitter:2", (50, 110), "slow 0.3"),
+        "crown": B("aurora:3 violet_aurora", (3, 7), "glitter:2 -", (50, 100), "slow 0.4"),
+        "glitter": B("moonlit_snow golden_glitter diamond_dust", (2, 6), "-", (40, 90))}, (20, 4)),
     _s("deep_dark", 5, {
         "thin": B("thin_air new_moon river_of_stars", (1, 3), "space", (30, 70)),
         "space": B("deep_space:3 star_ocean", (4, 8), "drift:2 air", (30, 60), "stop"),

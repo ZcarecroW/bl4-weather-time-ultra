@@ -411,8 +411,9 @@ class Pages:
                       put=d.keep_for)
         y += 116
         self._label(CX, y, CW, t("file"), 18, WHITE, BOLD)
-        self._button(CX, y + 30, CW, 40, t("file.yes" if d.file else "file.no"), None, self._about("file.about"), size=16, stripe=EVERYONE if d.file else AMBER)
-        y = self._lines(CX, y + 80, CW, t("file.about"), 15) + 12
+        about = "file.old.about" if d.file and d.old_file else "file.about"
+        self._button(CX, y + 30, CW, 40, t(d.file_says), None, self._about(about), size=16, stripe=EVERYONE if d.file and not d.old_file else AMBER)
+        y = self._lines(CX, y + 80, CW, t(about), 15) + 12
         self._switch(CX, y, 500, "similar", s.similar)
         self._switch(CX + 510, y, 500, "veil", s.veil)
         y = self._updates(y + 56) + 16

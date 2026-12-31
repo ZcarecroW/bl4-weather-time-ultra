@@ -1,5 +1,6 @@
 """What a second reader found in 0.16.0 before it was published, each with its proof.   python -I tests/test_fifth_look.py"""
 
+import importlib
 import random
 import sys
 import tempfile
@@ -10,8 +11,14 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src" / "weather_time_ultra"))
 import session as se  # noqa: E402
 import standins  # noqa: E402
+
+# a weather for which another base sky brings friends in the grassland closer, and what the table says about it
+LOOK = "crimson_aurora"
+PLAIN, _, UNDER = importlib.import_module("likeness").LIKENESS[LOOK].split()[0].partition("@")
+assert UNDER, "take another weather for these tests"
 
 sys.path.insert(0, str(se.ROOT / "pack"))
 import recipes  # noqa: E402
@@ -48,7 +55,7 @@ class FifthLookTest(unittest.TestCase):
         for how in ("off", "removed", "off, then removed", "off without a body"):
             with self.subTest(how=how):
                 game = self.game(guests=1, time=0.86)
-                game.do(lambda game=game: game.director.choose("violet_aurora"), 30)
+                game.do(lambda game=game: game.director.choose(LOOK), 30)
                 self.assertTrue(self.own(game))
                 gone = [game.zones.pop(), game.zones.pop()]
                 game.run(3)
@@ -82,7 +89,7 @@ class FifthLookTest(unittest.TestCase):
         for errors, right in ((1, True), (1000, False)):
             with self.subTest(errors=errors):
                 game = self.game(guests=1, time=0.86)
-                game.do(lambda game=game: game.director.choose("violet_aurora"), 30)
+                game.do(lambda game=game: game.director.choose(LOOK), 30)
                 gone = game.zones.pop()
                 game.run(3)
                 game.mod.disable()
@@ -104,14 +111,14 @@ class FifthLookTest(unittest.TestCase):
 
     def test_nothing_runs_on_when_all_regions_were_there(self) -> None:
         game = self.game(guests=1, time=0.86)
-        game.do(lambda: game.director.choose("violet_aurora"), 30)
+        game.do(lambda: game.director.choose(LOOK), 30)
         game.mod.disable()
         self.assertFalse(game.package.aftercare.get_active_count())
         self.assertEqual(self.own(game), [])
 
     def test_the_care_ends_with_the_map_and_with_the_mod(self) -> None:
         game = self.game(guests=1, time=0.86)
-        game.do(lambda: game.director.choose("violet_aurora"), 30)
+        game.do(lambda: game.director.choose(LOOK), 30)
         gone = game.zones.pop()
         game.run(3)
         game.mod.disable()
@@ -245,12 +252,12 @@ class FifthLookTest(unittest.TestCase):
     def test_the_switch_counts_for_a_host_without_the_file(self) -> None:
         game = self.game(file=False, time=0.86)
         game.settings.similar.value = False
-        game.do(lambda: game.director.choose("violet_aurora"), 20)
+        game.do(lambda: game.director.choose(LOOK), 20)
         self.assertEqual(self.own(game), [], "only the closest weather")
-        self.assertEqual(game.sky.weather[se.GRASS], "G_Clear")
+        self.assertEqual(game.sky.weather[se.GRASS], PLAIN)
         game.settings.similar.value = True
         game.run(20)
-        self.assertEqual({zone.base for zone in game.zones}, {"Grasslands_Start"})
+        self.assertEqual({zone.base for zone in game.zones}, {UNDER})
 
     def test_no_text_of_a_server_gets_into_the_log(self) -> None:
         from http.client import BadStatusLine

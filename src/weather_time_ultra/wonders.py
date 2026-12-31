@@ -1,8 +1,8 @@
 """While stories rule the sky, no weather looks like an everyday one: this file knows which weathers do, here and now, and what to show instead.
 
 The book speaks in moods: "calm" there means that the sky takes a breath, not that it is dull. So a calm chapter becomes an aurora, a light rain
-a golden one. What takes its place depends on the theme of the story, on the place (rain, snow or dust), and on the sun: an aurora at noon and
-an eclipse at midnight are hardly to be seen.
+a golden one. What takes its place depends on the theme of the story, on the place (rain, snow or dust), and on the sun: moonlight on snow at noon
+and an eclipse at midnight are hardly to be seen. (Northern lights are, since version 0.17: under a sun as weak as that of the game's own prison.)
 
 Quiet stretches have weathers of their own, made for nothing else (the group "quiet"). In calm chapters of a story they mix with gentle older
 ones. For players who have switched quiet stretches off, calm chapters become bold ones instead.
@@ -42,9 +42,7 @@ EVERYDAY = (frozenset(layer for ladder in _NATURE.values() for layer in ladder) 
 # At the other time of day these are an ordinary sky with a tint (tests/test_wonders.py compares it with the numbers of the recipes)
 _BY = {DAY: frozenset("golden_hour cathedral_light indian_summer blue_giant eclipse ring_of_fire heat_wave frosty_morning april_squall ink_sky hard_light giant_sun watercolour "
                        "honey_light dandelions forest_light cloud_ceiling pale_sun thin_air moon_at_noon".split()),
-       NIGHT: frozenset("aurora star_ocean blood_moon elpis_glow crimson_aurora violet_aurora midnight_sun harvest_moon ice_moon jade_moon new_moon "
-                        "comet_night moonlit_snow moon_halo silver_shafts glow_worms river_of_stars ghost_lights black_pearl velvet_night opal_night "
-                        "sea_of_light paper_lanterns plankton".split())}
+       NIGHT: frozenset("midnight_sun harvest_moon moonlit_snow moon_halo silver_shafts glow_worms ghost_lights black_pearl sea_of_light paper_lanterns".split())}
 
 # kind of weather -> theme -> what can take its place, with weights
 _QUIET = {

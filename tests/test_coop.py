@@ -215,7 +215,7 @@ class Coop(unittest.TestCase):
         game = self.game()
         game.do(lambda: game.director.choose("noir"), 4)
         game.sky.log.clear()
-        game.do(lambda: game.director.choose("rain"), 12)
+        game.do(lambda: game.director.choose("rain"), 40)
         grass = [layer for base, layer in game.sky.log if base == se.GRASS]
         self.assertEqual(grass, ["WTU_Neutral", "G_Rain_Medium"])
 
@@ -223,7 +223,7 @@ class Coop(unittest.TestCase):
         game = self.game(guests=1)
         for look in ("heavy_rain", "volcanic_ash"):
             game.do(lambda look=look: game.director.choose(look), 4)
-            game.do(game.director.free, 12)
+            game.do(game.director.free, 62)
             self.assertEqual(set(game.sky.weather.values()), {""}, look)
             game.sky.log.clear()
             game.run(20)
@@ -273,7 +273,7 @@ class Coop(unittest.TestCase):
         """Copied while the game runs: the layer never shows, the closest vanilla weather takes its place."""
         game = self.game(guests=1)
         game.sky.layers -= {name.casefold() for name in se.new_layers()}
-        game.do(lambda: game.director.choose("golden_rain"), 30)
+        game.do(lambda: game.director.choose("golden_rain"), 50)          # three tries, then seven seconds for the colours the new one could have left
         self.assertEqual(game.sky.weather[se.GRASS], game.part("likeness").LIKENESS["golden_rain"].split()[0])
         asked = len(game.sky.log)
         game.run(60)
@@ -440,7 +440,7 @@ class Coop(unittest.TestCase):
                 game.run(4)
                 self.assertTrue(game.director.teller.telling, name)
                 self.assertTrue(game.sky.weather.get(game.zones[0].base), name)
-        game.do(game.director.end_story, 10)
+        game.do(game.director.end_story, 160)
         self.assertEqual(game.sky.held, set())
         self.assertEqual({zone.base for zone in game.zones}, {se.GRASS, se.SNOW, se.BURN})
         self.assertFalse(game.sky.bTimeOfDayPaused)
@@ -469,14 +469,14 @@ class Coop(unittest.TestCase):
             if i % 3 == 0:                        # from one to the next, and back to the game
                 game.do(lambda: game.director.choose("aurora"), 2)
             if i % 2 == 0:
-                game.do(game.director.free, 11)
+                game.do(game.director.free, 45)
                 self.assertEqual(game.sky.held, set(), look)
                 self.assertEqual({zone.base for zone in game.zones}, {se.GRASS, se.SNOW, se.BURN})
 
     def test_the_players_choice_ends_a_story(self) -> None:
         game = self.game()
         game.do(lambda: game.director.tell("the_long_night"), 2)
-        game.do(lambda: game.director.choose("clear"), 10)                 # some skies of this story need a neutral one in between
+        game.do(lambda: game.director.choose("clear"), 150)                 # some skies of this story need a neutral one in between
         self.assertFalse(game.director.teller.telling)
         self.assertEqual(game.sky.weather[se.GRASS], "G_Clear")
 

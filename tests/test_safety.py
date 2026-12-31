@@ -61,6 +61,18 @@ class SafetyTest(unittest.TestCase):
                 elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name) and node.value.id in ("os", "ctypes"):
                     self.assertIn(node.attr, of_os if node.value.id == "os" else OF_CTYPES, where)
 
+    def test_only_three_files_may_write_or_delete(self) -> None:
+        """The settings (settings.py, carry_over.py) and taking the mod out (leaving.py). And only two read files: the settings, and the first bytes of
+        the weather file."""
+        changes = {"write_text", "write_bytes", "unlink", "rename", "rmdir", "mkdir", "touch", "chmod", "symlink_to", "hardlink_to", "open", "read_bytes", "read_text"}
+        found = {(file.name, node.func.attr) for file in SOURCES for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
+                 if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in changes
+                 and not (isinstance(node.func.value, ast.Name) and node.func.value.id in ("window", "self"))}
+        self.assertEqual(found, {("carry_over.py", "open"), ("carry_over.py", "write_text"), ("carry_over.py", "unlink"), ("settings.py", "read_text"), ("settings.py", "unlink"),
+                                 ("leaving.py", "unlink"), ("game.py", "open")})
+        self.assertIn('file.open("rb")', (se.MOD / "game.py").read_text(encoding="utf-8"))
+        self.assertIn('file.open("rb")', (se.MOD / "carry_over.py").read_text(encoding="utf-8"))
+
     def test_what_is_loaded_by_name_is_a_fixed_choice(self) -> None:
         """Languages from a list of the mod, one font of the game. Nothing that stands in the settings file becomes a name to load."""
         places = [(file.name, ast.unparse(node)) for file in SOURCES for node in ast.walk(ast.parse(file.read_text(encoding="utf-8")))
@@ -172,7 +184,7 @@ class SafetyTest(unittest.TestCase):
         self.addCleanup(setattr, settings, "os", real)
         game.settings.minutes.value = 45
         game.mod.save_settings()
-        self.assertEqual(json.loads(game.settings_path.read_text(encoding="utf-8"))[game.settings.minutes.identifier], 45)
+        self.assertEqual(json.loads(game.settings_path.read_text(encoding="utf-8"))["options"]["Weather"][game.settings.minutes.identifier], 45)
         self.assertEqual([file.name for file in game.settings_path.parent.iterdir()], [game.settings_path.name])
 
     def test_damaged_settings_do_not_switch_the_mod_off(self) -> None:

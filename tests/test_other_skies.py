@@ -101,7 +101,7 @@ class OtherSkies(unittest.TestCase):
         self.assertEqual(game.guests[0].weather.get("Viola_Cove_Sunrise", ""), "")
         game.do(lambda: game.director.tell("summer_storm"), 3)
         self.assertTrue(game.sky.weather["Viola_Cove_Sunrise"].startswith("WTU_"))
-        game.do(game.director.free, 12)
+        game.do(game.director.free, 62)
         self.assertEqual(game.sky.held, set())
 
     def test_stories_begin_on_that_map_too(self) -> None:
@@ -123,10 +123,10 @@ class OtherSkies(unittest.TestCase):
             game.run(60, 0.1)
             self.assertEqual(d.keeper.refused, set(), "it was looked for in the old forecast, never found there, and given up for good")
             self.assertEqual(game.sky.weather["Harmonica_Boss_Phase2"], layer)
-            game.do(lambda: d.choose("volcano"), 5)
+            game.do(lambda: d.choose("volcano"), 16)          # an aurora colours the edges of the figures: a neutral sky first
             self.assertEqual(game.sky.weather["Harmonica_Boss_Phase2"], "Volcano")
             game.swap("Harmonica_Boss_Phase1")
-            game.run(12)
+            game.run(60)
             self.assertEqual(game.sky.weather["Harmonica_Boss_Phase1"], "Volcano")
             game.do(d.free, 20)
             self.assertNotIn("Harmonica_Boss_Phase1", game.sky.held)

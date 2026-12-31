@@ -1,6 +1,7 @@
 """The weather file: recipes and the layers made from them, without the game.   python -I tests/test_pack.py"""
 
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -25,7 +26,8 @@ def numbers(value: object, parts: int) -> list[float]:
 class Pack(unittest.TestCase):
     def test_values_are_in_the_range_of_the_game(self) -> None:
         for recipe in recipes.ALL:
-            for short, value in recipes.values_of(recipe).items():
+            ends = [(short, end) for short, value in recipes.all_of(recipe).items() for end in ((value.low, value.high) if isinstance(value, recipes.Swing) else (value,))]
+            for short, value in ends:
                 name = recipes.SCALARS.get(short) or recipes.VECTORS.get(short) or recipes.PROPERTIES[short][1]
                 for number in numbers(value, 3):
                     if name in RANGES:
@@ -58,13 +60,48 @@ class Pack(unittest.TestCase):
                 self.assertEqual(sound, build_pack.SOUND.get(recipe.carrier))
 
     def test_the_evening_does_not_flash(self) -> None:
-        """Sunlight goes down before the game swaps sun and moon at 5220 s, and comes back after 6590 s."""
+        """At 5180.1 s the lamp of the sun jumps to the place of the moon and at 6584 s back. What it throws on level ground may fall as fast as it
+        likes, but never leap up, on any map: not every sky of the game makes the lamp black for that moment."""
+        import math
         for recipe in recipes.ALL:
-            for key in build_pack.layer(recipe, IDS, 6730.0)["keys"]:
-                for item in key.get("overridepropertyparameters", []):
-                    if item["id"].endswith("SunLight_Intensity") and 5220 <= float(key["keytime"]) <= 6590:
-                        self.assertLess(float(item["data"]), 100, recipe.name)
+            layer = build_pack.layer(recipe, IDS, 6730.0)
+            power, turn, tilt = (self.curve(layer, name) for name in ("SunLight_Intensity", "_SunlightRotation", "_SunlightZenithOffset"))
+            self.assertEqual((bool(turn), bool(tilt)), (bool(power), bool(power)), (recipe.name, "whoever says how bright the lamp is also says where it stands"))
+            if not power:
+                continue
+
+            def light(at: float) -> float:
+                a, b, c = (build_pack._at(points, None, at) for points in (turn, tilt, power))  # noqa: B023 - used at once
+                return c * max(0.0, math.sin(math.radians(a)) * math.cos(math.radians(b)))
+            for begin, end in ((5080.0, 5240.0), (6525.0, 6600.0)):
+                steps = [light(begin + i * 0.1) for i in range(int((end - begin) * 10))]
+                self.assertLess(max(b - a for a, b in zip(steps, steps[2:])), 12.0, (recipe.name, begin))
         self.assertFalse(any("sun_colour" in recipe.values for recipe in recipes.ALL))
+
+    def test_the_sun_never_runs_around_the_world(self) -> None:
+        """Harmonica counts the degrees of its sun from -355, the cove stands at -208.8 all day."""
+        def sky(cycle: str, *points: tuple[float, float]) -> dict:
+            keys = [{"keytime": str(at), "overridepropertyparameters": [{"id": "WorldTimeOfDay_SunlightRotation", "data": str(turn)}]} for at, turn in points]
+            return {"baselayers": [{"layername": build_pack.UNDER[cycle][0], "keys": keys}]}
+        cases = {("ToD_Harmonica", 5730.0 / 6730.0): ((0.0, -355.0), (6544.0, 43.0)), ("ToD_Viola_P", 1.0): ((0.0, -208.8),), ("ToD_Banjo", 1.0): build_pack.low_sun(90.0)}
+        recipe = next(recipe for recipe in recipes.ALL if recipe.name == "WTU_GoldenHour")
+        for (cycle, stretch), points in cases.items():
+            turns = build_pack.whole_turns(cycle, sky(cycle, *points), stretch)
+            ours = self.curve(build_pack.layer(recipe, IDS, 6730.0 * stretch, turns=turns), "_SunlightRotation")
+            for at in (300, 1500, 2300, 2900, 3600, 5000, 5400, 5970, 6500):
+                self.assertLess(abs(build_pack._at(ours, None, at * stretch) - build_pack._at(list(points), None, at * stretch)), 200, (cycle, at))
+        self.assertEqual(build_pack.whole_turns("ToD_Banjo", sky("ToD_Banjo", *build_pack.low_sun(90.0)), 1.0), (0.0, 0.0))
+
+    def test_no_large_sun_without_its_dimming(self) -> None:
+        """Four maps never state the colour of the disc, so it is left out there. Then the sun keeps its usual size."""
+        without = recipes.FRESH - {"disc_colour"}
+        for recipe in recipes.ALL:
+            for fresh in (recipes.FRESH, without):
+                layer = build_pack.layer(recipe, IDS, 6730.0, fresh)
+                size = max((value for _at, value in self.curve(layer, "SunLight_LightSourceAngle")), default=0.0)
+                size = max([size, *(float(item["data"]) for item in layer["overridepropertyparameters"] if item["id"].endswith("SunLight_LightSourceAngle"))])
+                dim = next((max(float(item["data"][part]) for part in "rgb") for item in layer["overridepropertyparameters"] if item["id"].endswith("AtmosphereSunDiskColorScale")), 1.0)
+                self.assertTrue(size < 3.0 or dim < 0.12 * (size / 10.0) ** 2, (recipe.name, size, dim))
 
     def test_the_glow_of_the_sun_is_out_while_sun_and_moon_change_places(self) -> None:
         """It is a brightness of its own, and the eye of the game has opened by then."""
@@ -96,12 +133,109 @@ class Pack(unittest.TestCase):
             build_pack.stated("ToD_Harp_P", sky)
         self.assertEqual(set(build_pack.UNDER), set(build_pack.CYCLES))
 
+    # --- since 0.17: a low sun, breathing weathers, light in real units
+    @staticmethod
+    def curve(layer: dict, name: str) -> list[tuple[float, float]]:
+        """One value over the day; of a colour the brightest part."""
+        found = []
+        for key in layer["keys"]:
+            for kind in ("overridescalarparameters", "overridevectorparameters", "overridepropertyparameters"):
+                for item in key.get(kind, []):
+                    if item.get("parametername", item["id"] if isinstance(item["id"], str) else "").endswith(name):
+                        data = item.get("defaultvalue", item.get("data"))
+                        found.append((float(key["keytime"]), max(float(data[part]) for part in "rgb") if isinstance(data, dict) else float(data)))
+        return found
+
+    def test_the_low_sun(self) -> None:
+        """It rises and sets like the sun of the game, stands where one can see it in between, never jumps, and leaves the night alone."""
+        lows = {recipe.values["sun_low"] for recipe in recipes.ALL if "sun_low" in recipe.values}
+        self.assertGreater(len(lows), 8)
+        for low in lows:
+            turns = build_pack.low_sun(low)
+            self.assertEqual([at for at, _turn in turns], sorted({at for at, _turn in turns}))
+            self.assertEqual(turns[-8:], build_pack.NIGHTFALL)
+            for (at, turn), (then, other) in zip(turns, turns[1:]):
+                if (at, then) not in ((5180.0, 5180.1), (6583.9, 6584.0)):                            # there the light becomes the moon, in the dark
+                    self.assertLess(abs(other - turn) / (then - at), 0.45, "degrees a second")
+            day = [turn for at, turn in turns if 400 < at < 2400 or 2814 <= at < 5000]
+            self.assertTrue(all(low - 0.1 <= min(turn, 180 - turn) <= low + 2.1 for turn in day), low)
+        for recipe in recipes.ALL:
+            layer = build_pack.layer(recipe, IDS, 6730.0)
+            if "sun_low" not in recipe.values:
+                self.assertIn(self.curve(layer, "_SunlightRotation"), ([], [(at, turn) for at, turn in build_pack.low_sun(90.0)]))
+
+    def test_weathers_breathe_and_never_flicker(self) -> None:
+        """Whatever swings: evenly, all in the same time, and what lights the picture by a limited amount. Three changes a second and more can harm
+        people with photosensitive epilepsy; at sixty-fold speed it is one in three seconds."""
+        moving = [recipe for recipe in recipes.ALL if any(isinstance(value, recipes.Swing) for value in recipe.values.values())]
+        self.assertGreater(len(moving), 80)
+        self.assertGreater(recipes.BREATH / 60.0, 1.0)
+        director = (ROOT / "src" / "weather_time_ultra" / "director.py").read_text(encoding="utf-8")
+        fastest = float(re.search(r"^GENTLE_SCRUB = ([\d.]+)", director, re.M)[1]) * 450.0 / recipes.BREATH
+        self.assertLess(fastest, 3.0, "changes in a second while rewinding")
+        catalog = (ROOT / "src" / "weather_time_ultra" / "catalog.py").read_text(encoding="utf-8")
+        named = set(re.search(r'GLIMMERS = frozenset\("WTU_" \+ name for name in """(.*?)"""', catalog, re.S)[1].split())
+        lit = {"sky_tint", "fog", "fog_shine", "fog_glow", "aurora", "sun_shafts", "sky_sphere", "halo"}
+        self.assertEqual(named, {recipe.name[4:] for recipe in moving if any(short in lit and isinstance(value, recipes.Swing) for short, value in recipe.values.items())})
+        light = {"sky_tint", "sun_power", "moon_power", "sky_power", "exposure", "sun_kelvin", "gain", "contrast", "saturation"}
+        for recipe in moving:
+            for short, value in recipe.values.items():
+                if not isinstance(value, recipes.Swing):
+                    continue
+                self.assertNotIn(short, light - {"sky_tint"}, recipe.name)
+                if short == "sky_tint":           # the hue wanders, the brightness hardly
+                    for low, high in zip(value.low, value.high) if build_pack.is_pair(value.low) else ((value.low, value.high),):
+                        a, b = (0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] for c in (low, high))
+                        self.assertLess(max(a, b) / min(a, b), 1.75, (recipe.name, low, high))
+            layer = build_pack.layer(recipe, IDS, 6730.0)
+            self.assertLess(len(layer["keys"]), 110, recipe.name)
+            short = next(short for short, value in recipe.values.items() if isinstance(value, recipes.Swing))
+            points = self.curve(layer, recipes.SCALARS.get(short) or recipes.VECTORS.get(short) or recipes.PROPERTIES[short][1])
+            self.assertGreater(min(b - a for (a, _), (b, _) in zip(points, points[1:])), 4.0)
+            self.assertLess(abs(points[0][1] - points[-1][1]), 0.35 * max(value for _at, value in points) + 0.01, "midnight is no jump")
+
+    def test_the_two_ends_of_a_swing_are_reached(self) -> None:
+        recipe = next(recipe for recipe in recipes.ALL if recipe.name == "WTU_Sleet")
+        layer = build_pack.layer(recipe, IDS, 6730.0)
+        rain, snow = self.curve(layer, "Rain_Intensity"), self.curve(layer, "Snow Intensity")
+        self.assertEqual({value for _at, value in rain}, {0.35, 0.75})
+        self.assertEqual([at for at, _value in rain], [at for at, _value in snow], "the same keys")
+        self.assertTrue(all((a == 0.35) == (b == 0.9) for (_x, a), (_y, b) in zip(rain, snow)), "one comes when the other goes")
+        slow = build_pack.layer(recipe, IDS, 6730.0, breath=2 * recipes.BREATH)
+        self.assertLess(len(slow["keys"]), 0.6 * len(layer["keys"]))
+
+    def test_what_shines_by_day_has_a_weak_sun(self) -> None:
+        """Northern lights, stars and glowing fog have the same strength at all times. Beside the sun of an ordinary day (9,000 lux) nobody sees them."""
+        for recipe in recipes.NEW:
+            values = recipes.values_of(recipe)
+
+            def by_day(short: str, usual: float) -> float:
+                value = values.get(short, usual)  # noqa: B023 - used at once
+                return max(value[0]) if build_pack.is_pair(value) and isinstance(value[0], tuple) else value[0] if build_pack.is_pair(value) else value
+            if by_day("aurora", 0.0) >= 3.0 or by_day("sky_sphere", 0.0) > 5.0 or by_day("fog_shine", 0.0) > 0.0:
+                self.assertLessEqual(by_day("sun_power", 9000.0), 3000.0, recipe.name)
+                self.assertLess(by_day("moon_power", 1256.0), 0.3 * by_day("sun_power", 9000.0), recipe.name)
+
+    def test_the_drawing_takes_every_weather(self) -> None:
+        """pack/look.py: numbers and nothing else for the renderer, and the light of the night is the night's."""
+        import math
+
+        import look
+        for recipe in recipes.ALL:
+            layer = look.curves(build_pack.layer(recipe, IDS, 6730.0))
+            for at in (300.0, 2607.0, 5970.0):
+                values = look.moment({}, layer, at, recipe.clouds)
+                self.assertTrue(all(math.isfinite(part) for value in values.values() for part in (value if isinstance(value, (list, tuple)) else (value,))), recipe.name)
+                if "sun_low" in recipe.values:    # in the evening half of the drawing's sky by day, and where the moon stands by night
+                    self.assertGreater(values["sun"][2], 0.15 if at != 5970.0 else 0.4, (recipe.name, at))
+        self.assertLessEqual(set(recipes.CLOUDS), set(look.COVER))
+
     def test_every_new_weather_uses_more_than_colours(self) -> None:
         """The glow, the height of the clouds, the second fog, the high air ...: at least three of them, each time others."""
-        used = {recipe.name: frozenset(recipe.values) & recipes.FRESH for recipe in recipes.NEW}
+        used = {recipe.name: frozenset(recipes.values_of(recipe)) & recipes.FRESH - frozenset(recipes.CARED) | frozenset(recipe.values) & frozenset(recipes.CARED) for recipe in recipes.NEW}
         self.assertEqual([name for name, fresh in used.items() if len(fresh) < 3 and name.removeprefix("WTU_") in recipes.DEPTH], [])
         self.assertGreater(len(set(used.values())), 60)
-        self.assertEqual(recipes.FRESH - frozenset().union(*used.values()), frozenset())
+        self.assertEqual(recipes.FRESH - frozenset().union(*used.values()), frozenset({"below_on"}), "the switch for the light from below stands in every weather")
 
     def test_one_list_of_ids_for_all_skies(self) -> None:
         """Every weather is complete on every map, and nothing is guessed: another id or another collection stops the build."""

@@ -30,7 +30,7 @@ import unrealsdk
 from mods_base import ENGINE, MODS_DIR, get_pc
 from unrealsdk.unreal import WeakPointer
 
-from . import catalog
+from . import catalog, weather_file
 from .daytime import DAY_SECONDS, SAME, STEP_BACK, Do, Order, distance
 from .helpers import attempt
 from .keeper import Region
@@ -85,6 +85,17 @@ def file_installed() -> bool:
     """Whether the optional weather file lies in the game folder. (A file copied while the game runs counts after a restart; until then
     the keeper notices that the layer never shows and falls back.)"""
     return bool(weather_files())
+
+
+def file_of_another_version() -> bool:
+    """Whether a weather file lies there that does not belong to this version of the mod, alone or beside the right one."""
+    def mark(file: Path) -> str:
+        with file.open("rb") as opened:
+            return opened.read(weather_file.AT.stop)[weather_file.AT].hex()
+    try:
+        return any(mark(file) != weather_file.MARK for file in weather_files())
+    except OSError:
+        return False
 
 
 class World:
@@ -272,13 +283,15 @@ class World:
         self.push()
         return True
 
-    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0) -> None:
-        """Our weather ends in a second, or a little later; then the game's own forecast takes over."""
+    def give_back(self, region: Region, layer: str, fade: float, stay: float = 1.0, seen: bool = True) -> None:
+        """Our weather ends in a second, or a little later; then the game's own forecast takes over. ``seen``: False when another base sky with
+        another weather takes its place in the same moment: then the clock follows that one, not this."""
         zone = self._zone(region)
         if zone is not None:
             fade = self._fade(fade)
             zone.TransitionWeatherLayer(self._forecast(layer, fade, stay))
-            self._comes(fade + stay)
+            if seen:
+                self._comes(fade + stay)
             self._sky_changes(fade + stay)
             self.push()
 
@@ -360,6 +373,9 @@ class World:
     @property
     def _timer_until(self) -> float:
         return self._runs_until + self._waits
+
+    def arrives_in(self) -> float:
+        return max(0.0, self._timer_until - self._went)
 
     def _comes(self, seconds: float, drawn: bool = False) -> None:
         """A weather is on its way. The game plays one after another, and remembers only the last one that waits. ``drawn``: by the game

@@ -14,6 +14,7 @@ The rules are those read in the game's code (docs/how-it-works.md):
 from __future__ import annotations
 
 import json
+import re
 import struct
 import sys
 import types
@@ -429,6 +430,8 @@ class ClassPath(standins.ClassPath):
         return name
 
 
+# the beginning of the weather file that belongs to this version: the checksum of its content
+RIGHT_FILE = bytes(28) + bytes.fromhex(re.search(r'^MARK = "(\w{40})"$', (MOD / "weather_file.py").read_text(encoding="utf-8"), re.M)[1]) + bytes(16)
 SAVED: dict[str, Any] = {}
 """The settings file: identifier -> value."""
 
@@ -457,6 +460,13 @@ def _deregister(mod: Any) -> None:
     standins.CURRENT.game.listed = False
 
 
+def _build(cls: Any = None, **named: Any) -> Any:
+    """The SDK reads the settings while it builds the mod, and switches the mod on if it was on before."""
+    mod = (cls or SavedMod)(**named)
+    mod.load_settings()
+    return mod
+
+
 _original = standins._modules
 
 
@@ -468,7 +478,7 @@ def _modules(settings: Path) -> dict[str, types.ModuleType]:
     sdk.make_struct = lambda _name, **fields: Struct(**fields)
     unreal.BoundFunction = lambda name, _obj: lambda *_args: standins.CURRENT.game.contexts.append(name)
     base.Mod = SavedMod
-    base.build_mod = lambda cls=SavedMod, **named: cls(**named)
+    base.build_mod = _build
     base.EInputEvent = Obj(IE_Pressed=0, IE_Released=1)
     base.command = lambda name, **_named: lambda function: Obj(name=name, run=lambda: function(None))
     base.deregister_mod = _deregister
@@ -512,7 +522,52 @@ class SavedMod(standins.Mod):
                 raise SystemExit("the game is gone")
             SAVED.clear()
             SAVED.update(json.loads(json.dumps({option.identifier: option.value for option in every_option(Obj(mod=self))})))
-            file.write(json.dumps(SAVED))
+            json.dump({"options": as_the_sdk_saves(self.options), "keybinds": {bind.identifier: bind.key for bind in self.keybinds}, "enabled": self.is_enabled},
+                      file, indent=4)
+
+    def load_settings(self) -> None:
+        """As the SDK does it (mods_base/settings.py, options.py), with all it lets through. It names no encoding: on most PCs that is cp1252."""
+        if self.settings_file is None:
+            return
+        try:
+            with self.settings_file.open(encoding="cp1252") as file:
+                saved = json.load(file)
+        except (FileNotFoundError, json.JSONDecodeError):
+            return
+        if "options" in saved:
+            as_the_sdk_loads(self.options, saved["options"])
+        for bind in self.keybinds if "keybinds" in saved else ():
+            if bind.identifier in saved["keybinds"]:
+                key = saved["keybinds"][bind.identifier]
+                bind.key = None if key is None else str(key)
+        if saved.get("enabled", False):
+            self.enable()
+
+
+def as_the_sdk_saves(options: Any) -> dict[str, Any]:
+    return {option.identifier: as_the_sdk_saves(option.children) if hasattr(option, "children") else option.value
+            for option in options if type(option).__name__ != "ButtonOption"}
+
+
+def as_the_sdk_loads(options: Any, saved: Any) -> None:
+    for option in options:
+        if option.identifier not in saved or type(option).__name__ == "ButtonOption":
+            continue
+        value = saved[option.identifier]
+        if hasattr(option, "children"):
+            if isinstance(value, dict):
+                as_the_sdk_loads(option.children, value)
+        elif hasattr(option, "min_value"):
+            try:
+                option.value = round(float(value)) if option.is_integer else float(value)
+            except ValueError:
+                pass
+        elif hasattr(option, "choices"):
+            option.value = str(value) if str(value) in option.choices else option.value
+        elif type(option).__name__ == "BoolOption":
+            option.value = bool(value) and not (isinstance(value, str) and value.strip().lower() == "false")
+        else:
+            option.value = value
 
 
 standins.Mod = SavedMod
@@ -529,11 +584,15 @@ class Session(standins.Game):
     """The host's game with the mod. ``run`` lets seconds pass for everybody."""
 
     def __init__(self, tmp: Path, file: bool = True, guests: int = 0, guest_file: bool = False, sky: str = "ToD_World_P",
-                 saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en", has_settings: bool = True) -> None:
+                 saved: dict[str, Any] | None = None, time: float = 0.3, language: str = "en", has_settings: bool = True,
+                 settings: str | None = "{}") -> None:
         self.folder, self.language = tmp, language
         self.settings_path = tmp / "sdk_mods" / "settings" / "weather_time_ultra.json"
         self.settings_path.parent.mkdir(parents=True, exist_ok=True)
-        self.settings_path.write_text("{}", encoding="utf-8") if has_settings else self.settings_path.unlink(missing_ok=True)
+        if not has_settings:
+            self.settings_path.unlink(missing_ok=True)
+        elif settings is not None:                # None: the file that lies there
+            self.settings_path.write_text(settings, encoding="utf-8")
         self.listed = True                        # in the SDK's list of mods
         self.lines: list[str] = []                # what the mod wrote to the log
         self.other_mods: list[Any] = []
@@ -543,7 +602,7 @@ class Session(standins.Game):
         paks = tmp / "OakGame" / "Content" / "Paks"
         paks.mkdir(parents=True, exist_ok=True)
         pak = paks / "WeatherTimeUltra_999_P.pak"
-        pak.write_bytes(b"") if file else pak.unlink(missing_ok=True)
+        pak.write_bytes(RIGHT_FILE) if file else pak.unlink(missing_ok=True)
         layers = vanilla_layers(sky.casefold())
         self.sky = Sky(layers | (new_layers() if file else set()), True, time, sky)
         self.sky.guests = [Sky(layers | (new_layers() if guest_file else set()), False, time, sky) for _ in range(guests)]

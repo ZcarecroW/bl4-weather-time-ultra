@@ -15,9 +15,9 @@ from typing import Any
 
 from . import letters, wonders
 from . import settings as s
-from .catalog import HALL, LOOKS, MOODS, WORLD, Look, Shown, climate_of, look_of, resolve, tells
+from .catalog import GLIMMERS, HALL, LOOKS, MOODS, WORLD, Look, Shown, climate_of, look_of, resolve, tells
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
-from .game import World, file_installed, language
+from .game import World, file_installed, file_of_another_version, language
 from .helpers import attempt
 from .keeper import Keeper, Region
 from .lottery import Lottery
@@ -30,6 +30,9 @@ from .words import LANGUAGES, Words, tongue
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
 PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
 SAVE_EVERY = 30.0
+GENTLE_SCRUB = 1.15                              # hours per second: so fast at most under a weather whose light breathes. More than three changes a second
+#                                                   can harm people with photosensitive epilepsy; an hour of the morning is 450 seconds of the day
+QUICKEST = 8.0                                   # seconds: no change of weather in a story is shorter, also in the wild ones
 SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 LOOK_AGAIN = 60.0                                 # when no story fits the place and the time
 DRESS_AGAIN = 60.0                                # a weather that has become an everyday one is changed at most this often
@@ -61,6 +64,8 @@ class Director:
         self.mode, self.look = FREE, ""
         self.hold_until = math.inf
         self.file = False
+        self._hour_later: float | None = None     # the time of day of a combination that is not there yet
+        self.old_file = False                     # it does not belong to this version of the mod
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
         self._story_at = self._pause_at = self._lost_at = 0.0
@@ -106,6 +111,11 @@ class Director:
         if shown is None:
             return self.t("own_weather")
         return self.name(shown.look) if shown.look else self.layer_name(shown.layer)
+
+    @property
+    def file_says(self) -> str:
+        """The key of the words for the weather file."""
+        return "file.no" if not self.file else "file.old" if self.old_file else "file.yes"
 
     def say(self, text: str, story: bool = False) -> None:
         if self._told is not None:
@@ -153,7 +163,7 @@ class Director:
         self._loaded = True
         self._plan_story()                        # first: whatever follows, a story does not begin at once
         attempt("language", self.speak)
-        self.file = file_installed()
+        self.file, self.old_file = file_installed(), file_of_another_version()
         self.keeper.refused.clear()
         saved = s.state.value if isinstance(s.state.value, dict) else {}
         if not s.resume.value:
@@ -299,12 +309,19 @@ class Director:
         self.place = self.world.spot = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
 
     # --- time -------------------------------------------------------------------------------------------------------------------------
+    @property
+    def _glimmers(self) -> bool:
+        """Whether the light of the weather that the host sees swings. By its layer: one region can have a weather of its own, and the world logic can
+        make another weather of a wish."""
+        slot = self.keeper.slots.get(self.place)
+        return self.file and slot is not None and slot.asked in GLIMMERS
+
     def _options_to_clock(self, now: float) -> None:
         clock = self.clock
         clock.day_length = self.world.day_length
         clock.day_speed, clock.night_speed = s.number(s.day_speed), s.number(s.night_speed)
         clock.loop_from, clock.loop_to, clock.loop_speed = s.number(s.loop_from), s.number(s.loop_to), s.number(s.loop_speed)
-        clock.scrub_hours = s.number(s.scrub)
+        clock.scrub_hours = min(s.number(s.scrub), GENTLE_SCRUB) if self._glimmers else s.number(s.scrub)
         clock.skip = s.skip_part()
         if s.freeze.value:
             if clock.mode != "freeze":
@@ -379,15 +396,21 @@ class Director:
         if base != self._under[1]:
             self._under = "", "", ""
         slowly = self.teller.fade if self.teller.telling else self._lull_fade if self.quiet else 0.0
-        fade = max(slowly / self.story_pace, 5.0) if slowly else s.number(s.fade)
+        fade = max(slowly / self.story_pace, QUICKEST) if slowly else s.number(s.fade)
         self.world.leans = not self.clock.goes_forward(self.world.time or 0.0, fade)
         if base != self.world.base and self.world.sky == WORLD:
-            # one new weather after another needs no neutral one in between: each states all of its colours itself
-            if not (look is not None and look.needs_file and self.file) and not self.keeper.clean(self.played, self.world.regions(), self.world):
+            # one new weather after another needs no neutral one in between: each states all of its colours itself. But the world logic makes a weather
+            # of the game out of some
+            new = [(shown := self._wanted(region)) is not None and shown.layer.startswith("WTU_") for region in self.world.regions()]
+            if not all(new) and not self.keeper.clean(self.played, self.world.regions(), self.world, fade):
                 return
             # another base sky, other lists of weather: give the old ones back first, or a combination stays in them for ever
-            self.keeper.give_all_back(self.world.regions(), self.world)
+            self.keeper.give_all_back(self.world.regions(), self.world, gone=False)
             self.world.set_base(base, fade)
+        if self._hour_later is not None:          # now that the sky of the combination is there, its time of day comes
+            if look is not None and look.hour == self._hour_later:
+                self.clock.go(fraction_of(self._hour_later))
+            self._hour_later = None
         if self.played >= self._again_at:
             self._again_at = math.inf             # a friend has arrived
             self.keeper.again(jumped=False)
@@ -630,8 +653,9 @@ class Director:
         keep = s.number(s.minutes)
         self.hold_until = self.played + 60.0 * keep if keep else math.inf
         hour = LOOKS[look].hour
-        if hour is not None and self.world.sky == WORLD and self.clock.mode != "real":
-            self.clock.go(fraction_of(hour))
+        # Not at once: a jump makes the game draw a weather of its own, and the neutral one that takes the colours of the last out of the world would have
+        # to wait behind that for half a minute
+        self._hour_later = hour if self.world.sky == WORLD and self.clock.mode != "real" else None
         self._explain(look, climate)
 
     def _explain(self, look: str, climate: str) -> None:
@@ -745,11 +769,13 @@ class Director:
         self.clock.skip, self.clock.at_once = part, True
 
     def set_hour(self, hour: float) -> None:
+        self._hour_later = None
         self.clock.go(fraction_of(hour))
         self.say(self.t("say.time", clock_text(fraction_of(hour))))
 
     def drag(self, hour: float | None) -> None:
         """The player pulls the sun along the time bar; None: he let go."""
+        self._hour_later = None
         if hour is None and self.clock.drag is not None and self.world.stands_still:
             self.clock.go(self.clock.drag)        # nothing has moved yet: it counts as soon as the clock goes on
         self.clock.drag = fraction_of(min(hour, 23.99)) if hour is not None else None

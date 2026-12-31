@@ -125,7 +125,7 @@ class SoftTest(unittest.TestCase):
         for _ in range(60):
             game.run(1, 0.1)
             away = max(away, (game.sky.now - stood) * 360)
-        self.assertLess(away, 4.0)
+        self.assertLess(away, 4.5, "80 seconds: the first, a neutral one after the noir, and the last")
         self.assertLess(abs(game.sky.now - stood) * 360, 0.05)
 
     def test_a_scene_or_a_photo_in_between(self) -> None:

@@ -1,5 +1,6 @@
 """Friends without the weather file see what comes closest, and nobody who has it sees anything of that.   python -I tests/test_friends.py"""
 
+import importlib
 import sys
 import tempfile
 import unittest
@@ -7,8 +8,14 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.append(str(Path(__file__).resolve().parents[1] / "src" / "weather_time_ultra"))
 import session as se  # noqa: E402
 import standins  # noqa: E402
+
+# a weather for which another base sky brings friends in the grassland closer, and what the table says about it
+LOOK = "crimson_aurora"
+PLAIN, _, UNDER = importlib.import_module("likeness").LIKENESS[LOOK].split()[0].partition("@")
+assert UNDER, "take another weather for these tests"
 
 
 class FriendsTest(unittest.TestCase):
@@ -81,13 +88,13 @@ class FriendsTest(unittest.TestCase):
     def test_the_sky_below_stays_while_the_host_walks(self) -> None:
         game = self.game(time=0.86)
         d = game.director
-        game.do(lambda: d.choose("violet_aurora"), 30)
-        self.assertEqual({zone.base for zone in game.zones}, {"Grasslands_Start"})
+        game.do(lambda: d.choose(LOOK), 30)
+        self.assertEqual({zone.base for zone in game.zones}, {UNDER})
         asked = len(game.sky.log)
         for x in (1000.0, 2000.0, 0.0):
             game.stand(x)
             game.run(20)
-            self.assertEqual({zone.base for zone in game.zones}, {"Grasslands_Start"})
+            self.assertEqual({zone.base for zone in game.zones}, {UNDER})
         self.assertEqual(len(game.sky.log), asked, "nothing is asked for again")
         game.stand(1000.0)
         game.run(2)
@@ -97,27 +104,27 @@ class FriendsTest(unittest.TestCase):
         game = self.game(guests=0, time=0.86)
         d, s = game.director, game.settings
         own = {zone.base for zone in game.zones}
-        game.do(lambda: d.choose("violet_aurora"), 30)
+        game.do(lambda: d.choose(LOOK), 30)
         self.assertEqual({zone.base for zone in game.zones}, own, "alone nobody needs it")
         game.join()
         game.run(30)
-        self.assertEqual({zone.base for zone in game.zones}, {"Grasslands_Start"})
-        self.assertEqual(game.guests[0].weather["Grasslands_Start"], "G_Clear")
+        self.assertEqual({zone.base for zone in game.zones}, {UNDER})
+        self.assertEqual(game.guests[0].weather[UNDER], PLAIN)
         s.similar.value = False
         game.run(30)
         self.assertEqual({zone.base for zone in game.zones}, own)
-        self.assertEqual(game.sky.weather[se.GRASS], "WTU_VioletAurora")
+        self.assertEqual(game.sky.weather[se.GRASS], "WTU_CrimsonAurora")
 
     def test_the_host_without_the_file(self) -> None:
         game = self.game(file=False, guests=0, time=0.86)
-        game.do(lambda: game.director.choose("violet_aurora"), 30)
-        self.assertEqual({(zone.base, game.sky.weather[zone.base]) for zone in game.zones}, {("Grasslands_Start", "G_Clear")})
+        game.do(lambda: game.director.choose(LOOK), 30)
+        self.assertEqual({(zone.base, game.sky.weather[zone.base]) for zone in game.zones}, {(UNDER, PLAIN)})
         game.do(game.director.let_go, 40)
         self.assertEqual({zone.base for zone in game.zones}, {zone.StartLayer for zone in game.zones})
 
     def test_not_over_weathers_of_single_regions(self) -> None:
         game = self.game(time=0.86)
-        game.do(lambda: game.director.choose("violet_aurora", "snow"), 30)
+        game.do(lambda: game.director.choose(LOOK, "snow"), 30)
         self.assertEqual({zone.base for zone in game.zones}, {zone.StartLayer for zone in game.zones}, "one sky for all of them would take the others away")
 
     # --- the veil
@@ -184,9 +191,9 @@ class FriendsTest(unittest.TestCase):
 
     def test_the_report_says_what_friends_see(self) -> None:
         game = self.game(time=0.86)
-        game.do(lambda: game.director.choose("violet_aurora"), 20)
+        game.do(lambda: game.director.choose(LOOK), 20)
         line = next(line for line in game.package.report() if line.startswith("friends without it"))
-        self.assertIn("closest weather G_Clear, sky below it Grasslands_Start (on), veil none (off)", line)
+        self.assertIn(f"closest weather {PLAIN}, sky below it {UNDER} (on), veil none (off)", line)
 
     def test_a_friend_who_comes_later(self) -> None:
         game = self.game(guests=1)

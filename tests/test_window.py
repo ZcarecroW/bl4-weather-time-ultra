@@ -301,7 +301,7 @@ class WindowTest(unittest.TestCase):
         self.assertEqual(game.settings.clock_mode(), "loop")
         game.click("freeze")
         game.click("start.reset")
-        game.run(12)                              # some skies need a neutral one in between
+        game.run(80)                              # some skies need a neutral one in between, and that waits for the one that is arriving
         self.assertEqual((d.mode, d.teller.telling, game.settings.freeze.value, game.settings.stories_on.value), ("free", False, False, False))
         self.assertEqual(game.sky.held, set())
         self.assertEqual(game.settings.favourite(2), chosen, "what was collected stays")

@@ -15,6 +15,13 @@ from test_seventh_look import FRAME, Look  # noqa: E402
 
 
 class EighthLook(Look):
+    def snowy(self) -> se.Session:
+        """A calm meadow, on which "Whiteout" brings snow and not, as the world logic wants it, a downpour."""
+        game = self.game()
+        game.settings.world_logic.value = False
+        game.run(60)
+        return game
+
     # --- the settings file: writing it takes ten times longer than the longest turn, so it waits for a moment nobody notices
     def saves(self, game: se.Session) -> list[float]:
         """The moments at which the file is written, from now on."""
@@ -119,8 +126,7 @@ class EighthLook(Look):
         self.assertGreater(rested, 10_000)
 
     def test_a_calm_ground_is_not_worked_out_again(self) -> None:
-        game = self.game()
-        game.run(60)
+        game = self.snowy()
         cover, count = game.director.cover, [0]
         plain = cover.step
 
@@ -132,26 +138,26 @@ class EighthLook(Look):
         self.assertEqual(count[0], 0)
         game.do(lambda: game.director.choose("whiteout"), 60)
         self.assertGreater(count[0], 100)
-        self.assertGreater(sum(cover.settled.values()), 0.9)
+        self.assertGreater(cover.settled[2], 0.9, "snow")
 
     def test_a_ground_that_the_game_did_not_take_is_laid_again(self) -> None:
-        game = self.game()
-        game.run(60)
+        game = self.snowy()
         world, plain = game.director.world, game.director.world.lay
         game.do(lambda: game.director.choose("whiteout"), 0.0)
-        game.run(12, 0.05)
+        game.run(17, 0.05)                        # the old cover is drawn away just now
         fails = [0]
 
         def lay(ground: Any) -> None:
             fails[0] += 1
             raise RuntimeError("the game is busy")
         world.lay = lay
-        game.run(30, 0.05)
+        game.run(300, 0.1)                        # after an error it goes on more slowly. So long that everything has settled, and nothing is left to work out
+        self.assertTrue(game.director.cover._still)
         self.assertGreater(fails[0], 5)
+        self.assertNotEqual(world.ground, sys.modules["weather_time_ultra.cover"].UNTOUCHED)
         world.lay = plain
-        game.run(120, 0.05)
-        cover = sys.modules["weather_time_ultra.cover"]
-        self.assertTrue(cover.UNTOUCHED.snow == world.ground.snow, world.ground)
+        game.run(5, 0.05)
+        self.assertEqual(world.ground, sys.modules["weather_time_ultra.cover"].UNTOUCHED)
         self.assertTrue(standins.ERRORS and all("the game is busy" in line for line in standins.ERRORS))
         standins.ERRORS.clear()
 
@@ -185,8 +191,7 @@ class EighthLook(Look):
         return count[0] / seconds
 
     def test_how_often_the_mod_gets_up(self) -> None:
-        game = self.game()
-        game.run(60)
+        game = self.snowy()
         self.assertAlmostEqual(self.turns(game, 5), 20, delta=0.5)
         game.do(lambda: game.director.choose("whiteout"), 1.0)
         self.assertTrue(game.director.hurries)
@@ -215,6 +220,16 @@ class EighthLook(Look):
             game.tap("Escape")
             game.run(0.3, FRAME)
             self.assertEqual((game.pc.ignored_look, game.pc.ignored_move), (0, 0))
+
+    def test_without_a_body_nobody_relies_on_the_old_controller(self) -> None:
+        """One that the game has given up can live on until its next clean-up."""
+        game = self.game()
+        world = game.director.world
+        self.assertIs(world.player, game.pc)
+        game.pc.Pawn = None
+        game.run(1.1, 0.05)
+        self.assertIsNotNone(world._pc())
+        self.assertIsNone(world.player, "then the game is asked who it is")
 
     # --- the mouse
     def test_a_button_clicked_in_passing(self) -> None:

@@ -86,6 +86,7 @@ def build(toolkit: Path) -> list[Path]:
     with zipfile.ZipFile(OUT / BOTH, "w", zipfile.ZIP_DEFLATED) as both:
         for file in (game / "sdk_mods" / SDKMOD, game / "OakGame" / "Content" / "Paks" / PAK.name):
             both.write(file, file.relative_to(game).as_posix())
+    run(*python, "pack/verify.py", OUT / BOTH)                      # what SECURITY.md tells people to do must work with this very file
     files = [OUT / SDKMOD, OUT / BOTH, game / "OakGame" / "Content" / "Paks" / PAK.name]
     (OUT / SUMS).write_text("".join(f"{checksum(file)} *{file.name}\n" for file in files), encoding="utf-8", newline="\n")
     return [*files, OUT / SUMS]

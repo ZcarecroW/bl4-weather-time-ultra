@@ -12,7 +12,7 @@ from pathlib import Path
 
 SOURCE = Path(__file__).resolve().parent.parent / "src" / "weather_time_ultra"
 MOD, PAK = f"sdk_mods/{SOURCE.name}.sdkmod", "OakGame/Content/Paks/WeatherTimeUltra_999_P.pak"         # all there is in the zip with both
-MOST = 4 * 1024 * 1024
+MOST, MOST_PAK = 4 * 1024 * 1024, 32 * 1024 * 1024                         # bytes; a file made to unpack for ever is refused
 
 
 def sdkmod(data: bytes) -> tuple[bytes, list[str], str]:
@@ -23,7 +23,7 @@ def sdkmod(data: bytes) -> tuple[bytes, list[str], str]:
             return data, [], ""
         found = [f"does not belong here: {item.filename}" for item in items if item.filename not in (MOD, PAK)]
         found += [f"missing, or there twice: {name}" for name in (MOD, PAK) if sum(item.filename == name for item in items) != 1]
-        found += [f"too big: {item.filename}" for item in items if item.file_size > MOST]
+        found += [f"too big: {item.filename}" for item in items if item.file_size > (MOST_PAK if item.filename == PAK else MOST)]
         return (b"", found, "") if found else (outer.read(MOD), [], hashlib.sha256(outer.read(PAK)).hexdigest())
 
 

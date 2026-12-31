@@ -123,6 +123,10 @@ class SafetyTest(unittest.TestCase):
         self.assertEqual(verify.differences(packed(files)), [])
         both = packed({"sdk_mods/weather_time_ultra.sdkmod": packed(files), "OakGame/Content/Paks/WeatherTimeUltra_999_P.pak": b""})
         self.assertEqual(verify.differences(both), [])
+        large = {"sdk_mods/weather_time_ultra.sdkmod": packed(files), "OakGame/Content/Paks/WeatherTimeUltra_999_P.pak": bytes(12 * 1024 * 1024)}
+        self.assertEqual(verify.differences(packed(large)), [], "the weather file has 5 MB since 0.17.0, and may grow")
+        large["OakGame/Content/Paks/WeatherTimeUltra_999_P.pak"] = bytes(40 * 1024 * 1024)
+        self.assertEqual(verify.differences(packed(large)), ["too big: OakGame/Content/Paks/WeatherTimeUltra_999_P.pak"])
         changed = {**files, "weather_time_ultra/game.py": files["weather_time_ultra/game.py"] + b"\nimport socket\n"}
         self.assertEqual(verify.differences(packed(changed)), ["different: weather_time_ultra/game.py"])
         self.assertEqual(verify.differences(packed({**files, "weather_time_ultra/json.py": b""})), ["not in the source: weather_time_ultra/json.py"])

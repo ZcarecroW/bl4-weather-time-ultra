@@ -16,7 +16,7 @@ A mod for the Python SDK is a program with your rights; the SDK has no sandbox. 
 
 ## Is my download the real one?
 
-Only from the [releases](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases) of this project. Each has a `SHA256SUMS.txt`. To compare a download with the source, file by file: `python -I pack/verify.py weather_time_ultra.sdkmod`. It takes the zip as well, and complains about everything in it that is neither the mod nor the weather file. An `.exe`, a password or a "setup" never belongs to this mod.
+Only from the [releases](https://github.com/ZcarecroW/bl4-weather-time-ultra/releases) of this project. Each has a `SHA256SUMS.txt`. To compare a download with the source, file by file: `python -I pack/verify.py weather_time_ultra.sdkmod`. (For the zips of 0.17.0 and 0.17.1 take this script from `main`: the one of those versions wrongly calls the grown weather file "too big".) It takes the zip as well, and complains about everything in it that is neither the mod nor the weather file. An `.exe`, a password or a "setup" never belongs to this mod.
 
 Releases after 0.12.0 are locked: once published, nobody can change their files, and GitHub signs what was in them. With the [GitHub CLI](https://cli.github.com/): `gh release verify-asset TAG weather_time_ultra.sdkmod -R ZcarecroW/bl4-weather-time-ultra`.
 

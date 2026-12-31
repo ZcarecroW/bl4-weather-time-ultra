@@ -60,6 +60,11 @@ class FourthLookTest(unittest.TestCase):
             self.assertLess(apart(game.sky.light.seen[0], game.sky.now), 90, "the light comes all the same")
             game.run(50, 0.1)
             self.assertFalse(game.sky.bTimeOfDayPaused, "as soon as the weather has come")
+            draws = game.sky.draws
+            game.package.take_out()
+            game.run(3)
+            if not guests:                        # with friends the mod had let it rest for a moment
+                self.assertEqual(game.sky.draws, draws, "nothing to put back: the mod has never moved this clock")
 
     def test_a_host_without_a_body_is_no_mission(self) -> None:
         """Downed, in a long scene: the mod gets no turn, the clock goes on."""

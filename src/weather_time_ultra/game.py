@@ -391,11 +391,12 @@ class World:
 
     def follow(self, order: Order) -> bool:
         """Carries out one order for the clock. True when the clock jumped: the game has then drawn a new weather."""
-        pc, actor = self._pc(), self._actor()
+        pc, actor, self.leapt_to = self._pc(), self._actor(), None
         if pc is None or actor is None or bool(actor.bUseCinematicTimeOfDay):
             return False                          # in a cutscene the light belongs to the director of the scene
         before, lead = self._put[0] if self._put is not None else self._seen, self._lead
-        self.leapt_to = self._seen if self._leapt() else None
+        if self._leapt():
+            self.leapt_to = self._seen
         if self.leapt_to is not None and self._now - self._leapt_at >= LEAPS_EVERY and not order.by_hand and (
                 order.do in (Do.RUN, Do.MOVE) or order.do is Do.HOLD and abs(distance(order.at, self.leapt_to - lead)) < SAME):
             self._leapt_at = self._now            # not when frozen time brings the clock back anyway
@@ -420,8 +421,8 @@ class World:
             self._goes = True
             return False
         library = _library("TimeOfDayBlueprintLibrary")
-        self.moved = True
         jumped = order.do is Do.JUMP
+        self.moved = self.moved or order.at != self.leapt_to                 # where the game has put it itself it is still the game's own
         if not order.on_the_way:
             self._crawls = order.do is Do.MOVE and abs(distance(float(actor.TimeOfDay), order.at)) < LIGHT_STEP * LIGHT_EVERY
         if jumped or order.do is Do.MOVE:
@@ -464,7 +465,9 @@ class World:
         ours, but not more often than every few seconds: another mod may set the clock all the time."""
         before, self._put = self._put, (self._seen, self._went)
         gap, self._gap = self._gap, None
-        if before is None:
+        if before is None:                        # a new map, or the mod was off: nobody knows what has happened to the clock and its light
+            self._sky_changes(0.0)
+            self.push()
             return False
         went = (self._went - before[1]) / self.day_length
         if gap is None:

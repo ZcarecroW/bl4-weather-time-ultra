@@ -109,6 +109,7 @@ class Sky:
         self.gap = self.longest_gap = 0.0         # seconds without a new picture during a fade
         self.blends: dict[str, Blend] = {}        # base sky -> the weather that is on its way, or was the last to arrive
         self.next: dict[str, tuple[str, float]] = {}                         # and the one that waits for its end
+        self.fresh: set[str] = set()              # base skies whose weather begins in this very frame
         self.mix: dict[str, dict[str, float]] = {}                           # what is in the picture now
         self.leaps: list[tuple[float, str, str]] = []                        # (how much of it changed from one picture to the next, base, new)
         self._cut = False                         # a jump of the clock is a cut in any case
@@ -123,10 +124,11 @@ class Sky:
         return self.blends[base].seen(self.now) if base in self.blends else {self.weather.get(base, ""): 1.0}
 
     def _begin(self, base: str, layer: str, fade: float) -> None:
-        if base in self.blends and self.blends[base].left > 0.0:
-            self.next[base] = layer, fade         # only one after another
+        if base in self.blends and self.blends[base].left > 0.0 and base not in self.fresh:
+            self.next[base] = layer, fade         # only one after another. But two in one frame count as one: the game looks at its list once a frame
         elif self.blends[base].new != layer if base in self.blends else True:
             self.blends[base] = Blend(self.mix.get(base, {"": 1.0}), layer, self.now, fade)
+            self.fresh.add(base)
 
     @property
     def worst_leap(self) -> float:
@@ -149,6 +151,7 @@ class Sky:
 
     def _tick(self, seconds: float) -> None:
         self._carry_out()
+        self.fresh.clear()
         before, self.fading = self.fading, {base: left - seconds for base, left in self.fading.items()}
         for base, blend in list(self.blends.items()):
             blend.left -= seconds
@@ -313,6 +316,13 @@ def new_layers() -> set[str]:
 def releases(*tags: str) -> bytes:
     """What GitHub answers, as far as it matters."""
     return json.dumps([{"tag_name": tag, "draft": False, "prerelease": "-" in tag, "body": "# Changes"} for tag in tags]).encode()
+
+
+class Player:
+    """Somebody in the list of the game: the mod may only ask whether it is still the same one."""
+
+    def _get_address(self) -> int:
+        return id(self)
 
 
 class FriendsController:
@@ -634,7 +644,7 @@ class Session(standins.Game):
         layers = vanilla_layers(sky.casefold())
         self.sky = Sky(layers | (new_layers() if file else set()), True, time, sky)
         self.sky.guests = [Sky(layers | (new_layers() if guest_file else set()), False, time, sky) for _ in range(guests)]
-        self.state = Obj(PlayerArray=[object()] * (guests + 1))
+        self.state = Obj(PlayerArray=[Player() for _ in range(guests + 1)])
         bases = (GRASS, SNOW, BURN) if sky == "ToD_World_P" else ("Own_Cycle",)
         self.zones = [Zone("WorldTimeOfDayActor", self.sky, bases[0])]
         self.zones += [Zone("TimeOfDayVolume", self.sky, base, (i * 1000.0, 400.0)) for i, base in enumerate(bases)] if len(bases) > 1 else []
@@ -699,7 +709,7 @@ class Session(standins.Game):
         guest = Sky(vanilla_layers(self.sky.sky.casefold()) | (new_layers() if file else set()), False, 0.0, self.sky.sky)
         guest.receive(self.sky.everything())
         self.sky.guests.append(guest)
-        self.state.PlayerArray.append(object())
+        self.state.PlayerArray.append(Player())
         return guest
 
     def run(self, seconds: float, frame: float = 0.05) -> None:

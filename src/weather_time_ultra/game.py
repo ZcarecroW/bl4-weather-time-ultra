@@ -47,6 +47,7 @@ LIGHT_EVERY, LIGHT_CALMLY, LIGHT_SELDOM = 0.1, 0.5, 3.0      # seconds between t
 #                                                   way / while one may be that the game has drawn after a jump
 LIGHT_STAGES = 25                                 # so many times at most until a slow weather is there: each round costs the graphics card
 LIGHT_STEP = 1.5 / 1440.0                         # so far a moving clock may go until the host's world gets new light
+LIGHT_LATE, LIGHT_LATEST = 5.0, 40.0              # and now and then for a while longer: a weather can take longer than we have counted
 LIGHT_RULE = 15.0 / 1440.0                        # so far the game itself lets it go (SkyLightEnvMapUpdateFrequency)
 REPEATS = 1.0                                     # so long friends without the weather file are behind with their weather
 LEAN = 30.0                                       # so many seconds a weather may take at most when the clock leans forward for it: 1.6 degrees of sun
@@ -76,8 +77,10 @@ def _name(value: Any) -> str:
     return "" if text == "None" else text
 
 
-def _near(one: Ground, other: Ground) -> bool:
-    return all(abs(a - b) < 0.01 for a, b in zip((*one.snow, *one.sand, one.shelter, *one.roofs), (*other.snow, *other.sand, other.shelter, *other.roofs), strict=True))
+def _near(one: tuple[float, ...] | float, other: tuple[float, ...] | float) -> bool:
+    """One of the four values of the ground."""
+    pairs = zip(one, other, strict=True) if isinstance(one, tuple) else ((one, other),)
+    return all(abs(a - b) < 0.01 for a, b in pairs)
 
 
 def set_flag(holder: Any, name: str, value: bool) -> None:
@@ -141,6 +144,7 @@ class World:
         self.new_map = False
         self.host = False
         self.guests = 0
+        self.players: frozenset[int] = frozenset()                           # who is there, only while there are guests: addresses, nothing about anybody
         self.sky = ""
         self.base = ""                            # base sky of a combination, empty = the game's own
         self._zones: dict[tuple[str, str], WeakPointer] = {}                 # the world drops zones while you travel
@@ -182,6 +186,8 @@ class World:
         self._last: dict[tuple[str, str], str] = {}                          # region -> layer it showed last
         self._ours: dict[tuple[str, str], str] = {}                          # region -> layer we asked for last,
         self._running: dict[tuple[str, str], str] = {}                       # and the one that began last
+        self._base_until = self._perhaps_until = 0.0                         # until then a base sky is on its way; the end of a weather that perhaps began meanwhile
+        self._given: set[tuple[str, str]] = set()                            # given back: the weather that comes next is counted already
         self._scene = False                       # a cutscene or the photo mode has the light
         self._left = 0.0                          # so long the sky was still changing when that began
         self.paused = False                       # the world stands, the mod gets its turns all the same
@@ -230,7 +236,8 @@ class World:
             self._pushes, self._based, self.lent = [], None, {}
             self._stand, self._lit, self._goes = None, None, True
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
-            self._last, self._ours, self._running, self._put = {}, {}, {}, None
+            self._base_until = self._perhaps_until = 0.0
+            self._last, self._ours, self._running, self._given, self._put = {}, {}, {}, set(), None
             self._back_at = -LEAPS_EVERY
             self.ground, self.ground_free, self.paused = None, True, False
         if not self.host:
@@ -239,6 +246,7 @@ class World:
             return False
         state = ENGINE.GameViewport.World.GameState
         self.guests = max(0, len(state.PlayerArray) - 1) if state is not None else 0
+        self.players = frozenset(player._get_address() for player in list(state.PlayerArray)[:16] if player is not None) if self.guests else frozenset()
         self.refresh_zones()
         return True
 
@@ -301,9 +309,12 @@ class World:
             shown[str(entry.ForecastCurveId).casefold()] = _name(entry.CurrentWeather), float(entry.TransitionTime) if self._paused_by_us else 0.0
         found = [Region(sky, base, *shown.get(f"{sky}_{base}_forecast".casefold(), ("", 0.0))) for sky, base in self._zones if sky in catalog.SKIES]
         for region in found:                      # the game has drawn one by itself: that has to arrive softly as well
-            if region.takes and self._last.get(region.key, region.shown) != region.shown and (self.guests or region.key == self.spot) \
-                    and self._ours.get(region.key, "").casefold() != region.shown.casefold():
-                self._comes(min(region.takes, GAME_FADE), drawn=True)
+            if self._last.get(region.key, region.shown) != region.shown and self._ours.get(region.key, "").casefold() != region.shown.casefold():
+                counted = region.key in self._given
+                self._given.discard(region.key)
+                self._running.pop(region.key, None)                          # whatever we ask for next begins anew, also the one that was ours last
+                if region.takes and (self.guests or region.key == self.spot):
+                    self._comes(min(region.takes, GAME_FADE), drawn=True, beside=counted)
             self._last[region.key] = region.shown
         return found
 
@@ -337,6 +348,7 @@ class World:
             back = self._begun_at != self._went < self._runs_until and self._running.get(region.key) == layer
             self._comes(REPEATS if back else fade)
         self._ours[region.key] = layer
+        self._given.discard(region.key)
         self._sky_changes(fade)
         self.push()
         return True
@@ -348,6 +360,7 @@ class World:
         if zone is not None:
             fade = self._fade(fade)
             zone.TransitionWeatherLayer(self._forecast(layer, fade, stay))
+            self._given.add(region.key)
             if seen:
                 self._comes(fade + stay)
             self._sky_changes(fade + stay)
@@ -381,8 +394,10 @@ class World:
         """Once on each map: only a ground as the game ships it, or as we left it, is ours to change."""
         shelter = float(_library("KismetMaterialLibrary").GetScalarParameterValue(pc, self._collection(), GROUND["shelter"]))
         there = Ground(self._numbers(pc, GROUND["snow"]), self._numbers(pc, GROUND["sand"]), shelter, self._numbers(pc, GROUND["roofs"]))
-        known = next((known for known in (UNTOUCHED, self._laid) if _near(there, known)), None)
-        self.ground_free, self.ground = known is not None, known or there
+        # one by one: the last thing we wrote may have gone to a map that had just begun, and there it lies beside the values of the game
+        known = [next((known for known in (ours, last) if _near(found, known)), None) for found, ours, last in zip(there, UNTOUCHED, self._laid, strict=True)]
+        self.ground_free = None not in known
+        self.ground = Ground(*known) if self.ground_free else there
 
     def lay(self, ground: Ground) -> None:
         """Writes what has changed."""
@@ -456,7 +471,7 @@ class World:
                     self.lent[known.name] = own
                 else:
                     given.add(known.name)
-                self._comes(fade)
+                self._comes(fade, base=True)
                 self._sky_changes(fade)
                 self.push()
             if sky in catalog.SKIES or zone is actor:
@@ -494,19 +509,27 @@ class World:
     def arrives_in(self) -> float:
         return max(0.0, self._timer_until - self._went)
 
-    def _comes(self, seconds: float, drawn: bool = False) -> None:
+    def _comes(self, seconds: float, drawn: bool = False, beside: bool = False, base: bool = False) -> None:
         """A weather is on its way. The game plays one after another, and remembers only the last one that waits. ``drawn``: by the game
-        itself, in one region: that goes on beside ours."""
+        itself, in one region: in the others something of ours may wait all the same. ``beside``: it is the one that follows ours, and that is
+        on its way already. ``base``: another base sky, and nobody can say whether a weather has to wait for that or begins at once. The later end counts."""
         actor, now = self._actor(), self._went
         if actor is None:
             return
         if self._waits and now >= self._runs_until:
             self._runs_until, self._waits = self._runs_until + self._waits, 0.0                    # its turn has come
-        if drawn:
+        if beside:
             self._runs_until = max(self._runs_until, now + seconds)
+        elif drawn and now < self._runs_until and self._begun_at != now:
+            self._waits = max(self._waits, seconds)
         elif now >= self._runs_until or self._begun_at == now:
             self._runs_until, self._begun_at = max(self._runs_until if self._begun_at == now else 0.0, now + seconds), now
+            if base:
+                self._base_until, self._perhaps_until = now + seconds, 0.0
         else:
+            if now < self._base_until and self._asked_at != now:
+                self._runs_until = max(self._runs_until, self._perhaps_until)
+                self._perhaps_until = self._perhaps_until or now + seconds
             self._waits = max(seconds, self._waits if self._asked_at == now else 0.0)
         self._asked_at = now
         self._lead_end = (float(actor.TimeOfDay) + (self._timer_until - now) / self.day_length) % 1.0
@@ -796,9 +819,11 @@ class World:
         if self._change:
             self._light_until, self._light_at, self._change = max(self._light_until, now + self._change), 0.0, 0.0
         until = max(self._light_until, self._drawn_until)
-        if now >= until or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
+        if not until or now >= until + LIGHT_LATEST or now < self._light_at or (actor := self._actor()) is None or bool(actor.bUseCinematicTimeOfDay):
             return
-        if now < self._light_until:
+        if now >= until:
+            wait = LIGHT_LATE
+        elif now < self._light_until:
             left = self._light_until - now
             wait = LIGHT_EVERY if left <= SETTLES else max(LIGHT_CALMLY, left / LIGHT_STAGES)
         else:

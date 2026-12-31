@@ -52,6 +52,7 @@ class Director:
     def __init__(self, notice: Callable[[str], None]) -> None:
         self.world, self.keeper, self.clock, self.cover = World(), Keeper(), Clock(), Cover()
         self._ground_at = self._ground_was = self._ground_soon = 0.0
+        self._ground_idle = False
         self.rng = random.Random()
         self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES, STRONG, MILD, RARE), Lottery(self.rng)
         self._under = ("", "", "")                # (look, base sky below it, climate of the host) for friends without the weather file
@@ -78,6 +79,7 @@ class Director:
         self._planned_for: tuple[bool, float] | None = None
         self._again_at = math.inf
         self._guests = 0
+        self._players: frozenset[int] = frozenset()
         self._lottery_was_on = False
         self.t = Words()
         self.game_language, self._asked_language = "en", None
@@ -335,20 +337,20 @@ class Director:
             self.world.looked_away(self._last - self._lost_at)
             if self._lost_at and self._off_at is None and not self.world.new_map:
                 self._off_at = self._lost_at      # without a body the mod had no turn, but the world went on
-        if self.world.guests != self._guests:
-            if self.world.guests > self._guests:
-                self._again_at = self.played + JOINED_WAIT
-                self._veil_again = min(self._veil_again, self._again_at)
-                self.world.friend_comes()
-            self._guests = self.world.guests
+        # one more, or somebody else: one can leave and another one join between two looks
+        if self.world.guests > self._guests or self._players and self.world.players - self._players and not self.world.new_map:
+            self._again_at = self.played + JOINED_WAIT
+            self._veil_again = min(self._veil_again, self._again_at)
+            self.world.friend_comes()
+        self._guests, self._players = self.world.guests, self.world.players
         self.keeper.guests, self.keeper.scene = self._guests > 0, self.world.scene
         self.place = self.world.spot = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
 
     # --- the ground -------------------------------------------------------------------------------------------------------------------
     def _ground(self, now: float) -> None:
         """Lets snow and sand settle slowly on this PC, whoever has asked for the weather."""
-        if now < self._ground_at or self.ready and self.world.paused:
-            return
+        if now < self._ground_at and not (self._ground_idle and self.world.soft) or self.ready and self.world.paused:
+            return                                # but as soon as a weather is asked for it is no time to doze
         world, cover = self.world, self.cover
         passed, self._ground_was = min(now - self._ground_was, 0.5), now                 # after a while without a body it goes on, it does not catch up
         self._ground_at = now + 2.0               # after an error the next try comes later
@@ -363,6 +365,7 @@ class Director:
         leapt = now < self._ground_soon
         world.lay(cover.step(types, NATURE.get(climate_of(self.place[0], world.home or self.place[1])), passed, settles, leapt))
         calm = GROUND_GROWS if cover.grows else GROUND_CALM
+        self._ground_idle = not (cover.moves or self.ready and world.soft)
         self._ground_at = now + (0.0 if leapt else GROUND_HURRIES if cover.hurries else GROUND_MOVES if cover.moves or self.ready and world.soft else calm)
 
     def _has_to_melt(self) -> bool:

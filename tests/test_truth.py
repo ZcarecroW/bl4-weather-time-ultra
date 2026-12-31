@@ -252,7 +252,8 @@ class TruthTest(unittest.TestCase):
             window.close()
             game.run(s.number(s.fade) + 15, 0.1)  # a friend who has just joined gets everything after twelve seconds
             for _ in range(20):                   # a story that has just begun another weather, or a draw: wait until it is there
-                busy = max((*game.sky.fading.values(), 0.0)) > 0 or game.steps_left or any(slot.next_at > game.director.played for slot in game.director.keeper.slots.values())
+                busy = max((*game.sky.fading.values(), 0.0)) > 0 or game.steps_left or any(
+                    max(slot.next_at, slot.clean_at) > game.director.played for slot in game.director.keeper.slots.values())             # and the neutral one does its work first
                 if not busy:
                     break
                 game.run(5, 0.1)

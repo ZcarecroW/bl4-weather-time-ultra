@@ -220,6 +220,27 @@ class Ground(unittest.TestCase):
         game.run(120.0, 0.2)
         self.assertEqual(game.sky.materials, surface.SHIPPED)
 
+    def test_the_last_word_goes_to_the_new_map(self) -> None:
+        """The mod notices a new map up to a second late. What it has written there by then is its own, and it is taken back."""
+        mixed = 0
+        for look in ("sleet", "whiteout"):
+            for wait in (8.8, 9.0, 9.2, 12.0):
+                with self.subTest(look, wait=wait):
+                    game = self.play("desert")
+                    self.choose(game, look)
+                    game.run(wait, STEP)
+                    game.sky.materials = dict(surface.SHIPPED)           # the new map, and nobody has said so
+                    game.run(0.6, STEP)
+                    there = [game.sky.materials[name] == value for name, value in surface.SHIPPED.items()]
+                    mixed += any(there) and not all(there)
+                    game.zones[0] = session.Zone("WorldTimeOfDayActor", game.sky, session.GRASS)
+                    game.travel()
+                    game.do(game.director.reset, 1.5)
+                    self.assertTrue(game.director.world.ground_free)
+                    game.run(150.0, 0.2)
+                    self.assertEqual(game.sky.materials, surface.SHIPPED)
+        self.assertGreater(mixed, 3)
+
     def test_with_every_clock(self) -> None:
         """Frozen time, a fast day and a jump: what counts is what the sky says, not when it should be there."""
         for name, wish in (("frozen", lambda d: d.freeze(True)), ("fast", lambda d: d.set_loop(8.0, 18.0, 30.0)), ("slow", lambda d: d.set_loop(8.0, 18.0, 0.2))):
@@ -323,6 +344,76 @@ class Ground(unittest.TestCase):
                 shelters = [rule.step(tuple(a + (b - a) * min(i, 60) / 60 for a, b in zip(first, last, strict=True)), 0, 0.1, 45.0, False).shelter
                             for i in range(120)]
                 self.assertEqual(max(shelters), cover.UNTOUCHED.shelter)
+
+    def test_nothing_is_borrowed_and_then_rain_is_expected(self) -> None:
+        """In the mountains, snow that has just come back and is only half there, and the sky turns to rain: far from the no nothing has to be hidden for that."""
+        cover = self.play().part("cover")
+        for young in (30, 60, 120):
+            with self.subTest(young):
+                rule = cover.Cover()
+                for i in range(41):
+                    rule.step((-0.5, 0.8 - 0.0325 * i, 0.025 * i, -0.5, 0.0), cover.FLAKES, 0.1, 45.0)
+                for _ in range(young):
+                    before = rule.step((-0.5, -0.5, 1.0, -0.5, 0.0), cover.FLAKES, 0.1, 45.0)
+                for i in range(1, 30):
+                    now = rule.step((-0.5, -0.5 + 0.017 * i, 1.0 - 0.0085 * i, -0.5, 0.02 * i), cover.FLAKES, 0.1, 45.0)
+                    self.assertLessEqual(now.shelter, before.shelter + 1e-6)
+                    before = now
+
+    def test_a_sky_that_all_but_stands(self) -> None:
+        """Just below the yes of the rain, and it begins to pour: nobody can say from that what will be when the yes comes."""
+        cover = self.play().part("cover")
+        for creeps in (1e-7, 1e-5, 1e-4):
+            with self.subTest(creeps):
+                rule = cover.Cover()
+                for i in range(300):
+                    ground = rule.step((0.23, 0.2069 + creeps * i, 0.77, 0.2, 0.001 * i), cover.RAIN, 0.1, 15.0)
+                    if i > 200:
+                        self.assertEqual(ground, cover.UNTOUCHED)
+
+    def test_awake_as_soon_as_something_is_asked_for(self) -> None:
+        """In calm it looks twice a second. In the shortest change there is, half a second is a third of the way out."""
+        for wait in (5.0, 5.1, 5.2, 5.3, 5.4):
+            with self.subTest(wait):
+                game = self.play("grass", "sleet")
+                game.settings.fade.value = 5
+                game.run(wait, STEP)
+                self.assertLess(self.change(game, "mud_rain", 12.0).leap, 0.42)
+
+    def test_it_turns_back_just_above_the_yes(self) -> None:
+        """A change that has stopped halfway, a little above the yes, and then goes: from what is there, not from what the place on the way would say."""
+        package = self.play()
+        cover, names = package.part("cover"), package.part("game").GROUND
+        for kind, other in ((cover.SAND, 0.0), (cover.FLAKES, 0.0), (cover.FLAKES, 0.8), (cover.SAND, 0.8), (cover.RAIN, 0.8)):
+            for height, most in ((0.79, 0.45), (0.82, 0.3), (0.9, 0.2)):         # 0.004 a look: ten looks are left, seventeen, forty
+                with self.subTest(kind=kind, other=other, height=height):
+                    rule, worst, last = cover.Cover(), 0.0, None
+                    for value in [*(height * i / 40 for i in range(41)), *[height] * 400, *(height - 0.004 * i for i in range(1, 60))]:
+                        types = [0.0, other, 0.0, 0.0, other]
+                        types[kind] = value
+                        ground = rule.step(tuple(types), None, 0.1, 15.0)
+                        if value == height:
+                            still = ground
+                        values = {name: getattr(ground, field) for field, name in names.items()}
+                        spots = surface.seen((tuple(types[:4]), 0.7 * types[2], 0.7 * types[0], types[4]), None, values)
+                        now = [sum(spot[i] for spot in spots) / len(spots) for i in (0, 1)]
+                        if last is not None:
+                            worst = max(worst, *(abs(new - old) for new, old in zip(now, last, strict=True)))
+                        last = now
+                    self.assertEqual(still, cover.UNTOUCHED)
+                    self.assertLess(worst, most)
+
+    def test_a_change_that_stops_on_its_way_out(self) -> None:
+        """What was half gone comes back softly, and then the game has its own values again."""
+        cover = self.play().part("cover")
+        for home, at in ((None, 0.8), (cover.SAND, 0.4), (cover.FLAKES, 0.35)):
+            for kind in (cover.SAND, cover.FLAKES):
+                with self.subTest(home=home, kind=kind):
+                    rule, types = cover.Cover(), [0.0, 0.0, 0.0, 0.0, 0.0]
+                    for value in [*[1.0] * 300, *(1.0 - (1.0 - at) * i / 40 for i in range(41)), *[at] * 200]:
+                        types[kind] = value
+                        ground = rule.step(tuple(types), home, 0.1, 15.0)
+                    self.assertEqual(ground, cover.UNTOUCHED)
 
     def test_a_change_that_ends_early(self) -> None:
         """In the mountains, after dust and rain: the snow is just coming back, and it looks as if it would go again. But the sky stops where the snow belongs."""

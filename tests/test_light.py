@@ -162,7 +162,10 @@ class Light(unittest.TestCase):
         game = self.session()
         game.do(lambda: game.director.set_hour(23.0))
         game.do(game.director.toggle_freeze)
-        game.run(60.0)
+        game.run(50.0)
+        rounds = game.sky.light.rounds
+        game.run(50.0)                            # now and then for a while longer, if something took longer than the mod has counted
+        self.assertLess(game.sky.light.rounds, rounds + 12)
         rounds = game.sky.light.rounds
         game.run(60.0)
         self.assertEqual(game.sky.light.rounds, rounds)

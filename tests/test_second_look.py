@@ -282,7 +282,7 @@ class SecondLookTest(unittest.TestCase):
             game.run(1)
             game.do(lambda end=end: game.director.set_hour(end - 0.05), 5)
             game.director.clock._way = -1
-            game.run(50)
+            game.run(95)                          # until the weather is there that the jump has brought, and its light for certain
             game.director.clock._way = -1
             before, rounds = game.sky.now, [sky.light.rounds for sky in (game.sky, game.guests[0])]
             game.run(60, 1 / 60)

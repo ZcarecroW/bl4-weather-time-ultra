@@ -98,17 +98,19 @@ class MonkeyTest(unittest.TestCase):
         game.run(rng.choice((0.1, 0.3, 1.0, 1.0, 5.0, 40.0)), 0.1)
         return what
 
-    def play(self, seed: int, steps: int) -> None:
+    def play(self, seed: int, steps: int, luck: int | None = None) -> None:
         rng, done = random.Random(seed), []
         game = se.Session(self.tmp, time=rng.random(), guests=rng.choice((0, 0, 1, 2)), file=rng.random() < 0.8, language=rng.choice(("en", "de", "it")))
         game.settings.stories_on.value = rng.random() < 0.5
         game.settings.quiet.value, game.settings.quiet_on.value = rng.choice((0, 1, 3)), rng.random() < 0.6
         game.settings.ask_first.value = rng.random() < 0.7
+        luck = random.randrange(1_000_000) if luck is None else luck         # of the lottery and the stories: another one each time, but one that is told
+        game.director.rng.seed(luck)
         game.run(1.5)
         window = game.package.window
         for _ in range(steps):
             done.append(self.act(game, rng))
-            last = (seed, done[-12:])
+            last = (seed, luck, done[-12:])
             self.assertEqual(standins.ERRORS, [], last)
             self.assertTrue(0.0 <= game.sky.now <= 1.0, last)
             game.run(0.5)
@@ -119,6 +121,8 @@ class MonkeyTest(unittest.TestCase):
             else:
                 self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False), last)
         # and now everything back to normal
+        while not game.director.ready:            # the last thing was a loading screen
+            game.run(0.5)
         if not window.is_open:
             game.tap("F2")
             game.run(0.5)
@@ -128,8 +132,12 @@ class MonkeyTest(unittest.TestCase):
         game.run(0.5)
         game.click("start.reset")
         game.run(game.settings.number(game.settings.fade) + 25)               # the weather takes its time to go
+        for _ in range(20):                       # and a story may have been bringing a slow one: that has to arrive first
+            if game.director.world.arrives_in() <= 0.0 and not game.sky.held:
+                break
+            game.run(10)
         game.arrive()
-        last = (seed, done[-12:])
+        last = (seed, luck, done[-12:])
         self.assertEqual(game.sky.held, set(), last)
         self.assertFalse(game.sky.bTimeOfDayPaused, last)
         for zone in game.zones:
@@ -137,6 +145,7 @@ class MonkeyTest(unittest.TestCase):
         before = game.sky.now
         game.run(10)
         self.assertAlmostEqual((game.sky.now - before) % 1.0, 10 / se.DAY, delta=1e-4, msg=str(last))
+        game.run(5)                               # two rounds of light, five seconds apart
         self.assertTrue(game.sky.light_is_right, (last, game.sky.light.seen, game.sky.shown))
         game.click("close")
         self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False), last)

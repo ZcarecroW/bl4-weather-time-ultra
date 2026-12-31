@@ -183,6 +183,73 @@ class SoftTest(unittest.TestCase):
         game.do(lambda: game.director.set_hour(9.0), 60)
         self.assertLess(game.sky.worst_leap, 0.12, game.sky.leaps[:3])
 
+    def test_the_game_draws_one_behind_ours(self) -> None:
+        """Ours is still on its way out when a jump of the clock makes the game draw a weather. That one waits its turn, and the clock has to wait for it, too."""
+        for number, clock in enumerate(("frozen", "slow loop", "speed 0.1", "loop", "speed 4")):
+            for wait in (2.0, 10.0):
+                with self.subTest(clock, wait=wait):
+                    game = self.game(guests=number % 2)
+                    director = game.director
+                    game.do(lambda director=director: director.choose("foggy"), 45)
+                    game.do(director.let_go, 1)
+                    while director.world.arrives_in() < 15.0:
+                        game.run(0.1, 0.1)
+                    game.run(wait, 0.1)
+                    game.do(lambda clock=clock, game=game: self.CLOCKS[clock](game.settings, game.director), 0.2)
+                    game.sky.jump(game.sky.now)
+                    while game.sky.next:          # what was on its way is there: with a cut if the clock went back
+                        game.run(0.1, 0.1)
+                    for sky in (game.sky, *game.guests):
+                        sky.leaps.clear()
+                    game.run(50.0, 0.1)
+                    for sky in (game.sky, *game.guests):
+                        self.assertLess(sky.worst_leap, 0.12, (sky is game.sky, sky.leaps[:3]))
+
+    def test_the_one_that_follows_ours_is_counted_once(self) -> None:
+        """Ours is given back, and the game's own comes with it: the frozen clock must not run on for a second one."""
+        game = self.game()
+        world = game.director.world
+        game.do(lambda: game.director.freeze(True), 5)
+        game.do(lambda: game.director.choose("foggy"), 60)
+        game.do(game.director.let_go, 0.1)
+        for _ in range(100):
+            game.run(0.1, 0.1)
+            self.assertLess(world.arrives_in(), 21.5)
+
+    def test_two_weathers_while_the_base_sky_changes(self) -> None:
+        """Nobody can say whether the first of them waits for the base sky or begins at once. The clock waits for the later end."""
+        game = self.game()
+        world = game.director.world
+        game.do(lambda: game.director.choose("snow_in_summer"), 60)
+        self.assertTrue(world.base)
+        game.do(game.director.let_go, 0.1)
+        while world.base:
+            game.run(0.1, 0.1)
+        while world.arrives_in() > 4.0:
+            game.run(0.1, 0.1)
+        for region in world.regions():
+            world.request(region, "G_Rain_Heavy", 20.0)
+        game.run(0.5, 0.1)
+        for region in world.regions():
+            world.request(region, "G_Clear", 20.0)
+        self.assertGreater(world.arrives_in(), 38.0)                         # all of the first, and all of the second
+        self.assertLess(world.arrives_in(), 41.0)
+
+    def test_the_weather_of_the_game_in_between(self) -> None:
+        """Ours, then one that the game draws, then ours again: that is no longer the one that is just arriving."""
+        game = self.game(guests=1)
+        world = game.director.world
+        game.do(lambda: game.director.freeze(True), 5)
+        regions = world.regions()
+        for region in regions:
+            world.request(region, "Global_Snow", 20.0)
+        game.run(4.0, 0.1)
+        game.sky.jump(game.sky.now)
+        game.run(1.0, 0.1)
+        for region in world.regions():
+            world.request(region, "Global_Snow", 20.0)
+        self.assertGreater(world.arrives_in(), 34.0)                         # 15 of the first, and all of its own
+
     def test_the_slowest_region_counts(self) -> None:
         """Several regions get their weather in one turn, and not all in the same time. The clock must not run away before the last one is there."""
         for times in ((5.0, 16.0), (16.0, 5.0), (5.0, 9.0, 16.0)):
@@ -191,7 +258,7 @@ class SoftTest(unittest.TestCase):
                 game.run(60)
                 world = game.director.world
                 for region, fade in zip(world.regions(), times, strict=False):
-                    self.assertTrue(world.request(region, "Global_Fog", fade))
+                    self.assertTrue(world.request(region, "Global_Snow", fade))
                 self.assertGreater(world.arrives_in(), 15.9)
                 self.assertLess(world.arrives_in(), 16.5)
 

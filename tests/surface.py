@@ -148,7 +148,7 @@ class Warden(Watch):
         self.pops: list[str] = []
         self._before: tuple[Any, ...] = ()
         self._calm = self._still = 0.0            # seconds since the sky, the place or the mod last did something quick; since it did anything
-        self._at, self._pace = game._now, 0.0
+        self._at, self._pace, self._short, self._turned, self._clock = game._now, 0.0, 0.0, [1.0] * 4, game.sky.now
 
     def look(self) -> float:
         game, settles = self.game, self.game.settings.settle.value
@@ -156,13 +156,23 @@ class Warden(Watch):
         looks_after = game.mod.is_enabled and settles > 0
         now = (game.under_foot, id(game.sky), looks_after, settles, *game.kinds[0], *game.kinds[1:])
         self._pace = max(abs(new - old) for new, old in zip(now[4:8], self._before[4:8], strict=True)) if self._before else 0.0
+        # turned back a hair above the yes (not: came down to it): with only two or three pictures left nobody can do it softly. How much of the rest went in one
+        gone = [0.0]
+        for i, (new, old) in enumerate(zip(now[4:8], self._before[4:8], strict=True) if self._before else ()):
+            above = old - (0.25 if i == HOME.get(game.under_foot[1]) else 0.75)
+            if new >= old:
+                self._turned[i] = new - old + above
+            elif 0.0 < above <= self._turned[i] < 0.05:
+                gone.append(min((old - new) / above, 1.0))
+        self._short, before = max(gone), self._short                         # the mod sees it one picture later
         self._pours = abs(now[-1] - self._before[-1]) if self._before else 0.0                         # rain that begins wets the ground quickly, in the game too
-        quick = frame > 0.15 or now[:4] != self._before[:4] or any(abs(new - old) > 0.04 for new, old in zip(now[4:], self._before[4:], strict=True))
+        leapt, self._clock = abs((game.sky.now - self._clock + 0.5) % 1.0 - 0.5) > 0.004, game.sky.now                          # the whole picture leaps then
+        quick = frame > 0.15 or leapt or now[:4] != self._before[:4] or any(abs(new - old) > 0.04 for new, old in zip(now[4:], self._before[4:], strict=True))
         self._still = self._still + frame if now == self._before and game.pc.Pawn is not None else 0.0
         self._calm, self._before = 0.0 if quick else self._calm + frame, now
         much = super().look()
         # a change of five seconds takes the snow along in less than one: the shelter has 0.24 of the way for it, and one sees less than half of what it does
-        most = 0.12 + 10.0 * self._pace
+        most = 0.12 + 10.0 * self._pace + max(self._short, before)
         # without a body the mod has no turn: then snow comes and goes as the game does it. But when the body is back, it must not be taken away again
         if looks_after and self._calm > 1.2 and game.pc.Pawn is not None:
             for what, step, limit in (("the snow or sand", self.step, most), ("the wetness", self.wet_step, most + 8.0 * self._pours)):

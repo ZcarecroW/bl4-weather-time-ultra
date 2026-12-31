@@ -30,6 +30,22 @@ class Coop(unittest.TestCase):
     def tearDown(self) -> None:
         self.assertEqual(standins.ERRORS, [])
 
+    def test_one_leaves_and_another_joins(self) -> None:
+        """Between two looks of the mod: the number is the same, but the new one knows nothing yet."""
+        game = se.Session(Path(self._tmp.name), guests=1)
+        game.settings.stories_on.value = False
+        game.run(3)
+        game.do(lambda: game.director.choose("silent_film"), 60)
+        game.sky.guests.pop()
+        game.state.PlayerArray.pop()
+        friend = game.join()                      # without the file, and the list names a weather that this PC does not know
+        self.assertNotIn("G_Clear", friend.weather.values())
+        game.run(40, 0.1)
+        self.assertEqual(friend.weather[se.GRASS], "G_Clear")
+        asked = len(game.sky.log)                 # and that was that: nobody is told again and again
+        game.run(60, 0.1)
+        self.assertEqual(len(game.sky.log), asked)
+
     # --- the bug this mod exists for
     def test_the_old_way_lets_guests_run_on(self) -> None:
         """The "cinematic" hold of older mods: night for the host for ever, morning for his friends after a while."""

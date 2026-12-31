@@ -29,6 +29,8 @@ SHARED = 6.0                                      # so quickly a cover that borr
 BORROWED = 2.5                                    # and so many times quicker it comes back: real rain falls on the same ground, and that shall be wet
 SOAKS = 6.0                                       # seconds until the ground is wet again
 OPENS = 6.0                                       # and the shelter never opens in less, whatever was expected and does not come
+DOZED = 0.15                                      # seconds: whoever looks more seldom sees late that it goes, and begins from where it is by then
+STEEP = 4.0                                       # so many times quicker than the yes itself nothing changes that comes with it
 MISSED = 0.3                                      # more than this could still be seen when the yes came: nobody has looked in time
 
 
@@ -47,6 +49,11 @@ def _between(value: float) -> float:
     return min(max(value, 0.0), 1.0)
 
 
+def _by_then(value: float, change: float, above: float, way: float) -> float:
+    """What this value will be when the other one has made its way to the yes: all of them go evenly. When the sky all but stands, that says nothing."""
+    return value - above * min(max(change / way, -STEEP), STEEP)
+
+
 def brings(layer: str) -> frozenset[int]:
     """What this weather lays on the ground where it does not belong."""
     return frozenset(kind for kind, layers in ((FLAKES, SNOWY), (SAND, SANDY)) if layer in layers)
@@ -57,7 +64,8 @@ class Cover:
         self._grown: dict[int, float] = {}        # kind -> how much of it has settled, 0 to 1
         self._open: dict[int, float] = {}         # and how much of it could be seen at the last look
         self._lent: dict[int, float] = {}         # and how much of its thickness is the rain's when the yes comes or goes
-        self._aired: dict[int, float] = {}        # and how far the shelter is open for it again: 1 from the start if it had nothing borrowed
+        self._aired: dict[int, float] = {}        # and how far the shelter is open for it since the yes: from the start if it had nothing borrowed
+        self._rest: dict[int | str, tuple[float, float, bool]] = {}          # and how much of it the way out has left, at which place, and if it stood there
         self._reaches: float | None = None        # how far the shelter was open at the last look
         self._before: tuple[float, ...] = ()
         self._home: int | None = None
@@ -67,7 +75,7 @@ class Cover:
 
     def forget(self) -> None:
         """Another map, or the mod was off: what lies there now has been there before."""
-        self._grown, self._open, self._lent, self._aired, self._reaches, self._before = {}, {}, {}, {}, None, ()
+        self._grown, self._open, self._lent, self._aired, self._rest, self._reaches, self._before = {}, {}, {}, {}, {}, None, ()
         self.moves = self.hurries = self.grows = False
         self.foreign = frozenset()
 
@@ -76,8 +84,8 @@ class Cover:
         return dict(self._grown)
 
     def step(self, types: tuple[float, ...], home: int | None, passed: float, settles: float, leapt: bool = False) -> Ground:
-        """``types``: sand, rain, snow, ash and how hard it rains. ``home``: the kind that belongs to the region where the player stands. ``settles``: seconds until everything is covered. ``leapt``: the mod itself
-        has just moved the clock, and the sky has leapt with it."""
+        """``types``: sand, rain, snow, ash and how hard it rains. ``home``: the kind that belongs to the region where the player stands. ``settles``:
+        seconds until everything is covered. ``leapt``: the mod itself has just moved the clock, and the sky has leapt with it."""
         before, self._before = self._before or types, types
         self.moves = types != before
         self.hurries = any(abs(new - old) > QUICK for new, old in zip(types, before, strict=True))
@@ -92,49 +100,63 @@ class Cover:
             as_what = FLAKES if kind == FLAKES else SAND                      # ash is laid like sand
             self._open[kind] = max(1.0 - near, grown)
             spread[as_what] = min(spread[as_what], self._open[kind])
-            if here >= yes:                       # below it the way in and out is one and the same
-                stays[as_what] = min(stays[as_what], _between((here - yes - 0.01) / WAY_OUT))
+            # below the yes the way in and out is one and the same. Above it snow gets thinner by itself, evenly, and only the last of it needs help; sand would not
+            stays[as_what] = min(stays[as_what], self._rests(kind, here - yes, way, passed, WAY_OUT / 3.0 if kind == FLAKES else WAY_OUT))
             lends = self._lends(kind, here - yes, way, types[RAIN], types[RAIN] - before[RAIN], home == RAIN) if near else 0.0
             self._lent[kind] = lends
             borrows = near * _between(SHARED * lends) if lends > 0.01 else 0.0                         # less than that nobody sees
-            # on the way out: with real rain beside it nothing else makes it thinner; if the rain only just begins, the last half of the way is enough
-            out = 1.0 if way >= 0.0 else _between((here - yes - 0.01) / (WAY_OUT * (0.5 + 0.5 * _between(2.0 * types[RAIN] - 0.5))))
+            # with real rain beside it nothing else makes it thinner on the way out; if the rain only just begins, the last half of the way is enough
+            out = self._rests(f"air {kind}", here - yes, way, passed, WAY_OUT * (0.5 + 0.5 * _between(2.0 * types[RAIN] - 0.5)))
             if here < yes:
-                self._aired[kind] = 1.0
+                self._aired[kind], out = 1.0, 0.0
             elif not lay:                         # the yes has just come
                 self._aired[kind] = 1.0 if self._open[kind] > MISSED else 1.0 - borrows
-            else:
-                self._aired[kind] = min(1.0, self._aired.get(kind, 1.0) + BORROWED * passed / settles)
-            reaches = min(reaches, 1.0 - borrows * (1.0 - (self._aired[kind] * out if here >= yes else 0.0)))
+            else:                                 # it only ever opens, whatever is expected next
+                self._aired[kind] = max(min(1.0, self._aired.get(kind, 1.0) + BORROWED * passed / settles), 1.0 - borrows)
+            reaches = min(reaches, self._aired[kind], 1.0 - borrows * (1.0 - out))
         reaches = min(reaches, self._wet(types, before, home, walked, passed, leapt))
-        opens = 1.0 if leapt or self._reaches is None else self._reaches + passed / OPENS
-        self.grows = opens < reaches or any(0.0 < grown < 1.0 for grown in self._grown.values())
+        opens = 1.0 if leapt or self._reaches is None else self._reaches + min(passed, DOZED) / OPENS
+        self.grows = opens < reaches or any(0.0 < grown < 1.0 for grown in self._grown.values()) or any(rest < 1.0 for rest, _last, _stood in self._rest.values())
         self._reaches = reaches = min(reaches, opens)
         self.foreign = frozenset(kind for kind, grown in self._grown.items() if grown > 0.2 and kind not in (home, RAIN))
-        # snow gets thinner by itself on the way out, evenly, and only the last of it needs help; sand would not
-        return ground(min(spread[FLAKES], 3.0 * stays[FLAKES]), spread[SAND], stays[SAND], reaches)
+        return ground(min(spread[FLAKES], stays[FLAKES]), spread[SAND], stays[SAND], reaches)
 
     def _wet(self, types: tuple[float, ...], before: tuple[float, ...], home: int | None, walked: bool, passed: float, leapt: bool) -> float:
         """Wet ground has the same yes and no. Mostly nobody sees it, because it hardly rains at that moment. But when snow comes after a downpour, or a downpour
         after snow, the ground would dry or get wet in one step."""
         yes, way = YES_AT_HOME if home == RAIN else YES, types[RAIN] - before[RAIN]
-        above, lay = types[RAIN] - yes, self._grown.get(RAIN, 1.0)
+        above = types[RAIN] - yes
         grown = self._grow(RAIN, above >= 0.0, walked, passed / SOAKS, leapt)
         near = _between((above + 0.25) / ROOM)
         self._open[RAIN] = max(1.0 - near, grown)
         pours = types[POURS]
         if above * way < 0.0:
-            pours = max(pours if above > 0.0 else 0.0, pours - above * (pours - before[POURS]) / way)
+            pours = max(pours if above > 0.0 else 0.0, _by_then(pours, pours - before[POURS], above, way))
         elif above < 0.0:
             pours = self._lent.get(RAIN, 0.0)
         if near:
             self._lent[RAIN] = pours
         soaked = _between(12.0 * pours - 6.0)     # nothing is wet below one half, and nearly everything soon above it
-        if above >= 0.0 and not lay:              # the yes has just come: what need not be hidden for it is not hidden later either
-            grown = max(grown, 1.0 - soaked)
-        self._grown[RAIN] = grown
-        out = 1.0 if way >= 0.0 else _between((above - 0.01) / WAY_OUT)
-        return 1.0 - near * soaked * (1.0 - grown * out) if soaked > 0.01 else 1.0
+        out = self._rests(RAIN, above, way, passed, WAY_OUT)
+        if above < 0.0:
+            self._grown[RAIN] = grown
+            return 1.0 - near * soaked
+        self._grown[RAIN] = grown = max(grown, 1.0 - soaked)                 # what need not be hidden for the yes is not hidden later either
+        return min(grown, 1.0 - soaked * (1.0 - out))
+
+    def _rests(self, what: int | str, above: float, way: float, passed: float, room: float) -> float:
+        """How much is left on the way out: from what was there when the sky turned, wherever that was, evenly down to nothing just before the no. Whatever stands
+        or comes back is there again after a while."""
+        here = max(above - 0.01, 0.0)
+        rest, last, stood = self._rest.get(what, (1.0, here, True))
+        if above < 0.0:
+            rest = 1.0
+        elif way >= 0.0:
+            rest = min(1.0, rest + max(way / room, passed / OPENS))
+        elif here < room and not (stood and passed > DOZED):
+            rest *= min(here / max(min(last, room), 1e-6), 1.0)
+        self._rest[what] = rest, here, way >= 0.0
+        return rest
 
     def _grow(self, kind: int, says_yes: bool, walked: bool, part: float, leapt: bool) -> float:
         grown = self._grown.get(kind)
@@ -152,7 +174,7 @@ class Cover:
         def thick(much: float) -> float:
             return _between(2.0 * much) * (1.0 if at_home else _between(2.0 * much - 1.0))
         if above * way < 0.0:                     # on the way to it, from below or from above
-            coming = thick(rain - above * rains / way)
+            coming = thick(_by_then(rain, rains, above, way))
             return max(coming, thick(rain)) if above > 0.0 else coming
         return thick(rain) if above >= 0.0 else self._lent.get(kind, 0.0)                              # below and not coming: it has just gone, or nothing moves
 

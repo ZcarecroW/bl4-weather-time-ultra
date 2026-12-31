@@ -98,17 +98,22 @@ CLOUDS = {
     "blood": _WIDE.format("Global_BLoodRain"), "city": _WIDE.format("W_City"),
 }
 _FULL = {"area1": (1, 1, 1, 0), "area3": (1, 1, 1, 0), "area4": (1, 1, 1, 0)}
-# What falls, everywhere: the "types" offset is the switch the game's own Global_ weathers use to work in every region.
+# "types": how much sand, rain, snow and ash there is on the ground, everywhere. The game's own Global_ weathers use it to work in every region, with 0 for
+# whatever shall not be there. Here that is OFF, a little less than nothing: each kind counts as "yes" from 0.75 on (0.25 where the map is painted with it),
+# and a yes shows at once as thick as the thickest of all kinds. The rain of the grasslands always has its full weight, so with 0 the snow would lie there
+# half as thick, on every wall and from one picture to the next. With OFF the rain has gone before the snow says yes. The game cuts everything below 0
+# off (docs/how-it-works.md).
+OFF = -0.5
 CARRIERS = {
     "clear": {**DRY, "layer_id": 110, "area1": (-0.5, 0, 0, 0), "area3": (0, 1, 0, 0), "area4": (0.5, 0.5, 0, 0),
               "types": (0.5, 0.5, 0.5, 0.5)},
     "fog": {**DRY, **_FULL, "layer_id": 150, "is_storm": 1.0, "types": (0.5, 0.5, 0.5, 0.5)},
     "pollen": {**DRY, "layer_id": 110, "pollen": 0.33, "area1": (-0.5, 0, 0, 0), "area3": (1, 1, 0, 0), "area4": (1, 1, 0, 0),
                "types": (0.5, 0.5, 0.5, 0.5)},
-    "rain": {**DRY, **_FULL, "layer_id": 122, "is_storm": 1.0, "rain": 1.0, "wet": 1.0, "wind": 0.6, "types": (0, 1, 0, 0)},
+    "rain": {**DRY, **_FULL, "layer_id": 122, "is_storm": 1.0, "rain": 1.0, "wet": 1.0, "wind": 0.6, "types": (OFF, 1, OFF, OFF)},
     "snow": {**DRY, "layer_id": 220, "is_storm": 1.0, "snow": 1.0, "wind": 0.6, "area1": (0.7, 1, 1, 0), "area3": (1, 1, 1, 0),
-             "area4": (0.9, 1, 1, 0), "types": (0, 0, 1, 0)},
-    "dust": {**DRY, **_FULL, "layer_id": 320, "is_storm": 1.0, "sand": 1.0, "wind": 1.0, "types": (1, 0, 0, 0)},
+             "area4": (0.9, 1, 1, 0), "types": (OFF, OFF, 1, OFF)},
+    "dust": {**DRY, **_FULL, "layer_id": 320, "is_storm": 1.0, "sand": 1.0, "wind": 1.0, "types": (1, OFF, OFF, OFF)},
 }
 
 
@@ -250,13 +255,13 @@ MOODS = (
 )
 
 # ==== the second and third helping ================================================================================================
-_ICE, _ALL = (0, 1, 1, 0), (1, 1, 1, 0)           # "types": rain and snow at once; everything at once
+_ICE, _ALL = (OFF, 1, 1, OFF), (1, 1, 1, OFF)           # "types": rain and snow at once; everything at once
 _NIGHT_BLUE = (0.2, 0.25, 0.4)
 
 STORMS += (
     _r("Sleet", "rain", "snow", rain=0.55, wet=0.8, snow=0.7, types=_ICE, wind=0.8, sun_kelvin=9000, cloud_shadow=0.9,
        sky_tint=((0.66, 0.72, 0.8), (0.26, 0.3, 0.36)), fog=0.07, fog_albedo=(170, 184, 194)),
-    _r("MudRain", "rain", "dust_heavy", rain=0.9, sand=0.7, types=(1, 1, 0, 0), wind=0.9, rain_colour=(0.42, 0.26, 0.12, 0),
+    _r("MudRain", "rain", "dust_heavy", rain=0.9, sand=0.7, types=(1, 1, OFF, OFF), wind=0.9, rain_colour=(0.42, 0.26, 0.12, 0),
        sand_colour=(0.5, 0.34, 0.2, 1), sun_kelvin=4200, sky_tint=((0.62, 0.48, 0.34), (0.26, 0.19, 0.13)), fog=0.09, fog_albedo=(176, 136, 98)),
     _r("IceStorm", "snow", "snow_heavy", snow=1.5, rain=0.4, wet=0.5, types=_ICE, wind=1.0, storm_lightning=0.7, snow_colour=(0.62, 0.84, 1.0, 0),
        sun_kelvin=14000, sky_tint=((0.56, 0.74, 0.96), (0.2, 0.3, 0.46)), fog=0.12, fog_albedo=(168, 204, 236), fog_thickness=1.8),

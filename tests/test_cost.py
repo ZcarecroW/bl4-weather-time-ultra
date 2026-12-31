@@ -46,6 +46,35 @@ class CostTest(unittest.TestCase):
         self.assertLess(many.worst, few.worst + 0.2, many.names)
         self.assertLess(many.average, few.average + 0.002, many.names)
 
+    def test_snow_that_settles(self) -> None:
+        """Two looks at the ground a second as long as nothing happens. While snow comes and settles, and only then, a few more, on friends' PCs as well."""
+        for guest in (False, True):
+            with self.subTest(guest=guest):
+                game = cost.start(saved={"World logic": False, "Weather stories": False})
+                game.run(40.0, 0.05)
+                calm = cost.Bill(game, 10.0)
+                self.assertLess(calm.names["call GetVectorParameterValue"], 2.2, calm.names)                # a second
+                self.assertNotIn("call SetVectorParameterValue", calm.names)
+                if guest:
+                    game.sky.authority = False
+                    game.run(3.0, cost.FRAME)
+                    game.sky._show(game.under_foot[0], "Global_Snow", 20.0)
+                else:
+                    game.do(lambda game=game: game.director.choose("whiteout"), 0.1)
+                game.run(12.0, cost.FRAME)
+                comes = cost.Bill(game, 6.0)
+                self.assertLess(comes.average, 0.03, comes.names)
+                game.run(4.0, cost.FRAME)
+                settles = cost.Bill(game, 20.0)
+                self.assertGreater(settles.names["call SetVectorParameterValue"], 4.0)
+                self.assertLess(settles.names["call SetVectorParameterValue"], 5.5)
+                self.assertLess(settles.average, calm.average + 0.006, settles.names)
+                self.assertLess(settles.worst, 0.25)
+                game.run(40.0, 0.05)
+                lies = cost.Bill(game, 10.0)
+                self.assertLess(lies.average, calm.average + 0.001, lies.names)
+                self.assertNotIn("call SetVectorParameterValue", lies.names)
+
     def test_a_pause_costs_even_less(self) -> None:
         game = cost.in_state("alone, own speed")
         playing = cost.Bill(game, 5.0).average

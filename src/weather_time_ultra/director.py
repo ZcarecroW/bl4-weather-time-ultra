@@ -16,6 +16,7 @@ from typing import Any
 from . import letters, wonders
 from . import settings as s
 from .catalog import GLIMMERS, HALL, LOOKS, MOODS, WORLD, Look, Shown, climate_of, look_of, resolve, tells
+from .cover import NATURE, UNTOUCHED, Cover, brings
 from .daytime import Clock, Do, Order, clock_text, fraction_of, goes_on, hour_of, is_night
 from .game import LEAP, World, file_installed, file_of_another_version, language
 from .helpers import attempt
@@ -29,9 +30,13 @@ from .words import LANGUAGES, Words, tongue
 
 SLOW, STEP, STEP_SCRUB = 1.0, 0.1, 0.04          # seconds between two looks at the world / steps of a moving clock
 PAUSE_EVERY = 0.25                                # between two looks whether the game is paused
+WITH_THE_LEAP = 1.0                               # seconds: a weather that comes together with another time of day
+GROUND_HURRIES, GROUND_MOVES, GROUND_GROWS, GROUND_CALM = 0.05, 0.1, 0.2, 0.5             # the same for what lies on the ground: while the sky changes, while it settles
 SAVE_EVERY = 60.0
 GENTLE_SCRUB = 1.15                              # hours per second: so fast at most under a weather whose light breathes. More than three changes a second
 #                                                   can harm people with photosensitive epilepsy; an hour of the morning is 450 seconds of the day
+MELTS, RUSH = 40.0, 5.0                          # what lies on the ground needs time to melt: a change takes twice as long then, up to so many seconds.
+#                                                   Whoever wants it quicker than that gets it
 QUICKEST = 8.0                                   # seconds: no change of weather in a story is shorter, also in the wild ones
 SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 LOOK_AGAIN = 60.0                                 # when no story fits the place and the time
@@ -45,7 +50,8 @@ FREE, HOLD = "free", "hold"
 
 class Director:
     def __init__(self, notice: Callable[[str], None]) -> None:
-        self.world, self.keeper, self.clock = World(), Keeper(), Clock()
+        self.world, self.keeper, self.clock, self.cover = World(), Keeper(), Clock(), Cover()
+        self._ground_at = self._ground_was = self._ground_soon = 0.0
         self.rng = random.Random()
         self.teller, self.lottery = Teller(BOOK, self.rng, RELATIVES, PALETTES, STRONG, MILD, RARE), Lottery(self.rng)
         self._under = ("", "", "")                # (look, base sky below it, climate of the host) for friends without the weather file
@@ -156,7 +162,8 @@ class Director:
     # --- start and end ----------------------------------------------------------------------------------------------------------------
     def start(self) -> None:
         self._loaded, self.ready = False, False
-        self._last = self._slow_at = 0.0
+        self._last = self._slow_at = self._ground_at = self._ground_was = 0.0
+        self.cover.forget()
         self.wishes.clear()                       # a key pressed while the mod was off,
         self.clock.jump_to = self.clock.drag = None                          # or a time that was asked for in a pause before
 
@@ -256,6 +263,8 @@ class Director:
             attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
             self.keeper.forget()
             attempt("give back the base sky", self.world.set_base, "", 5.0)
+        attempt("give back the ground", self.world.lay, UNTOUCHED)
+        self.cover.forget()
         self._under = "", "", ""
         self._lift_the_veil()
         if self._off_at is None:                  # else nobody has looked at the clock since the last time: what was noted then still counts
@@ -280,6 +289,8 @@ class Director:
             elif wishes:
                 self.say(self.status())           # a guest, or nothing to control: a key that does nothing at all looks broken
         if not self.ready:
+            if self.world.watches:                # a guest: the weather is the host's, but it falls on this PC's ground
+                attempt("the ground", self._ground, now)
             return
         if now >= self._pause_at:
             self._pause_at = now + PAUSE_EVERY
@@ -293,6 +304,7 @@ class Director:
             attempt("time", self._time, passed)
         self.world.push_due(now)
         attempt("light", self.world.light, now)
+        attempt("the ground", self._ground, now)
         if now >= self._save_at:
             self._save_at = now + SAVE_EVERY
             self.save()
@@ -303,6 +315,8 @@ class Director:
             if was_ready:
                 self._lost_at = self._last
                 self.save(True)                   # the way to another map, to the title screen or out of the game
+            if self.world.watches:
+                self.place = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
             return
         if not self._loaded:
             attempt("remember", self._load)
@@ -329,6 +343,44 @@ class Director:
             self._guests = self.world.guests
         self.keeper.guests, self.keeper.scene = self._guests > 0, self.world.scene
         self.place = self.world.spot = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
+
+    # --- the ground -------------------------------------------------------------------------------------------------------------------
+    def _ground(self, now: float) -> None:
+        """Lets snow and sand settle slowly on this PC, whoever has asked for the weather."""
+        if now < self._ground_at or self.ready and self.world.paused:
+            return
+        world, cover = self.world, self.cover
+        passed, self._ground_was = min(now - self._ground_was, 0.5), now                 # after a while without a body it goes on, it does not catch up
+        self._ground_at = now + 2.0               # after an error the next try comes later
+        if (settles := s.number(s.settle)) <= 0.0:
+            world.lay(UNTOUCHED)                  # as the game does it
+            cover.forget()
+            return
+        if world.ground is None:
+            cover.forget()
+        if (types := world.types()) is None:
+            return
+        leapt = now < self._ground_soon
+        world.lay(cover.step(types, NATURE.get(climate_of(self.place[0], world.home or self.place[1])), passed, settles, leapt))
+        calm = GROUND_GROWS if cover.grows else GROUND_CALM
+        self._ground_at = now + (0.0 if leapt else GROUND_HURRIES if cover.hurries else GROUND_MOVES if cover.moves or self.ready and world.soft else calm)
+
+    def _has_to_melt(self) -> bool:
+        """Something lies here that does not belong here, and the weather that is wanted now does not bring it."""
+        if not self.cover.foreign or (region := next((region for region in self.world.regions() if region.key == self.place), None)) is None:
+            return False
+        wanted = self._wanted(region)
+        return bool(self.cover.foreign - (brings(wanted.layer) if wanted is not None else frozenset()))
+
+    def ground_says(self) -> str:
+        """For the report of the console command."""
+        if s.number(s.settle) <= 0.0:
+            return "as the game does it (switched off in the settings)"
+        if not self.world.ground_free:
+            return "left alone: somebody else has changed it, or the game has"
+        types, settled = self.world.types() or (), self.cover.settled
+        return ", ".join(f"{name} {value:.2f}" + (f" ({settled[kind]:.0%} settled)" if kind in settled else "")
+                         for kind, (name, value) in enumerate(zip(("sand", "rain", "snow", "ash"), types, strict=False))) or "-"
 
     # --- time -------------------------------------------------------------------------------------------------------------------------
     @property
@@ -374,6 +426,9 @@ class Director:
         if self.world.leapt_to is not None:
             self.natural = self.world.leapt_to    # a mission has set the clock: so it would stand without the mod, too
         if jumped:
+            self._ground_at = 0.0                 # what was on its way is there now
+            if self.world.leapt_to is None:       # our own leap: nobody has seen it yet. That of a mission is noticed a moment later
+                self._ground_soon = self._last + 1.0
             self.keeper.again()                   # the jump made the game draw a new weather
             attempt("weather", self._weather)
 
@@ -419,7 +474,8 @@ class Director:
             self._under = "", "", ""
         slowly = self.teller.fade if self.teller.telling else self._lull_fade if self.quiet else 0.0
         fade = max(slowly / self.story_pace, QUICKEST) if slowly else s.number(s.fade)
-        self.world.leans = not self.clock.goes_forward(self.world.time or 0.0, fade)
+        melts = min(2.0 * fade, MELTS) if fade > RUSH and self._has_to_melt() else 0.0
+        self.world.leans = not self.clock.goes_forward(self.world.time or 0.0, max(fade, melts))
         if base != self.world.base and self.world.sky == WORLD:
             # one new weather after another needs no neutral one in between: each states all of its colours itself. But the world logic makes a weather
             # of the game out of some
@@ -432,13 +488,16 @@ class Director:
         if self._hour_later is not None:          # now that the sky of the combination is there, its time of day comes
             if look is not None and look.hour == self._hour_later:
                 self.clock.go(fraction_of(self._hour_later))
+                # the clock leaps in a moment, and the sky with it. A weather that takes longer would be there at once when it leaps forward, but when it
+                # leaps back only at the end of the game's timer, half a minute later and in one step
+                fade, melts = WITH_THE_LEAP, 0.0
             self._hour_later = None
         if self.played >= self._again_at:
             self._again_at = math.inf             # a friend has arrived
             self.keeper.again(jumped=False)
             self.world.settle()
             self.world.push()
-        self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world)
+        self.keeper.step(self.played, [(region, self._wanted(region)) for region in self.world.regions()], fade, self.world, melts)
         self._veil(fade)
 
     # --- friends without the weather file ---------------------------------------------------------------------------------------------

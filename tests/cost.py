@@ -53,6 +53,10 @@ def _write(self: Any, name: str, value: Any) -> None:
 
 
 class Library(session.Library):
+    def GetVectorParameterValue(self, *args: Any) -> Any:
+        count("read", "LinearColor", 4)
+        return super().GetVectorParameterValue(*args)
+
     def __getattribute__(self, name: str) -> Any:
         if name[:1].isupper() and name != "Class" and _by_the_mod():
             count("call", name)

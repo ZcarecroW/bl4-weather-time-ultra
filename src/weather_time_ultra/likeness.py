@@ -135,3 +135,9 @@ LIKENESS: dict[str, str] = {
     "lava_lamp": "G_Pollen_Light M_Clear@Shattered_Lands_Default_Cycle S_Foggy S_Foggy@Grasslands_Start",
     "hourglass": "G_Pollen_Light M_Clear S_Poison S_Poison",
 }
+# weathers that lay snow or sand on the ground where it does not belong, those of the game too (see cover.py)
+SNOWY = frozenset(("Global_Snow WTU_Snow WTU_Snowstorm WTU_Whiteout WTU_VolcanicAsh WTU_Sleet WTU_IceStorm WTU_Thundersnow WTU_SparkStorm WTU_SootFall "
+                   "WTU_Stardust WTU_CometNight WTU_CherryBlossoms WTU_TurquoiseSnow WTU_GoldenGlitter WTU_Confetti WTU_RedSnow WTU_SilentAsh "
+                   "WTU_FrostyMorning WTU_MoonlitSnow WTU_Dandelions WTU_PaperLanterns WTU_DiamondDust WTU_SnowGlobe WTU_EmberDrift").split())
+SANDY = frozenset(("Global_Dust WTU_Dust WTU_Sandstorm WTU_EmberStorm WTU_MudRain WTU_WallOfDust WTU_BlackBlizzard WTU_MarsStorm WTU_DirtyThunder "
+                   "WTU_Confetti WTU_Radioactive WTU_EridiumDust WTU_Western WTU_FrontLine WTU_RedHaze WTU_Hourglass").split())

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.18.0-alpha (2026-12-31)
+
+**Snow and sand settle on the ground instead of popping up.** Replace both files, the mod and the weather file. Tested in the simulation only; how it looks in the running game is the first thing to try ([docs/live-test.md](docs/live-test.md), rows G1 to G6).
+
+- **What was wrong.** When a weather came that does not belong to the region, snow in the Fadefields for example, half of its cover was there from one picture to the next: on the ground, on roofs, even on walls, then it became thinner again, and only then it grew as it should. The game itself does that. The reason stands in its compiled shaders: every surface only knows "snow: yes or no", and how thickly it lies is a number that snow, sand and rain share. In the Fadefields rain always counts there with its full weight, although nobody sees it. Even weathers with a few glittering flakes had this flash.
+- **What happens now.** The mod watches the numbers of the sky, hides the cover shortly before the "yes" and then lets it grow, in 45 seconds by default: first where the ground is flat and even, last on the slopes. Walls stay free, except in weathers in which rain and snow or sand fall together: there the game covers them, too. When the weather goes, it melts or blows away; such a change takes longer than you have set, up to twice the time or 40 seconds.
+  - It works for every weather that brings snow, sand or ash: new ones, those of the game, combinations, stories, the lottery, and also for what the game does by itself.
+  - In the mountains, natural snow is not hidden before more of it comes, and after another weather it comes back softly. The snow on far peaks stays where it is while it snows on your meadow; only where rain still counts at the moment of the "yes" it is gone for 10 to 25 seconds: with the game's own snow or dust in the Fadefields ("Snow", "Rust storm"), with rain and snow or sand at once ("Sleet"), and between a downpour and snow.
+  - Wet ground dries softly when snow follows a downpour, and gets wet softly the other way round.
+  - **Your choice:** page Settings, "Snow and sand settle", from 15 to 180 seconds, or "at once", as the game does it.
+  - It costs next to nothing: two short looks a second, ten to twenty while the weather changes, five while something settles.
+- **For friends.** With the new weather file alone, without the mod, the snow of the new weathers no longer flashes on a friend's PC either; it only settles more quickly there, and sand can still appear in patches. The game's own snow outside of its region, and rain together with snow, still come there as the game does it. If a friend has the mod as well, snow and sand settle on their PC as on yours, except when your clock leaps at the same time, as with "Snow in summer": there they come in one step. That is the only thing the mod does for a guest. Without both they see it as the game does it.
+- **Two more abrupt changes are gone.**
+  - When several regions got their weather at the same moment, the mod only waited for the first of them. A story with a time lapse could start its clock while the sky of another region was still halfway: there the weather was suddenly complete. Now the clock waits for the slowest.
+  - A combination with a time of day of its own, such as "Snow in summer", moved the clock right after it had asked for the weather. If the clock had to go back, the new weather only came when a timer of the game ran out, half a minute later and in one step. Now it comes together with the leap of the clock.
+- `wtu` has a new line, "ground": what the sky says about sand, rain, snow and ash, and how much of it has settled.
+- **Checked again:** performance (0.016 instead of 0.015 ms per frame in the simulation, the longest frame is as long as before), security (nothing new is written to the disk, sent or kept; everything goes back at once when the mod is switched off or removed), and more than 500 random plays with a referee that now watches the ground, too.
+
 ## 0.17.1-alpha (2026-12-31)
 
 **A check of everything: cheaper, more robust, safer.** No new weathers and no new settings. If you have 0.17.0, replace only `weather_time_ultra.sdkmod`: the weather file is the same one. (From an older version: replace both.)

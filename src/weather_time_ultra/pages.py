@@ -410,7 +410,8 @@ class Pages:
         self._stepper(CX, y + 52, 500, "fade", s.fade, (2, 5, 10, 20, 30, 45, 60, 90, 120))
         self._stepper(CX + 510, y + 52, 500, "minutes", s.minutes, (0, 5, 10, 15, 30, 45, 60, 90, 120, 180), lambda v: f"{v:g}" if v else t("minutes.always"),
                       put=d.keep_for)
-        y += 116
+        self._stepper(CX, y + 104, 500, "settle", s.settle, (0, 15, 30, 45, 60, 90, 120, 180), lambda v: f"{v:g}" if v else t("settle.never"))
+        y += 168
         self._label(CX, y, CW, t("file"), 18, WHITE, BOLD)
         about = "file.old.about" if d.file and d.old_file else "file.about"
         self._button(CX, y + 30, CW, 40, t(d.file_says), None, self._about(about), size=16, stripe=EVERYONE if d.file and not d.old_file else AMBER)

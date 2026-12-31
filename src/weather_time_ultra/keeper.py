@@ -107,10 +107,13 @@ class Keeper:
             if slot.want is not None and slot.want.layer:
                 slot.steps, slot.next_at, slot.tries = self._way(slot, slot.want, min(slot.fade, 3.0), True, jumped), 0.0, 0
 
-    def _way(self, slot: _Slot, want: Shown, fade: float, repeat: bool = False, begins: bool = True) -> list[tuple[str, float, float]]:
-        steps, old = [], slot.asked
+    def _way(self, slot: _Slot, want: Shown, fade: float, repeat: bool = False, begins: bool = True, melts: float = 0.0) -> list[tuple[str, float, float]]:
+        """``melts``: the first weather that follows takes at least so many seconds, because something lies on the ground."""
+        steps, old, slowly = [], slot.asked, max(fade, melts)
         if slot.stain and not want.layer.startswith("WTU_"):
-            steps.append((RESET_LAYER, washing(fade), washing(fade) + 1.0))
+            steps.append((RESET_LAYER, washing(slowly), washing(slowly) + 1.0))
+        else:
+            fade = slowly
         new = want.layer.startswith("WTU_")
         if new and self.guests and want.plain and (repeat or old != want.plain):
             if begins:
@@ -119,7 +122,7 @@ class Keeper:
         steps.append((want.layer, fade, 0.0))
         return steps
 
-    def step(self, now: float, wanted: Iterable[tuple[Region, Shown | None]], fade: float, sky: Sky) -> None:
+    def step(self, now: float, wanted: Iterable[tuple[Region, Shown | None]], fade: float, sky: Sky, melts: float = 0.0) -> None:
         wanted, self._left = list(wanted), sky.arrives_in()
         self.here = {region.key for region, _want in wanted}
         for region, want in wanted:
@@ -133,7 +136,7 @@ class Keeper:
             if slot.want is None or slot.want.layer != want.layer:
                 # one that washes is on its way already: that is enough
                 waits = not self._settle(region, slot, now) and _washes(slot.asked) and not want.layer.startswith("WTU_")
-                slot.steps, slot.tries = self._way(slot, want, fade) if not want.layer == slot.asked == RESET_LAYER else [], 0
+                slot.steps, slot.tries = self._way(slot, want, fade, melts=melts) if not want.layer == slot.asked == RESET_LAYER else [], 0
                 if waits:
                     slot.steps = slot.steps[1:]
                 slot.next_at = slot.clean_at if waits else 0.0

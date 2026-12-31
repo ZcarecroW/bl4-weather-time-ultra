@@ -32,6 +32,7 @@ class Pack(unittest.TestCase):
                 for number in numbers(value, 3):
                     if name in RANGES:
                         low, high = RANGES[name]
+                        low = recipes.OFF if short == "types" else low                  # less than nothing: on purpose, the game cuts it off
                         self.assertTrue(low - 1e-6 <= number <= high + 1e-6, (recipe.name, short, number, low, high))
                     else:
                         self.assertEqual(short, "sun_use_kelvin")

@@ -179,6 +179,14 @@ def character() -> Thing:
 
 class Library(Thing):
     """Default object of a function library: every function does nothing, except the ones with an answer here."""
+    def GetVectorParameterValue(self, _ctx: Any, _collection: Any, name: str) -> Any:
+        """The numbers of the materials, as the game ships them, below a clear sky."""
+        return Obj(**dict(zip("RGBA", {"Snow Masking Controls": (0.66, -0.4, 1.5, 1.5), "Sand Masking Controls": (0.66, -0.4, 4.0, 2.0),
+                                          "Weather Oclcusion Type Controls": (3000.0, 1500.0, 0.0, 0.0)}.get(name, (0.5,) * 4), strict=True)))
+
+    def GetScalarParameterValue(self, _ctx: Any, _collection: Any, name: str) -> float:
+        return {"OcclusionOffset": -500.0}.get(name, 0.0)
+
     ANSWERS = {"GetViewportSize": Obj(X=1920.0, Y=1080.0), "GetViewportScale": 1.0, "HasUIState": True}
 
     def __getattr__(self, name: str) -> Any:

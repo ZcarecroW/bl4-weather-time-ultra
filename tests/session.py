@@ -8,7 +8,8 @@ The rules are those read in the game's code (docs/how-it-works.md):
 - the "cinematic" time is known to nobody but the machine it is set on, and stops the clock there;
 - a jump of the clock draws a new weather; an unknown weather layer is ignored;
 - a change of weather is a curve over the TIME OF DAY (class Blend): it goes on while the clock goes on, and not otherwise;
-- the light that the sky throws on the world is a picture of its own (class Light), renewed only on demand.
+- the light that the sky throws on the world is a picture of its own (class Light), renewed only on demand;
+- what lies on the ground is worked out by the materials from the numbers of the sky (surface.py), on every machine for itself.
 """
 
 from __future__ import annotations
@@ -24,6 +25,7 @@ from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import standins  # noqa: E402
+import surface  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 MOD = ROOT / "src" / "weather_time_ultra"
@@ -110,6 +112,7 @@ class Sky:
         self.mix: dict[str, dict[str, float]] = {}                           # what is in the picture now
         self.leaps: list[tuple[float, str, str]] = []                        # (how much of it changed from one picture to the next, base, new)
         self._cut = False                         # a jump of the clock is a cut in any case
+        self.materials = dict(surface.SHIPPED)    # the numbers of this machine's running map
         self.shown = self._look()                 # what the sky looks like on the screen
         self.light, self._lit_at = Light(self.shown), time
 
@@ -380,8 +383,9 @@ class Zone(standins.Thing):
             assert 0.0 <= getattr(forecast, name) <= 1.0e6, (name, getattr(forecast, name))
         self.sky.ask(self.base, forecast)
 
-    def TransitionBaseLayer(self, base: str, _seconds: float) -> None:
+    def TransitionBaseLayer(self, base: str, seconds: float) -> None:
         self.sky.bases[str(self._number)] = base
+        standins.CURRENT.game.base_fade = seconds
 
     def _get_address(self) -> int:
         return self._number
@@ -394,6 +398,29 @@ class Zone(standins.Thing):
 class Library(standins.Library):
     """Function libraries that do something in this session."""
 
+    def GetVectorParameterValue(self, _ctx: Any, collection: Any, name: str) -> Any:
+        game = standins.CURRENT.game
+        assert str(collection) == "MPC_World" and name in surface.SHIPPED, (collection, name)
+        value = game.kinds[0] if name == "Weather Types Global Offset" else game.sky.materials[name]
+        return Obj(**dict(zip("RGBA", value, strict=True)))
+
+    def GetScalarParameterValue(self, _ctx: Any, collection: Any, name: str) -> float:
+        assert str(collection) == "MPC_World"
+        return standins.CURRENT.game.kinds[3] if name == "Rain_Intensity" else standins.CURRENT.game.sky.materials[name]
+
+    def SetVectorParameterValue(self, _ctx: Any, collection: Any, name: str, value: Any) -> None:
+        assert str(collection) == "MPC_World", collection
+        new = surface.single(value.R, value.G, value.B, value.A)
+        if name == "Weather Oclcusion Type Controls":
+            assert new[:3] == (3000.0, 1500.0, 0.0) and 0.0 <= new[3] <= 1.0, new
+        else:
+            assert name in ("Snow Masking Controls", "Sand Masking Controls") and -2.0 <= new[1] <= 0.0 <= new[3] <= 2.0 and new[2] > 0.0, (name, new)
+        standins.CURRENT.game.lay(name, new)
+
+    def SetScalarParameterValue(self, _ctx: Any, collection: Any, name: str, value: float) -> None:
+        assert str(collection) == "MPC_World" and name == "OcclusionOffset" and -500.0 <= value <= 1000.0, (name, value)
+        standins.CURRENT.game.lay(name, value)
+
     def GetAllActorsOfClass(self, _ctx: Any, cls: str, _out: list[Any]) -> tuple[Any, list[Any]]:
         game = standins.CURRENT.game
         if str(cls) == "PlayerController":
@@ -402,7 +429,8 @@ class Library(standins.Library):
 
     def SetTimeOfDay(self, _ctx: Any, time: float) -> None:
         assert 0.0 <= time <= 1.0, time
-        standins.CURRENT.game.sky.jump(time)
+        standins.CURRENT.game.sky.jump(time)      # the new sky is applied within this call
+        standins.CURRENT.game._look_down(0.0)
 
     def PauseTimeOfDay(self, _ctx: Any) -> None:
         standins.CURRENT.game.sky.pause(True)
@@ -613,6 +641,11 @@ class Session(standins.Game):
         self._saved = saved
         self.pages: list[str] = []                # what was opened in the browser
         self.asked = 0                            # so often GitHub was asked
+        self.watch: surface.Watch | None = None   # somebody looks at the ground, with every picture
+        self.laid = 0                             # so often the mod has changed one of its values
+        self.kinds = surface.blend({})            # what the sky says about the kinds of weather where the player stands
+        self._over: tuple[str, Any, float, float] = "", self.kinds, 0.0, 0.0
+        self.base_fade = 5.0
         self.github: Any = releases("v0.0.1-alpha")
         super().__init__(MOD)
         self._no_network()
@@ -678,7 +711,36 @@ class Session(standins.Game):
                 sky.tick(frame)
             for modifier in range(2):
                 standins.call(standins.TICK, standins.Thing("CameraModifier"))
+            self._look_down(frame)
+            if self.watch is not None:
+                self.watch.look()
             self.sky.send()
+
+    def _look_down(self, frame: float) -> None:
+        """From one base sky to another, by a walk or because one is put over the region, the game goes in real seconds, whatever the clock does."""
+        base, (over, was, left, whole) = self.under_foot[0], self._over
+        new = surface.blend(self.sky._mix(base))
+        if base != over:
+            was, left = self.kinds, self.base_fade if over else 0.0
+            whole = left
+        left = max(0.0, left - frame)
+        part = left / whole if whole else 0.0
+        self._over = base, was, left, whole
+        goes = lambda old, there: old * part + there * (1 - part)  # noqa: E731
+        self.kinds = tuple(map(goes, was[0], new[0])), *map(goes, was[1:], new[1:])
+
+    def lay(self, name: str, value: Any) -> None:
+        self.laid += 1
+        self.sky.materials[name] = value
+
+    @property
+    def under_foot(self) -> tuple[str, str]:
+        """The base sky over the region where the player stands, and the one that belongs there: the map is painted for that."""
+        body = self.pc.Pawn
+        x = body.K2_GetActorLocation().X if body is not None and hasattr(body, "K2_GetActorLocation") else 0.0
+        there = [zone for zone in self.zones if isinstance(zone, Zone)]
+        zone = next((zone for zone in there[1:] if abs(x - zone.box[0]) <= zone.box[1]), there[0])
+        return zone.base, zone.StartLayer
 
     paused = False
 

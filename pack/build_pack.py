@@ -272,7 +272,7 @@ def main() -> int:
     with ThreadPoolExecutor(6) as pool:
         skies = dict(zip(CYCLES, pool.map(lambda cycle: sky_record(Path(args.toolkit), cycle), CYCLES), strict=True))
     ids = ids_of(skies[CYCLES[0]], skies)
-    mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.17.0", "build": BUILD, "layer": LAYER,
+    mod = {"name": "WeatherTimeUltra", "author": "ZcarecroW", "version": "0.18.0", "build": BUILD, "layer": LAYER,
            "notes": "Adds the WTU_ weathers to the skies of the open world and the DLC maps. Changes nothing the game has.",
            "edits": [edit(cycle, sky, ids) for cycle, sky in skies.items()]}
     args.out.mkdir(parents=True, exist_ok=True)

@@ -4,4 +4,4 @@ Whoever updates the mod can forget the other file. A pak begins with the checksu
 size would not: a version that only changes numbers has the same."""
 
 AT = slice(28, 48)
-MARK = "718963a514f0ad5ea9bd5ea8dd5bb22e8f1036b6"
+MARK = "26cde5170d2d36a851a3b6820701303e990ca168"

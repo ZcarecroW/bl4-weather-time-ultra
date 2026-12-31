@@ -15,6 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session as se  # noqa: E402
 import standins  # noqa: E402
+import surface  # noqa: E402
 import test_monkey  # noqa: E402
 
 
@@ -40,6 +41,8 @@ class Referee:
         self.special()
         self.game.run(15, 0.1)
         self.veil()
+        for text in self.game.watch.complaints() if self.game.watch is not None else ():
+            self.say(False, text)
         return self.wrong
 
     def weather(self) -> None:
@@ -54,7 +57,8 @@ class Referee:
         new = ruling in catalog.LOOKS and catalog.LOOKS[ruling].needs_file and world and not (held and not story and s.region_looks())
         friends = new and not base and (not d.file or game.guests and s.similar.value)
         if friends:                               # "the sky of another region below it": the one for the place where he chose it
-            under = {name.partition("@")[2] for name in game.part("likeness").LIKENESS[ruling].split()}
+            fits = [catalog.resolve(ruling, "tod_world_p", climate, bool(s.world_logic.value), d.file) for climate in catalog.OPEN_CLIMATES]
+            under = {shown.under for shown in fits if shown is not None}      # of the weather that the world logic makes of it there
             lies = {zone.base for zone in game.zones} - {zone.StartLayer for zone in game.zones} or {zone.base for zone in game.zones}
             if len({zone.base for zone in game.zones}) == 1 and len(lies & under) == 1:
                 base = next(iter(lies & under))
@@ -170,7 +174,7 @@ class TruthTest(unittest.TestCase):
 
     def more(self, game: se.Session, rng: random.Random) -> str:
         """What the other monkey does not know."""
-        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene", "mission", "boss", "no body"))
+        what = rng.choice(("pause", "photo", "photo alone", "off and on", "hitch", "wish in a scene", "mission", "boss", "no body", "ground", "ground", "ground"))
         if what == "pause" and not game.guests:
             game.pause(rng.uniform(1, 90), 0.1, rng.random() < 0.8)
             if rng.random() < 0.4:                # a key while the menu is open
@@ -190,6 +194,14 @@ class TruthTest(unittest.TestCase):
             game.photo_time(rng.uniform(0, 23.9))
             game.photo_frames(rng.uniform(0.1, 9), 0.1)
             game.photo_ends()
+        elif what == "ground":                    # what falls where it does not belong, one after another
+            game.settings.world_logic.value = False
+            for look in rng.sample(("snow", "heavy_snow", "whiteout", "wall_of_dust", "heavy_dust", "sleet", "mud_rain", "noon_dust", "snow_in_summer", "spooky", "blood_rain", "clear",
+                                    "ember_storm", "stardust", "rain"), rng.randint(1, 3)):
+                game.director.wishes.append(lambda look=look: game.director.choose(look))
+                game.run(rng.choice((1, 10, 40)), 0.1)
+                if rng.random() < 0.2:
+                    game.stand(rng.choice((0.0, 1000.0, 2000.0)))
         elif what == "off and on":
             game.mod.disable()
             game.run(rng.uniform(0.1, 20), 0.1)
@@ -228,6 +240,8 @@ class TruthTest(unittest.TestCase):
         s.stories_on.value, s.quiet.value, s.ask_first.value = rng.random() < 0.6, rng.choice((1, 3, 17)), rng.random() < 0.6
         s.quiet_on.value, s.similar.value, s.veil.value = rng.random() < 0.6, rng.random() < 0.7, rng.random() < 0.5
         s.fade.value = rng.choice((2, 5, 20))
+        s.settle.value = (0, 15, 15, 45)[seed % 4]
+        game.watch = surface.Warden(game)
         game.run(1.5)
         for _ in range(rounds):
             for _ in range(rng.randint(2, 7)):

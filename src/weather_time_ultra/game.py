@@ -32,6 +32,7 @@ from mods_base import ENGINE, MODS_DIR, get_pc
 from unrealsdk.unreal import WeakPointer
 
 from . import catalog, weather_file
+from .cover import UNTOUCHED, Ground
 from .daytime import DAY_SECONDS, SAME, STEP_BACK, Do, Order, distance
 from .helpers import attempt
 from .keeper import Region
@@ -56,6 +57,9 @@ LEAP, LEAPS_EVERY = 20.0 / DAY_SECONDS, 5.0       # see World._leapt: so far a c
 VEIL_MOST = 0.16                                  # never stronger than this: friends still have to see their enemies
 LOOK_AGAIN = 30                                   # seconds until a zone is asked once more what it is and where it lies: at least, and at most twice as many
 FILE_PATTERN = "WeatherTimeUltra*.pak"
+MATERIALS = "/Game/Common/Material/World/ParamCollections/MPC_World.MPC_World"
+# field of cover.Ground -> name of the game (the third is spelled like that there). Nothing else in the game writes these
+GROUND = {"snow": "Snow Masking Controls", "sand": "Sand Masking Controls", "shelter": "OcclusionOffset", "roofs": "Weather Oclcusion Type Controls"}
 _libraries: dict[str, WeakPointer] = {}
 
 
@@ -70,6 +74,10 @@ def _library(name: str) -> Any:
 def _name(value: Any) -> str:
     text = str(value)
     return "" if text == "None" else text
+
+
+def _near(one: Ground, other: Ground) -> bool:
+    return all(abs(a - b) < 0.01 for a, b in zip((*one.snow, *one.sand, one.shelter, *one.roofs), (*other.snow, *other.sand, other.shelter, *other.roofs), strict=True))
 
 
 def set_flag(holder: Any, name: str, value: bool) -> None:
@@ -186,6 +194,11 @@ class World:
         self._gap: float | None = None            # so many seconds nobody has looked at the clock: it may have stood, or gone on
         self.leapt_to: float | None = None        # the game has set the clock itself, to this time, and it was noticed in the last step
         self._back_to, self._back_at = 0.0, -LEAPS_EVERY                     # where the clock was last taken back to, and when
+        self.watches = False                      # a guest with a body: this PC sees to its own ground
+        self._materials = WeakPointer()
+        self.ground: Ground | None = None         # what was written last; None: not looked at yet on this map
+        self._laid = UNTOUCHED                    # the same, also when another map has come since
+        self.ground_free = True                   # False: somebody else writes there, or the game has other values now. Then it stays as it is
 
     # --- finding things ------------------------------------------------------------------------------------------------------------
     @staticmethod
@@ -196,7 +209,7 @@ class World:
 
     def refresh(self) -> bool:
         """Looks at the map anew (under a tenth of a millisecond). False on the title screen, while loading, and for guests."""
-        self.new_map = False
+        self.new_map = self.watches = False
         self._zones = {}
         pc = get_pc(possibly_loading=True)
         if pc is None or pc.Pawn is None:
@@ -219,7 +232,10 @@ class World:
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
             self._last, self._ours, self._running, self._put = {}, {}, {}, None
             self._back_at = -LEAPS_EVERY
+            self.ground, self.ground_free, self.paused = None, True, False
         if not self.host:
+            self._look_over(pc, actor)
+            self.watches = True
             return False
         state = ENGINE.GameViewport.World.GameState
         self.guests = max(0, len(state.PlayerArray) - 1) if state is not None else 0
@@ -316,8 +332,10 @@ class World:
         elif self._waits and self._went >= self._runs_until:
             self._running = dict(self._ours)      # the one that has waited is on its way now
         if region.shown.casefold() != layer.casefold():                      # else it is there already
-            # back to the one that is just arriving: what friends without the weather file needed in between never begins here
-            self._comes(REPEATS if self._running.get(region.key) == layer and self._went < self._runs_until else fade)
+            # back to the one that is just arriving: what friends without the weather file needed in between never begins here. (Not the ones that begin
+            # in this very turn: each region counts with its own time, and the clock waits for the slowest)
+            back = self._begun_at != self._went < self._runs_until and self._running.get(region.key) == layer
+            self._comes(REPEATS if back else fade)
         self._ours[region.key] = layer
         self._sky_changes(fade)
         self.push()
@@ -334,6 +352,51 @@ class World:
                 self._comes(fade + stay)
             self._sky_changes(fade + stay)
             self.push()
+
+    # --- what lies on the ground (cover.py) ---------------------------------------------------------------------------------------------
+    def _collection(self) -> Any:
+        """The numbers that all materials of the world share. The sky writes into the same ones, with the same function [1449cea6e, 14490d20c], and only
+        what has changed. They belong to the running map: the next one begins with those of the game, and no file knows about it."""
+        if (found := self._materials()) is None:
+            found = unrealsdk.find_object("MaterialParameterCollection", MATERIALS)
+            self._materials = WeakPointer(found)
+        return found
+
+    def _numbers(self, pc: Any, name: str) -> tuple[float, ...]:
+        value = _library("KismetMaterialLibrary").GetVectorParameterValue(pc, self._collection(), name)
+        return float(value.R), float(value.G), float(value.B), float(value.A)
+
+    def types(self) -> tuple[float, ...] | None:
+        """How much sand, rain, snow and ash the sky of this PC wants now, whoever has asked for it, and how hard it rains."""
+        if (pc := self._pc()) is None or not self.ground_free:
+            return None
+        if self.ground is None:
+            self._look_at_the_ground(pc)
+            if not self.ground_free:
+                return None
+        pours = _library("KismetMaterialLibrary").GetScalarParameterValue(pc, self._collection(), "Rain_Intensity")
+        return *self._numbers(pc, "Weather Types Global Offset"), float(pours)
+
+    def _look_at_the_ground(self, pc: Any) -> None:
+        """Once on each map: only a ground as the game ships it, or as we left it, is ours to change."""
+        shelter = float(_library("KismetMaterialLibrary").GetScalarParameterValue(pc, self._collection(), GROUND["shelter"]))
+        there = Ground(self._numbers(pc, GROUND["snow"]), self._numbers(pc, GROUND["sand"]), shelter, self._numbers(pc, GROUND["roofs"]))
+        known = next((known for known in (UNTOUCHED, self._laid) if _near(there, known)), None)
+        self.ground_free, self.ground = known is not None, known or there
+
+    def lay(self, ground: Ground) -> None:
+        """Writes what has changed."""
+        if (pc := self._pc()) is None or self.ground is None or not self.ground_free or ground == self.ground:
+            return
+        library, collection = _library("KismetMaterialLibrary"), self._collection()
+        for field, name in GROUND.items():
+            if (new := getattr(ground, field)) == getattr(self.ground, field):
+                continue
+            if isinstance(new, tuple):
+                library.SetVectorParameterValue(pc, collection, name, unrealsdk.make_struct("LinearColor", R=new[0], G=new[1], B=new[2], A=new[3]))
+            else:
+                library.SetScalarParameterValue(pc, collection, name, new)
+            self.ground = self._laid = self.ground._replace(**{field: new})                             # one by one: if the next one fails, this one is known
 
     def veil(self, colour: tuple[float, float, float], before: float, after: float, seconds: float, ends: bool = False) -> None:
         """A faint colour over the picture of every friend, from one strength to another: an ordinary function of the engine that the host may
@@ -366,16 +429,21 @@ class World:
         self.refresh_zones()
         return True
 
+    def _look_over(self, pc: Any, actor: Any) -> tuple[list[Any], list[_Zone]]:
+        """The zones that are loaded now, and what is known about each. Changes nothing in the game."""
+        self._look_for_swaps(actor)
+        there = [actor, *self._actors(pc, "TimeOfDayVolume")]
+        looks = [self._look_at(zone, self._now) for zone in there]
+        self._known = {zone._get_address(): known for zone, known in zip(there, looks, strict=True)}                # what has been dropped is forgotten
+        return there, looks
+
     def refresh_zones(self, fade: float = 5.0) -> None:
         """The zones that are loaded now. The world loads and drops them while you travel: a new one gets the base sky of the others."""
         pc, actor = self._pc(), self._actor()
         self._zones = {}
         if pc is None or actor is None:
             return
-        self._look_for_swaps(actor)
-        there = [actor, *self._actors(pc, "TimeOfDayVolume")]
-        looks = [self._look_at(zone, self._now) for zone in there]
-        self._known = {zone._get_address(): known for zone, known in zip(there, looks, strict=True)}                # what has been dropped is forgotten
+        there, looks = self._look_over(pc, actor)
         given = set()                             # names, and two zones may have the same one: so it is forgotten when all are told
         for zone, known in zip(there, looks, strict=True):
             sky = known.sky

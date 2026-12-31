@@ -183,6 +183,18 @@ class SoftTest(unittest.TestCase):
         game.do(lambda: game.director.set_hour(9.0), 60)
         self.assertLess(game.sky.worst_leap, 0.12, game.sky.leaps[:3])
 
+    def test_the_slowest_region_counts(self) -> None:
+        """Several regions get their weather in one turn, and not all in the same time. The clock must not run away before the last one is there."""
+        for times in ((5.0, 16.0), (16.0, 5.0), (5.0, 9.0, 16.0)):
+            with self.subTest(times):
+                game = self.game()
+                game.run(60)
+                world = game.director.world
+                for region, fade in zip(world.regions(), times, strict=False):
+                    self.assertTrue(world.request(region, "Global_Fog", fade))
+                self.assertGreater(world.arrives_in(), 15.9)
+                self.assertLess(world.arrives_in(), 16.5)
+
     # --- stories
     def test_every_story(self) -> None:
         """Whatever it does with the clock."""

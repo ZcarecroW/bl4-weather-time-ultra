@@ -240,6 +240,7 @@ def report() -> list[str]:
         f"quiet stretches: {'on' if settings.quiet_on.value else 'off'}, now {director.lull or '-'}",
         f"weather file: {'not found' if not director.file else 'OF ANOTHER VERSION, please copy the one of this version over it' if director.old_file else 'found'}",
         f"friends without it: {attempt('ask what friends see', director.for_friends, otherwise='-')}",
+        f"ground: {attempt('look at the ground', director.ground_says, otherwise='-')}",
         f"language: {director.t.language} (the game: {director.game_language}, setting: {settings.language.value})",
         f"cost: {1000 * _Turn.spent / max(time.perf_counter() - _Turn.since, 1.0):.2f} ms of each second, {1000 * _Turn.worst:.1f} ms in "
         "the worst frame",

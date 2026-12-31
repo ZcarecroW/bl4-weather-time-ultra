@@ -35,6 +35,7 @@ def _hidden(kind: Any, name: str, value: Any, *rest: Any) -> Any:
 carry = _hidden(BoolOption, "The day goes on", True)
 world_logic = _hidden(BoolOption, "World logic", True)
 fade = _hidden(SliderOption, "Change of weather (seconds)", 20, 2, 120, 1)
+settle = _hidden(SliderOption, "Snow and sand settle on the ground (seconds)", 45, 0, 180, 5)
 minutes = _hidden(SliderOption, "Keep a chosen weather (minutes)", 0, 0, 180, 5)
 freeze = _hidden(BoolOption, "Freeze time", False)
 clock = _hidden(SpinnerOption, "Clock", next(iter(CLOCKS)), list(CLOCKS), True)
@@ -67,7 +68,7 @@ greeted = HiddenOption("greeted", False)
 format_number = HiddenOption(carry_over.KNOWN, carry_over.FORMAT)     # how the values above are meant: see carry_over.py
 
 HIDDEN = (state, tickets, favourites, regions, stories_off, greeted, format_number)
-SHOWN = (language, messages, ask_first, resume, carry, world_logic, similar, veil, fade, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
+SHOWN = (language, messages, ask_first, resume, carry, world_logic, similar, veil, fade, settle, minutes, freeze, clock, day_speed, night_speed, skip, loop_from, loop_to,
          loop_speed, scrub, stories_on, quiet_on, quiet, stay, story_clock, *themes.values(), lottery_on, lottery_order, lottery_from, lottery_to, tickets, favourites,
          regions, stories_off)
 # option -> key of its words; its name in the menu, in the player's language, comes from there
@@ -76,7 +77,7 @@ SPOKEN = {"Language": "language", "Messages": "messages", "Ask before other sett
 
 def groups(buttons: dict[str, Any]) -> list[Any]:
     return [
-        GroupedOption("Weather", [fade, minutes, world_logic, similar, veil], is_hidden=True),
+        GroupedOption("Weather", [fade, settle, minutes, world_logic, similar, veil], is_hidden=True),
         GroupedOption("Time", [freeze, carry, clock, day_speed, night_speed, skip, loop_from, loop_to, loop_speed, scrub], is_hidden=True),
         GroupedOption("Stories", [stories_on, quiet_on, quiet, stay, story_clock, *themes.values()], is_hidden=True),
         GroupedOption("Lottery", [lottery_on, lottery_order, lottery_from, lottery_to], is_hidden=True),

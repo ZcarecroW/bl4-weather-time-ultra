@@ -49,6 +49,7 @@ The length of the day cannot be changed while a map runs, except by writing into
 - "Leave out the night" waits until the weather is there, unless you have clicked it just now.
 - Weathers that the game draws by itself after a jump are treated the same way.
 - After a cutscene or a photo the sky makes up for the time it stood.
+- A combination with a time of day of its own asks for its weather and moves the clock in the same moment. Forwards the weather is there with the leap; backwards it only came at the end of the timer, up to half a minute later. Since 0.18.0 it is asked for with one second, so both come together.
 - One case is left: whoever pulls the sun far back while a weather is arriving sees the old one until the game's timer ends, and then a cut.
 
 Friends without the mod see the same, because their game follows the same clock. `tests/session.py` has the rule for every machine (class `Blend`) and measures the largest change from one picture to the next; `tests/test_soft.py` plays every kind of clock and the stories that move it. [sim; to be seen in the game: L10]
@@ -85,6 +86,41 @@ What this mod does:
 - Most new weathers change values that vanilla weathers do not set back (saturation, colour of the snow, the edges of figures). A neutral layer goes in between, and the next weather is only asked for when that has arrived: the game plays one after another and remembers only the last that waits, so a wish that comes too early would take its place. A jump of the clock makes the game draw a weather of its own first, so a combination brings its time of day only after its sky. [sim: `tests/test_sixth_look.py`]
 - `TransitionBaseLayer` replaces the base sky of a zone and is sent to guests as well. [code] That is how the combinations work.
 - On a map whose own weather is switched off (`bEnableWeather`) the mod switches it on before its first weather, or no guest would hear of it. The flag belongs to the map and is gone with it.
+
+## What lies on the ground
+
+Up to 0.17 snow, sand and ash were on the ground, on roofs and on walls from one picture to the next. The game does that itself wherever a weather comes that does not belong to the region (it hardly ever does so by its own choice), and the reason can only be found in its compiled shaders. [code: shaders of `M_World`, `M_World_Simple`, `M_Foliage_Grass_`, the landscapes and their far copies, `PP_SSD_Weather_All`, disassembled on 2026-12-31]
+
+1. The sky gives four numbers, `Weather Types Global Offset`: sand, rain, snow, ash. 0.5 is "whatever the map is painted with here", 1 is "everywhere", 0 "nowhere". (The painted map has cells of 10 metres: rain in the grasslands, snow in the mountains, sand in the desert, ash in the crater.)
+2. Every surface makes a **yes or no** of each number, one bit of the picture. The yes comes at 0.75, and at 0.25 where the map is painted with that kind.
+3. How thickly it lies is a **second number, and all kinds share it**: the thickest one counts. For snow it follows `Snow Intensity`, for sand `Sand Storm Intensity`, both with a pattern and only on what is flat enough. For rain it follows nothing but the rain number, on every slope. In the grasslands it is always at its full value, although nobody sees it, because wet surfaces also need `Rain_Intensity`.
+4. One pass over the whole picture then paints wherever there is a yes, as strongly as the second number says.
+
+So when snow comes to the grasslands, the yes falls in the middle of the change, and at this moment the second number still stands at one half, from the rain. Snow lies there half as thick as it will ever be, everywhere, on walls, too; then it gets thinner again, and only then it grows as it should. Even flakes that are far too few to cover anything (`WTU_Stardust`) had this flash. Sand has a second reason: its pattern is so strong that it is there with the yes.
+
+Two things help, and each works without the other:
+
+- **The weather file** says -0.5 instead of 0 for whatever shall not be there. The game cuts it off at 0, in all 1,178 places of the shaders that were read, so nothing looks different. But on the way there the rain number is gone before the snow says yes. That is all that can be done for a friend who has the file and not the mod. It does not help the game's own `Global_Snow` and `Global_Dust`, nor weathers in which snow or sand falls together with rain, and sand still comes in patches.
+- **The mod** (`cover.py`) reads the four numbers, and how hard it rains, twice a second, ten times while the weather changes, twenty times when it changes quickly. Shortly before a yes it draws the cover of this kind away, afterwards it lets it settle, in 45 seconds unless you choose something else (Settings, "Snow and sand settle"): first where the ground is flat and even, last on the slopes. Before a no it takes away what is left. A change in which something has to melt takes up to twice the time that is set, but no longer than 40 seconds because of that. It does not matter who has asked for the weather.
+
+For this it writes four values of the same collection that no sky, script, scene or line of code of the game ever touches [data: of the 4,430 packages that use the collection all those that are no materials were searched; code: none of the names stands in the exe]:
+
+| Value | What the mod does with it |
+|---|---|
+| `Snow Masking Controls` | only its second number: how steep a slope stays free of snow. High up in the mountains the materials do not ask for it, so far peaks keep their snow |
+| `Sand Masking Controls` | the same, and how thickly sand lies. Patches of sand in a desert far away get thin for a moment, too |
+| `OcclusionOffset` | how far below a roof the weather still reaches; far above the ground it reaches nothing. Only when the thickness is borrowed from the rain at the moment of the yes: `Global_Snow` and `Global_Dust` in the grasslands, and weathers with rain and snow or sand at once. And for the ground itself, when it would dry or get wet in one step because the rain comes from a downpour. For 10 to 25 seconds far peaks lose their snow then, and dust that blows close to the ground is hidden |
+| `Weather Oclcusion Type Controls` (spelled so in the game) | its last number: wet ground near the eye asks a finer map of roofs, which knows nothing of the value before, until snow or sand says yes. It goes over to the coarse one beforehand, or puddles would vanish in that moment |
+
+"At the moment of the yes" is calculated: all numbers of a change go evenly, so it can be seen coming. When it does not come after all, because the sky stops or turns back, nothing leaps either: the shelter never opens in less than six seconds.
+
+What belongs to a region by nature, the snow of the mountains, is not hidden before more of it comes: there the yes is always there, and the game does it softly. A weather with another kind takes it away, as in the game, and afterwards it settles again. When nobody could look in time (no body, a very long frame, the clock of the host has leapt on a guest's PC), what is there by then stays: it is never taken away again to come softly.
+
+The sky writes its numbers with the same function that the mod calls, and only those that have changed [code: 1449cea6e, 14490d20c, 144938f46]. The collection is a copy that belongs to the running map. Nothing of it is saved, the next map begins with the game's values, and switching the mod off puts them back at once. If one of the four has another value than the game ships when the mod looks at a map for the first time (another mod, a patch), it leaves all of them alone and says so in `wtu`.
+
+This is the only thing the mod does on the PC of a guest: their ground is their own, and nobody else can see to it. Without the mod they see it as the game does it.
+
+`tests/surface.py` works out what one sees, spot by spot, from the arithmetic of the shaders: snow, sand and wetness, near and far. `tests/test_ground.py` lets weathers come and go in it and measures the largest step from one picture to the next, and in every random play of `tests/test_truth.py` a warden does the same. Before: 0.47 of the whole ground at once. Now: 0.01 in a tenth of a second. [sim; not yet seen in the game]
 
 ## Friends without the weather file
 
@@ -198,7 +234,7 @@ The weather file has no settings, but it can be forgotten when the mod is update
 
 Performance and security come first with every change to this mod: each one is counted and compared with the budget before it goes in.
 
-Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 30 short turns a second while you play, a moving clock 10 times, a look whether the game is paused 4 times (only alone), a look at the world once a second, one save at most every 60 seconds. The key of the window is asked for 30 times a second, because on some PCs the key handling of the SDK fails; as soon as the SDK has reported that key once, 10 times are enough. What a region is and where it lies does not change, so it is asked for when it is loaded and then every 30 seconds.
+Each touch of the game through the SDK costs about a hundredth of a millisecond, each new part of a window about a tenth. So the mod does little and rarely: 30 short turns a second while you play, a moving clock 10 times, a look whether the game is paused 4 times (only alone), a look at the ground 2 times (10 to 20 while the weather changes, 5 while snow or sand settles), a look at the world once a second, one save at most every 60 seconds. The key of the window is asked for 30 times a second, because on some PCs the key handling of the SDK fails; as soon as the SDK has reported that key once, 10 times are enough. What a region is and where it lies does not change, so it is asked for when it is loaded and then every 30 seconds.
 
 | Counted in the simulation (`tests/cost.py`) | per frame at 60 fps | longest frame |
 |---|---|---|
@@ -238,4 +274,4 @@ The lines in `unrealsdk.log` disappear with the next start: the SDK empties that
 - Values from the settings file are checked for type and range before use, also the lottery's last draw. `tests/test_safety.py` fills all of them with rubbish and plays.
 - What the mod may import and call is a fixed list in the same test (`importlib` only for the words of the language in use, from a fixed list of names). Every object of the game that is kept for longer than a frame is a weak pointer.
 - [SECURITY.md](../SECURITY.md) says the same for players, and how to report something.
-- As a guest the mod asks the game for nothing.
+- As a guest the mod only reads which weather there is and where you stand, and lets snow and sand settle in your own picture. It asks the host's game for nothing and sends nothing.

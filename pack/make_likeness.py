@@ -166,6 +166,17 @@ class Finder:
         return row
 
 
+def covers(name: str, kind: int) -> str:
+    """The layers whose sky says yes to this kind everywhere."""
+    layers = ["Global_Snow" if kind else "Global_Dust", *(recipe.name for recipe in recipes.ALL if recipes.values_of(recipe)["types"][kind] >= 0.75)]
+    rows, row = [], ""
+    for layer in layers:
+        if len(row) + len(layer) > 130:
+            rows, row = [*rows, row], ""
+        row += layer + " "
+    return f"{name} = frozenset((" + "\n                   ".join(f'"{part}"' for part in (*rows, row.rstrip())) + ").split())\n"
+
+
 def main() -> None:
     ask = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ask.add_argument("--toolkit", type=Path, default=os.environ.get("BL4_TOOLKIT"), required="BL4_TOOLKIT" not in os.environ)
@@ -179,7 +190,8 @@ def main() -> None:
         lines.append(f'    "{look.name}": "' + " ".join(layer + ("@" + base if base else "") for layer, base in row.values()) + '",')
     text = '"""For friends without the weather file: the weather of the game that comes closest to each new one, in the grassland, the mountains, the\n' \
         'desert and the crater; behind an @ the base sky that brings it closer still. Made by pack/make_likeness.py from the numbers of both."""\n\n' \
-        "from __future__ import annotations\n\nLIKENESS: dict[str, str] = {\n" + "\n".join(lines) + "\n}\n"
+        "from __future__ import annotations\n\nLIKENESS: dict[str, str] = {\n" + "\n".join(lines) + "\n}\n" \
+        "# weathers that lay snow or sand on the ground where it does not belong, those of the game too (see cover.py)\n" + covers("SNOWY", 2) + covers("SANDY", 0)
     (MOD / "likeness.py").write_text(text, encoding="utf-8", newline="\n")
     print(f"{len(lines)} weathers, {under} of {4 * len(lines)} with another base sky")
 

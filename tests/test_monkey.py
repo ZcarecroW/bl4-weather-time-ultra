@@ -10,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session as se  # noqa: E402
 import standins  # noqa: E402
+import surface  # noqa: E402
 
 SKIES = ("ToD_World_P", "ToD_World_P", "ToD_World_P", "ToD_Cowbell_P", "ToD_Harmonica", "ToD_City", "ToD_Raid2", "ToD_Vault_Unknown")
 
@@ -140,6 +141,7 @@ class MonkeyTest(unittest.TestCase):
         game.click("close")
         self.assertEqual((game.pc.ignored_look, game.pc.ignored_move, game.pc.bShowMouseCursor), (0, 0, False), last)
         game.package.take_out()
+        self.assertEqual(game.sky.materials, surface.SHIPPED, last)
         game.run(20)
         self.assertEqual([file.name for file in self.tmp.rglob("*") if file.is_file()], [], last)
 

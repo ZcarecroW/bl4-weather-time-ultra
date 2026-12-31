@@ -9,6 +9,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import session as se  # noqa: E402
 import standins  # noqa: E402
+import surface  # noqa: E402
 
 PAK = "OakGame/Content/Paks/WeatherTimeUltra_999_P.pak"
 OWN = {"sdk_mods/weather_time_ultra.sdkmod", "sdk_mods/settings/weather_time_ultra.json", PAK}
@@ -72,6 +73,7 @@ class LeavingTest(unittest.TestCase):
             self.assertFalse(sky.bTimeOfDayPaused)
             self.assertEqual({base: layer for base, layer in sky.weather.items() if layer}, drawn, "the game decides about the weather")
         self.assertFalse(any(friend.pc.enabled for friend in game.guests), "no colour stays on the screen of a friend")
+        self.assertEqual(game.sky.materials, surface.SHIPPED, "the ground is the game's")
         for zone in game.zones:
             self.assertEqual(game.sky.bases.get(str(zone._get_address()), zone.StartLayer), zone.StartLayer)
 

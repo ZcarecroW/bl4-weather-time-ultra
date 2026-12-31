@@ -6,6 +6,14 @@ What only the running game can show, most important first. Solo first, then with
 
 | # | Do | Expected | If not |
 |---|---|---|---|
+| G1 | World logic off, the Fadefields at noon with a clear sky, stand on a meadow with rocks and a building in view. Choose "Snow", watch the ground for a minute | nothing for some seconds, then the snow grows slowly for about half a minute, first on flat ground; nothing jumps, walls stay free | film it if you can; `wtu` ("ground") at that moment |
+| G2 | From there "Clear" | it melts within some seconds, nothing jumps | |
+| G3 | The same with "Wall of dust", "Sleet", "Global" weathers such as "Snow in summer" and "Noon dust" | sand comes in patches that grow; with a combination the time of day leaps, and the snow settles afterwards | which one jumps, and when |
+| G4 | Terminus Range: "Clear", "Heavy snow", "Overcast", "Clear" | the snow that belongs there does not vanish before more comes; with "Overcast" it goes softly, and afterwards it comes back slowly | |
+| G4b | From the Fadefields look at a snowy peak far away, then "Whiteout" | the peak keeps its snow the whole time | which weather, when it goes |
+| G4c | "Hurricane", wait until the ground is wet, then "Mud rain", then "Whiteout" | the ground never dries or gets wet in one step | when |
+| G5 | Walk from the Fadefields into the Terminus Range with "Snow", then with "The game decides" | nothing vanishes and nothing jumps at the border | where, which weather |
+| G6 | **As a guest with the mod, or with a friend who has it:** the host chooses "Whiteout", then "Clear" | the snow settles and melts on both PCs | who sees what |
 | Q1 | New weather file, open world. Weather, "Quiet skies": five that say "seen best by day" at noon, five at midnight | each looks like its name and its colours in the column on the right; gentle, never dull | name + what is wrong: too bright, too dark, too weak, like an ordinary day |
 | Q2 | Ten older new weathers that you know: aurora, eclipse, ring of fire, wall of dust, hurricane, milk fog, noir, vaporwave, red giant, polar night | better than before, or at least as good | name + what was better before |
 | Q3 | Stories on, "Quiet time between two" 3, then 15 minutes of play | between two stories slow, unusual skies; no ordinary day or night | `wtu` at that moment |

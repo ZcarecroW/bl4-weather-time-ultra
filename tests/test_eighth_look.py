@@ -262,5 +262,265 @@ class EighthLook(Look):
         self.assertLessEqual(max(asked.values()), 6, "only seldom asked")
 
 
+class SecondReader(Look):
+    """What somebody found who had not written the code (version 0.18.0). Numbers as in his report."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.patches: list[Any] = []
+        self.addCleanup(lambda: [patch.stop() for patch in self.patches])
+
+    def refuse(self, owner: type, name: str, *places: int) -> list[int]:
+        """The game refuses these calls of one function, counted from now on. Gives a list with the number of calls."""
+        plain, calls = getattr(owner, name), [0]
+
+        def call(this: Any, *args: Any) -> Any:
+            calls[0] += 1
+            if calls[0] - 1 in places:
+                raise RuntimeError("the game refuses")
+            return plain(this, *args)
+        for old in self.patches:                  # one at a time
+            old.stop()
+        patch = unittest.mock.patch.object(owner, name, call)
+        self.patches[:] = [patch]
+        patch.start()
+        return calls
+
+    def refused(self) -> None:
+        """One line in the log, and no other error."""
+        self.assertTrue(standins.ERRORS and all("the game refuses" in line for line in standins.ERRORS), standins.ERRORS)
+        standins.ERRORS.clear()
+
+    # --- 1: a loop and a weather
+    def test_a_quick_loop_does_not_lose_the_sky(self) -> None:
+        """It went on backwards while the sky went forward: 1,226 seconds of the day apart, and ten minutes until they were together again."""
+        for speed in (4.0, 60.0):
+            game = self.game(guests=1, time=0.8)
+            d = game.director
+            game.do(lambda speed=speed: d.set_loop(18, 24, speed), 0)
+            while d.clock._way > 0:
+                game.run(0.1, 0.1)
+            game.do(lambda: d.choose("rain"), 0)
+            most = 0.0
+            for _ in range(900):
+                game.run(0.1, 0.1)
+                most = max(most, d.world._lead * se.DAY)
+            self.assertLess(most, 35, speed)
+            self.assertEqual(d.world._lead, 0.0)
+            before = game.sky.now
+            game.run(20, 0.1)
+            self.assertNotAlmostEqual(game.sky.now, before, delta=1e-4, msg="and the loop goes on")
+
+    # --- 2: dusk with a friend
+    def test_the_clock_does_not_hang_at_the_border_of_the_night(self) -> None:
+        for day, night, begin, end in ((1.0, 0.25, 20.05, 20.5), (0.5, 1.0, 5.2, 5.8)):
+            with self.subTest(day=day, night=night):
+                game = self.game(guests=1)
+                d, s, times = game.director, game.settings, game.part("daytime")
+                s.clock.value, s.day_speed.value, s.night_speed.value = "Own speed", day, night
+                game.do(lambda begin=begin: d.set_hour(begin), 5)
+                starts, rounds = [], game.sky.light.rounds
+                with unittest.mock.patch.object(type(game.sky), "pause", lambda sky, on, plain=type(game.sky).pause: (starts.append(on), plain(sky, on))[1]):
+                    begun = game._now
+                    while times.distance(times.fraction_of(end), game.sky.now) < 0:
+                        game.run(1, 0.05)
+                        self.assertLess(game._now - begun, 1200)
+                self.assertLessEqual(starts.count(False), 2, "it is let go once")
+                self.assertLess(game.sky.light.rounds - rounds, 120)
+
+    # --- 3 and 4: the game refuses one call
+    def test_a_refused_weather_comes_all_the_same(self) -> None:
+        for guests, first, then, layer, place in ((0, "rain", "heavy_rain", "G_Rain_Heavy", 0), (0, "aurora", "sepia", "WTU_Sepia", 0), (1, "rain", "sepia", "WTU_Sepia", 6)):
+            with self.subTest(then=then, place=place):
+                game = self.game(guests=guests)
+                game.settings.fade.value = 5
+                game.do(lambda first=first: game.director.choose(first), 0)
+                game.arrive()
+                self.refuse(se.Zone, "TransitionWeatherLayer", place)
+                game.do(lambda then=then: game.director.choose(then), 0)
+                game.run(60, 0.1)
+                self.assertEqual(game.sky.weather[se.GRASS], layer)
+                self.refused()
+
+    def test_a_region_that_refuses_for_long_does_not_stop_the_others(self) -> None:
+        game = self.game()
+        game.settings.fade.value = 5
+        plain, calls = se.Zone.TransitionWeatherLayer, [0]
+
+        def call(zone: Any, forecast: Any) -> None:
+            if zone.base == se.SNOW:
+                calls[0] += 1
+                raise RuntimeError("the game refuses")
+            plain(zone, forecast)
+        with unittest.mock.patch.object(se.Zone, "TransitionWeatherLayer", call):
+            game.do(lambda: game.director.choose("aurora"), 0)
+            game.run(60, 0.1)
+            self.assertEqual((game.sky.weather[se.GRASS], game.sky.weather[se.BURN]), ("WTU_Aurora", "WTU_Aurora"))
+            self.assertLess(calls[0], 70, "once a second, not in every turn")
+        game.run(10, 0.1)
+        self.assertEqual(game.sky.weather[se.SNOW], "WTU_Aurora")
+        self.refused()
+
+    def test_a_refused_sky_comes_all_the_same(self) -> None:
+        for way in ("there", "back"):
+            with self.subTest(way):
+                game = self.game(guests=1)
+                game.settings.fade.value = 5
+                if way == "there":
+                    self.refuse(se.Zone, "TransitionBaseLayer", 1)
+                game.do(lambda: game.director.choose("midnight_snow"), 0)
+                game.run(40, 0.1)
+                self.assertEqual({zone.base for zone in game.zones}, {"Return_From_Elpis"})
+                if way == "back":
+                    self.refuse(se.Zone, "TransitionBaseLayer", 1)
+                    game.do(game.director.free, 0)
+                    game.run(40, 0.1)
+                    self.assertEqual([zone.base for zone in game.zones], [zone.StartLayer for zone in game.zones])
+                self.refused()
+
+    def test_a_click_is_not_lost_when_the_look_at_the_world_fails(self) -> None:
+        game = self.game()
+        calls = self.refuse(se.Library, "GetAllActorsOfClass", *range(2, 14))
+        game.director.wishes.append(lambda: game.director.choose("aurora"))
+        game.run(3, FRAME)
+        self.assertLess(calls[0], 8, "and nobody asks in every turn")
+        game.run(60, 0.1)
+        self.assertEqual(game.sky.weather[se.GRASS], "WTU_Aurora")
+        self.refused()
+
+    # --- 5: and while the mod is switched off
+    def test_everything_goes_back_although_the_game_refuses_once(self) -> None:
+        for look in ("sepia", "midnight_snow"):
+            for owner, name in ((se.Library, "StartTimeOfDay"), (se.Zone, "TransitionWeatherLayer"), (se.Zone, "TransitionBaseLayer"), (se.Library, "GetAllActorsOfClass")):
+                for place in (0, 1, 2):
+                    with self.subTest(look=look, name=name, place=place):
+                        game = self.game(guests=1)
+                        game.settings.fade.value = 5
+                        game.do(lambda look=look: game.director.choose(look), 20)
+                        game.do(game.director.toggle_freeze, 5)
+                        game.arrive()
+                        self.refuse(owner, name, place)
+                        game.mod.disable()
+                        game.run(60, 0.1)
+                        self.assertFalse(game.sky.bTimeOfDayPaused or game.guests[0].bTimeOfDayPaused)
+                        self.assertEqual(game.sky.held, set())
+                        self.assertEqual([zone.base for zone in game.zones], [zone.StartLayer for zone in game.zones])
+                        self.assertEqual(game.sky.materials, surface.SHIPPED)
+                        self.assertFalse(game.package.aftercare.get_active_count(), "and then nothing of the mod runs any more")
+                        standins.ERRORS.clear()
+
+    # --- 6: the hour of a combination that is still on its way
+    def test_what_the_player_says_later_about_the_clock_counts(self) -> None:
+        for wish, there, words in ((lambda d: d.toggle_freeze(), 0.0, "00:00"), (lambda d: d.wish(d.rules.loop("day")), 11.2, ""),
+                                   (lambda d: d.wish(d.rules.skip("night")), 11.2, ""), (lambda d: d.wish(d.rules.clock("speed")), 0.0, "")):
+            game = self.game(time=0.33)
+            d, times, said = game.director, game.part("daytime"), []
+            game.do(lambda d=d: d.choose("sepia"), 0)
+            game.arrive()
+            d.notice = said.append
+            game.do(lambda d=d: d.choose("midnight_snow"), 4)
+            self.assertAlmostEqual(times.hour_of(game.sky.now), 11.2, delta=0.1)
+            game.do(lambda d=d, wish=wish: wish(d), 0)
+            game.run(30, 0.1)
+            self.assertAlmostEqual((times.hour_of(game.sky.now) - there + 12) % 24, 12, delta=0.3)
+            self.assertIn(words, said[-1], "and the message says so")
+
+    def test_an_hour_from_before_the_mod_was_off_is_forgotten(self) -> None:
+        game = self.game()
+        game.do(lambda: game.director.choose("sepia"), 0)
+        game.arrive()
+        game.do(lambda: game.director.choose("midnight_snow"), 2)
+        game.mod.disable()
+        game.run(1200, 0.25)
+        before = game.sky.now
+        game.mod.enable()
+        game.run(30, 0.1)
+        self.assertAlmostEqual(game.sky.now, before + 30 / se.DAY, delta=0.002)
+
+    # --- 7: a double click on something that leads to a question
+    def test_the_second_click_of_a_double_click_answers_nothing(self) -> None:
+        for how in ("ask.yes", "ask.always"):
+            game, window = self.open("time")
+            game.do(game.director.toggle_freeze, 0.5)
+            game.point(self.button(game, window, "clock.loop")).checked = True
+            game.run(0.2, FRAME)
+            self.assertIsNotNone(window.question)
+            for _ in range(2):
+                game.point(self.button(game, window, how)).checked = True
+                game.run(0.15, FRAME)
+                self.assertIsNotNone(window.question)
+            self.assertTrue(game.settings.ask_first.value)
+            game.run(0.4, FRAME)
+            game.point(self.button(game, window, how)).checked = True        # read, and meant
+            game.run(0.2, FRAME)
+            self.assertIsNone(window.question)
+            self.assertEqual((game.settings.clock_mode(), game.settings.freeze.value), ("loop", False))
+
+    # --- 8: where the player stands
+    def test_the_place_of_the_player_is_read_once(self) -> None:
+        """It was read once for each region."""
+        game = self.game()
+        game.zones += [se.Zone("TimeOfDayVolume", game.sky, se.GRASS, (5000.0 + i * 1000, 400.0)) for i in range(40)]
+        reads = [0]
+
+        class Spot:
+            def __getattr__(self, name: str) -> float:
+                reads[0] += name in ("X", "Y", "Z")
+                return 0.0
+        game.pc.Pawn.K2_GetActorLocation = Spot
+        game.run(3, FRAME)
+        self.assertGreater(len(game.director.world._known), 40)
+        reads[0] = 0
+        game.director._look_around()              # the simulated game asks for the place as well, but not in here
+        self.assertEqual(reads[0], 3)
+
+    # --- 10: the first look at a new map
+    def test_a_map_is_new_until_a_look_has_gone_through(self) -> None:
+        game = self.game(time=0.42)
+        game.run(40, 0.1)
+        before = game.sky.now
+        game.pc.Pawn = None
+        game.run(2, 0.1)
+        sky = se.Sky(se.vanilla_layers(), True, 0.1)
+        game.travel()
+        game.sky, game.zones = sky, [se.Zone("WorldTimeOfDayActor", sky, se.GRASS)]
+        self.refuse(se.Library, "GetAllActorsOfClass", 2)                    # the sky, the photo mode, the regions
+        game.run(5, 0.1)
+        self.assertAlmostEqual(game.sky.now, before, delta=0.002, msg="the day goes on")
+        self.refused()
+
+    # --- 11: the shelter
+    def test_the_shelter_does_not_close_in_one_look(self) -> None:
+        """A downpour, and the snow all but there: then the sky turns, slowly."""
+        cover = sys.modules["weather_time_ultra.cover"]
+        for speed, most in ((0.00001, 0.11), (0.0005, 0.11), (0.05, 1.0)):
+            ground, types = cover.Cover(), [0.0, 1.0, 0.70, 0.0, 1.0]
+            for _ in range(60):
+                ground.step(tuple(types), None, 0.1, 45.0)
+            last, worst = ground._reaches, 0.0
+            while types[2] < 0.75 and worst < 2.0 and types[2] < 0.70 + 60 * speed:
+                types[2] += speed
+                ground.step(tuple(types), None, 0.1, 45.0)
+                worst, last = max(worst, last - ground._reaches), ground._reaches
+            self.assertLessEqual(worst, most, speed)
+            if speed == 0.05:
+                self.assertLess(last, 0.05, "but it is shut when the yes comes")
+
+    # --- 12: the window closed without a body
+    def test_the_game_gets_its_input_back_when_the_body_is_back(self) -> None:
+        for menu in (False, True):
+            game, _window = self.open()
+            modes: list[str] = []
+            with unittest.mock.patch.object(standins.Library, "SetInputMode_GameOnly", lambda _self, *_args: modes.append("game"), create=True):
+                body, game.pc.Pawn = game.pc.Pawn, None
+                game.run(1.5, 0.1)
+                game.tap("Escape")
+                game.run(1, 0.1)
+                self.assertEqual(modes, [])
+                game.pc.Pawn, game.pc.bShowMouseCursor = body, menu
+                game.run(5, 0.1)
+            self.assertEqual(modes, [] if menu else ["game"], "once; a menu does it itself")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -129,7 +129,8 @@ class Referee:
                 rested = 3.2 * abs(speed)         # with friends the clock may rest for three seconds after a jump
                 length = game.part("catalog").DAY_SECONDS.get(game.sky.sky.casefold(), se.DAY)
                 went *= length / se.DAY if speed != 1.0 else 1.0
-                self.say(4 * speed - rested - 0.8 <= went <= 4 * speed + 0.8, f"speed {speed}: {went:.1f} s of the day in 4 s")
+                step = 0.8 + 0.06 * abs(speed)    # it goes in steps of a tenth of a second, and one more or less may lie between the two looks
+                self.say(4 * speed - rested - step <= went <= 4 * speed + step, f"speed {speed}: {went:.1f} s of the day in 4 s")
         own_speed = mode == "speed" and s.number(s.night_speed if day.is_night(now) else s.day_speed) != 1.0               # at 1x it is the game's own clock
         ours = s.freeze.value or mode in ("real", "loop") or story is not None or own_speed
         for friend in game.guests:                # in a cutscene the game itself lets the friends' clocks run on; it compares them now and then

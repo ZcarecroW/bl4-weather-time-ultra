@@ -366,9 +366,11 @@ def clear_notice() -> None:
 
 
 # ---- input back to the game
-def release_input(pc: Any, menu_below: bool = False) -> None:
-    """The input mode belongs to the window, not to the controller: needed after travel too, with the new controller."""
-    lib = library("WidgetBlueprintLibrary")
-    if menu_below or pc.Pawn is None: lib.SetInputMode_GameAndUIEx(pc, None, 0, False, False)      # a game menu or the title is below
-    else: lib.SetInputMode_GameOnly(pc, True)
+def release_input(pc: Any, menu_below: bool = False) -> bool:
+    """The input mode belongs to the window, not to the controller: needed after travel too, with the new controller. False: there is no body, so
+    the game has got it back only by half."""
+    lib, whole = library("WidgetBlueprintLibrary"), not menu_below and pc.Pawn is not None
+    if whole: lib.SetInputMode_GameOnly(pc, True)
+    else: lib.SetInputMode_GameAndUIEx(pc, None, 0, False, False)            # a game menu or the title is below
     lib.SetFocusToGameViewport()
+    return whole

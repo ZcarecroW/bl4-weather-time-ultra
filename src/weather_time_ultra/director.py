@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 import random
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
 from . import letters, wonders
@@ -39,7 +39,6 @@ GENTLE_SCRUB = 1.15                              # hours per second: so fast at 
 MELTS, RUSH = 40.0, 5.0                          # what lies on the ground needs time to melt: a change takes twice as long then, up to so many seconds.
 #                                                   Whoever wants it quicker than that gets it
 QUICKEST = 8.0                                   # seconds: no change of weather in a story is shorter, also in the wild ones
-SAVE_TIME_EVERY = 120.0                          # the clock alone is no reason to write the settings file more often
 LOOK_AGAIN = 60.0                                 # when no story fits the place and the time
 DRESS_AGAIN = 60.0                                # a weather that has become an everyday one is changed at most this often
 VEIL_AGAIN = 60.0                                 # seconds between two reminders of the colour over the picture of friends
@@ -78,6 +77,7 @@ class Director:
         self.place = ("", "")                     # (sky, base) where the host stands
         self._last = self._slow_at = self._step_at = self._save_at = 0.0
         self._story_at = self._pause_at = self._lost_at = 0.0
+        self._stumbled = 0.0                      # the last look at the world was refused: until then there is no other one
         self._planned_for: tuple[bool, float] | None = None
         self._again_at = math.inf
         self._guests = 0
@@ -93,8 +93,8 @@ class Director:
         self._stood: float | None = None          # and where the game's own stood when it was switched off
         self._last_time: float | None = None      # where it stood last, to go on there
         self._go_on: float | None = None
-        self._time_saved_at = 0.0
         self._decided = False                     # the player has done something since the last time it was written
+        self._in_a_menu = False                   # with friends the game goes on behind it, but nobody sees a frame that takes longer
         self.wishes: list[Callable[[], None]] = []
 
     # --- words -----------------------------------------------------------------------------------------------------------------------
@@ -167,11 +167,11 @@ class Director:
     # --- start and end ----------------------------------------------------------------------------------------------------------------
     def start(self) -> None:
         self._loaded, self.ready = False, False
-        self._last = self._slow_at = self._ground_at = self._ground_was = 0.0
+        self._last = self._slow_at = self._ground_at = self._ground_was = self._stumbled = 0.0
         self.cover.forget()
         self.hurries = False
         self.wishes.clear()                       # a key pressed while the mod was off,
-        self.clock.jump_to = self.clock.drag = None                          # or a time that was asked for in a pause before
+        self.clock.jump_to = self.clock.drag = self._hour_later = None       # or a time that was asked for in a pause before
 
     def _load(self) -> None:
         """First turn in a world: what was going on when the game was left."""
@@ -203,7 +203,7 @@ class Director:
         self.teller.load(saved.get("story"), self.told)
         self.lottery.load(saved.get("drawn"), s.ticket_counts(), self.played)
 
-    def save(self, time_too: bool = False) -> bool:
+    def save(self) -> bool:
         """True when the settings file was written."""
         if not self._loaded:
             return False
@@ -218,12 +218,10 @@ class Director:
             data["frozen"] = round(self.clock.frozen_at, 6)
         if s.lottery_on.value and self.lottery.current:
             data["drawn"] = [self.lottery.current, self.lottery_left()]
-        same = data == {key: value for key, value in old.items() if key != "time"}
         if s.carry.value and self._last_time is not None:
             data["time"] = round(self._last_time, 4)
-        if same and (data == old or not time_too and self.played < self._time_saved_at):
+        if data == old:
             return False
-        self._time_saved_at = self.played + SAVE_TIME_EVERY
         s.state.value = data
         s.state.save()
         return True
@@ -260,15 +258,20 @@ class Director:
 
     def stop(self) -> None:
         """The mod is switched off: sky and clock go back to the game. The state stays for the next time."""
-        attempt("remember", self.save, True)
+        attempt("remember", self.save)
         attempt("free the clock", self.world.run_free)               # first: a clock that stands is the worst thing to leave behind
         if self._sky_there():
             if self.keeper.out_of_reach(attempt("read the regions", self.world.regions, otherwise=())):              # nobody will be there to give it back later
                 attempt("let the game draw", self.world.draw_everywhere)
             # the weather before the base sky: afterwards the regions have other lists, and ours would stay in the old ones
-            attempt("give back the weather", lambda: self.keeper.give_all_back(self.world.regions(), self.world))
+            regions = attempt("read the regions", self.world.regions, otherwise=())
+            if attempt("give back the weather", self._give_back, regions, otherwise=False):
+                self.keeper.forget()
+                attempt("give back the base sky", self.world.set_base, "", 5.0)
+            else:                                 # see pay. A region that is not loaded has got another weather with the leap
+                self.keeper.forget_all_but({region.key for region in regions})
+        elif not self.world.same_map():
             self.keeper.forget()
-            attempt("give back the base sky", self.world.set_base, "", 5.0)
         attempt("give back the ground", self.world.lay, UNTOUCHED)
         self.cover.forget()
         self._under = "", "", ""
@@ -280,15 +283,41 @@ class Director:
                 self._off_at = self._lost_at      # without a body the mod had no turn since then
         self.ready = False
 
+    def _give_back(self, regions: Iterable[Region]) -> bool:
+        self.keeper.give_all_back(regions, self.world)
+        return True
+
+    @property
+    def owes(self) -> bool:
+        """The mod is off, and something still belongs to the game: a region was not loaded, or the game has refused a call in that very moment."""
+        return self.world.keeps_something or bool(self.keeper.slots)
+
+    def pay(self) -> bool:
+        """Only while the mod is off, once a second: tries again. True: nothing is left to do."""
+        if not self.world.same_map():             # that map is gone, and everything with it
+            self.keeper.forget()
+            return True
+        if self.world.holds_the_clock:
+            self.world.run_free()
+        if self.keeper.slots or self.world.base:                             # in the same order as in stop
+            self.world.refresh_zones()
+            self._give_back(self.world.regions())
+            self.keeper.forget()
+            self.world.set_base("", 5.0)
+        self.world.lay(UNTOUCHED)
+        return self.world.give_back_late()
+
     # --- the turns --------------------------------------------------------------------------------------------------------------------
     def tick(self, now: float) -> None:
         dt = min(max(now - self._last, 0.0), 0.5) if self._last else 0.0
         self._last = now
-        wishes, self.wishes = self.wishes, []
-        self._decided = self._decided or bool(wishes)
-        if wishes or now >= self._slow_at or (self.ready and now >= self._slow_at - SLOW + 0.1 and self.keeper.due(self.played)):
-            self._slow_at = now + SLOW
+        if now >= self._slow_at or now >= self._stumbled and (self.wishes or self.ready and now >= self._slow_at - SLOW + 0.1 and self.keeper.due(self.played)):
+            self._slow_at = self._stumbled = now + SLOW                      # if the game refuses this look, the next one comes in a second, and the wishes wait for it
             self._look_around()
+            self._stumbled = 0.0
+            wishes, self.wishes = self.wishes, []
+            self._decided = self._decided or bool(wishes)
+            self._in_a_menu = self.ready and now >= self._save_at and attempt("look for a menu", self.world.in_a_menu, otherwise=False)
             if self.ready:
                 for wish in wishes:
                     attempt("a wish", wish)
@@ -314,7 +343,7 @@ class Director:
         self.world.push_due(now)
         attempt("light", self.world.light, now)
         attempt("the ground", self._ground, now)
-        if now >= self._save_at and (self._decided or self.world.paused or now >= self._save_at + SAVE_LATEST - SAVE_EVERY):
+        if now >= self._save_at and (self._decided or self.world.paused or self._in_a_menu or now >= self._save_at + SAVE_LATEST - SAVE_EVERY):
             self._save_at, self._decided = now + SAVE_EVERY, False
             self.save()
 
@@ -323,7 +352,7 @@ class Director:
         if not self.ready:
             if was_ready:
                 self._lost_at = self._last
-                self.save(True)                   # the way to another map, to the title screen or out of the game
+                self.save()                       # the way to another map, to the title screen or out of the game
             if self.world.watches:
                 self.place = attempt("where am I", self.world.here, otherwise=(self.world.sky, ""))
             return
@@ -333,6 +362,8 @@ class Director:
             attempt("language", self.speak)
         if self.world.new_map:
             self._stood = None
+            if self.world.sky != WORLD:
+                self._hour_later = None           # there are no combinations here
             if self._veiled[0] is not None or self._veil_next is not None:       # most likely every player has a new camera on the new map
                 self._veil_left = self.played + TRAVELS
             self._veiled, self._veil_next, self._under, self._veil_again = (None, 0.0), None, ("", "", ""), self.played + JOINED_WAIT
@@ -376,7 +407,7 @@ class Director:
             world.lay(cover.step(types, home, passed, settles, leapt))
             self._ground_laid = True
         calm = GROUND_GROWS if cover.grows else GROUND_CALM
-        self._ground_idle = not (cover.moves or self.ready and world.soft)
+        self._ground_idle = not (cover.moves or cover.hurries or self.ready and world.soft)
         self.hurries = leapt or not self._ground_idle
         self._ground_at = now + (0.0 if leapt else GROUND_HURRIES if cover.hurries else GROUND_MOVES if cover.moves or self.ready and world.soft else calm)
 
@@ -840,14 +871,20 @@ class Director:
         now = self.clock.frozen_at if self.clock.frozen_at is not None else self.world.time
         return clock_text(now if now is not None else 0.0)
 
+    def _hour_stays(self) -> None:
+        """The player has just said something about the clock, while a combination still waits for its neutral weather, and its time of day with it. That time only
+        counts if the clock would stay there."""
+        if self._hour_later is not None and self.rules.leaves(self._hour_later):
+            self._hour_later = None
+
     def freeze(self, on: bool) -> None:
         now = self.due
         if now is None or on == bool(s.freeze.value):
             return
         s.freeze.value = on
         if on:
-            self.clock.freeze(now)
-            self.say(self.t("say.frozen", clock_text(now)))
+            self.clock.freeze(now)                # the time of a combination that is still to come goes on counting: there it will stand
+            self.say(self.t("say.frozen", clock_text(fraction_of(self._hour_later) if self._hour_later is not None else now)))
         else:
             self.clock.mode = s.clock_mode()
             self.say(self.t("say.running"))
@@ -860,15 +897,17 @@ class Director:
         s.put(s.clock, next(text for text, word in s.CLOCKS.items() if word == mode))
         if self.clock.mode != "freeze":
             self.clock.mode = mode                # at once: the next wish may ask for an hour
+        self._hour_stays()
 
     def set_loop(self, start: float, end: float, speed: float) -> None:
-        s.loop_from.value, s.loop_to.value, s.loop_speed.value = start, end, speed
+        s.loop_from.value, s.loop_to.value, s.loop_speed.value = start, end, speed                   # first, set_clock looks at them
         self.set_clock("loop")
         s.state.save()
 
     def set_skip(self, part: str) -> None:
         s.put(s.skip, next(text for text, word in s.SKIPS.items() if word == part))
         self.clock.skip, self.clock.at_once = part, True
+        self._hour_stays()
 
     def set_hour(self, hour: float) -> None:
         self._hour_later = None

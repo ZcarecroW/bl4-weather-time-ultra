@@ -108,6 +108,10 @@ class Rules:
             changes += self._skip_off()
         return changes
 
+    def leaves(self, hour: float) -> bool:
+        """Whether the clock, as it is set now, would not stay at this hour."""
+        return bool(self._hour(hour))
+
     def _tickets_there(self) -> list[Change]:
         if any(s.ticket_counts().values()):
             return []

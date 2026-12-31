@@ -467,10 +467,10 @@ class Pages:
             self._text(x + 64, y, room - 24, letters.height(line, 18), line, 18, WHITE)
             y += letters.height(line, 18) + 10
         y += 14
-        self._button(x + 40, y, room / 2 - 5, 50, t("ask.yes"), lambda: self.decide("yes"), on=True, size=18)
-        self._button(x + 45 + room / 2, y, room / 2 - 5, 50, t("ask.no"), lambda: self.decide("no"), size=18)
+        self._button(x + 40, y, room / 2 - 5, 50, t("ask.yes"), lambda: self.answer("yes"), on=True, size=18)
+        self._button(x + 45 + room / 2, y, room / 2 - 5, 50, t("ask.no"), lambda: self.answer("no"), size=18)
         y += 58
         if question.other is not None:
-            self._button(x + 40, y, room, 44, question.other[0], lambda: self.decide("other"), size=17)
+            self._button(x + 40, y, room, 44, question.other[0], lambda: self.answer("other"), size=17)
             y += 52
-        self._button(x + 40, y, room, 36, t("ask.always"), lambda: self.decide("always"), size=15, fill=PANEL)
+        self._button(x + 40, y, room, 36, t("ask.always"), lambda: self.answer("always"), size=15, fill=PANEL)

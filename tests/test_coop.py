@@ -373,10 +373,12 @@ class Coop(unittest.TestCase):
         begin = 400 / se.DAY
         game = self.game(time=begin)
         game.run(500)
+        game.pc.bShowMouseCursor = True           # the way out leads through a menu
+        game.run(3)
         stood = game.sky.now
         self.assertGreater(apart(stood, begin), 450)
         game = self.game(time=begin, saved=dict(se.SAVED), guests=1)
-        self.assertLess(apart(game.sky.now, stood), 125, "the file is written every two minutes")
+        self.assertLess(apart(game.sky.now, stood), 5)
         self.assertLess(apart(game.guests[0].now, game.sky.now), 1)
         self.assertTrue(game.sky.bTimeOfDayPaused, "after the jump it rests, for the friend's light")
         game.run(3)
@@ -425,7 +427,12 @@ class Coop(unittest.TestCase):
             game.run(1)
             if (now := game.settings_path.stat().st_mtime_ns) != before:
                 writes, before = writes + 1, now
-        self.assertIn(writes, range(3, 7))
+        self.assertLessEqual(writes, 2, "ten minutes without a pause or a menu")
+        game.run(70)
+        before = game.settings_path.stat().st_mtime_ns
+        game.pc.bShowMouseCursor = True           # a menu: nobody sees a frame that takes longer
+        game.run(3)
+        self.assertGreater(game.settings_path.stat().st_mtime_ns, before)
 
     def test_playlist(self) -> None:
         game = self.game(saved={"Weather lottery": True, "Lottery as a playlist": True, "Lottery: at least (minutes)": 1,

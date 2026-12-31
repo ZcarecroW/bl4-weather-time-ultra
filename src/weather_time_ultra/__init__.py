@@ -327,6 +327,8 @@ def _turn(now: float) -> None:
         attempt("translate the menu", translate_the_menu)
     if director.ready and not _Turn.greeted and "mod" in globals():  # at a launch this runs while build_mod() is still at work
         attempt("greet", greet)
+    if window.waits_for_a_body and director.ready and (pc := director.world.player) is not None:
+        attempt("give the game its input back", window.body_is_back, pc)
     if not window.is_open and now < _Turn.keys_at or (pc := director.world.player) is None and (pc := get_pc(possibly_loading=True)) is None:
         return                                    # nothing more to do in most turns
     attempt("keys", _read_keys, pc, now)
@@ -337,12 +339,12 @@ def _turn(now: float) -> None:
 
 @hook("/Script/Engine.CameraModifier:BlueprintModifyCamera", Type.POST, hook_identifier="wtu_aftercare")
 def aftercare(_obj: UObject, _args: WrappedStruct, _ret: Any, _func: BoundFunction) -> None:
-    """Only while the mod is off, only when a region was not loaded at that moment, once a second, and until that region is there again or the map
-    is left: gives it its own sky back. No hook of the mod itself, because those end with it."""
+    """Only while the mod is off, only when a region was not loaded at that moment or the game has refused a call, once a second, and until everything is
+    given back or the map is left. No hook of the mod itself, because those end with it."""
     now = time.perf_counter()
     if now >= _Turn.care_at:
         _Turn.care_at = now + 1.0
-        done = attempt("give a region its sky back", director.world.give_back_late)
+        done = attempt("give back what was left", director.pay)
         _Turn.care_errors += done is None
         if done or _Turn.care_errors >= 10:
             aftercare.disable()
@@ -360,7 +362,7 @@ def on_disable() -> None:
     if not _Turn.gone_at:
         attempt("clear the notice", canvas.clear_notice)
         director.stop()
-    if director.world.lent:
+    if director.owes:
         _Turn.care_errors = 0
         aftercare.enable()
 

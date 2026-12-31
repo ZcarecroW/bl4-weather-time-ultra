@@ -12,6 +12,7 @@ They count for the whole picture, also for mountains far away."""
 
 from __future__ import annotations
 
+import math
 from typing import NamedTuple
 
 from .catalog import CRATER, DESERT, GRASS, SNOW
@@ -29,6 +30,7 @@ SHARED = 6.0                                      # so quickly a cover that borr
 BORROWED = 2.5                                    # and so many times quicker it comes back: real rain falls on the same ground, and that shall be wet
 SOAKS = 6.0                                       # seconds until the ground is wet again
 OPENS = 6.0                                       # and the shelter never opens in less, whatever was expected and does not come
+CLOSES = 1.0                                      # nor does it close in less, as long as there is time: the sky may turn just before the yes
 DOZED = 0.15                                      # seconds: whoever looks more seldom sees late that it goes, and begins from where it is by then
 AWAY = 0.4                                        # and this long nobody has looked at all: no body, a loading screen
 STEEP = 4.0                                       # so many times quicker than the yes itself nothing changes that comes with it
@@ -99,7 +101,7 @@ class Cover:
         self.hurries = any(abs(new - old) > QUICK for new, old in zip(types, before, strict=True))
         walked, self._home = home != self._home, home
         spread, stays = {FLAKES: 1.0, SAND: 1.0}, {FLAKES: 1.0, SAND: 1.0}                             # how far it has come; how much of it is still there
-        reaches = 1.0
+        reaches, comes = 1.0, any(types[kind] >= (YES_AT_HOME if kind == home else YES) and not self._grown.get(kind, 1.0) for kind in KINDS)
         for kind in (SAND, FLAKES, ASH):
             here, yes, way = types[kind], YES_AT_HOME if kind == home else YES, types[kind] - before[kind]
             lay = self._grown.get(kind, 1.0)
@@ -124,11 +126,24 @@ class Cover:
             reaches = min(reaches, self._aired[kind], 1.0 - borrows * (1.0 - out))
         reaches = min(reaches, self._wet(types, before, home, walked, passed, leapt))
         opens = 1.0 if leapt or self._reaches is None else self._reaches + min(passed, DOZED) / OPENS
-        self.grows = opens < reaches or any(0.0 < grown < 1.0 for grown in self._grown.values()) or any(rest < 1.0 for rest, _last, _stood in self._rest.values())
+        closes = 0.0 if leapt or comes or self._reaches is None else self._reaches - max(passed / CLOSES, 1.5 / max(self._looks_left(types, before, home), 1.0))
+        if reaches < closes:
+            reaches, self.hurries = closes, True
+        self.grows = opens < reaches or self.hurries or any(0.0 < grown < 1.0 for grown in self._grown.values()) or any(rest < 1.0 for rest, _last, _stood in self._rest.values())
         self._reaches = reaches = min(reaches, opens)
         self.foreign = frozenset(kind for kind, grown in self._grown.items() if grown > 0.2 and kind not in (home, RAIN))
         self._still = was == (self._grown, self._open, self._lent, self._aired, self._rest, reaches)
         return ground(min(spread[FLAKES], stays[FLAKES]), spread[SAND], stays[SAND], reaches)
+
+    @staticmethod
+    def _looks_left(types: tuple[float, ...], before: tuple[float, ...], home: int | None) -> float:
+        """So many more looks until the next yes or no, if the sky goes on like this."""
+        found = math.inf
+        for kind in KINDS:
+            above, way = types[kind] - (YES_AT_HOME if kind == home else YES), types[kind] - before[kind]
+            if above * way < 0.0:
+                found = min(found, -above / way)
+        return found
 
     def _wet(self, types: tuple[float, ...], before: tuple[float, ...], home: int | None, walked: bool, passed: float, leapt: bool) -> float:
         """Wet ground has the same yes and no. Mostly nobody sees it, because it hardly rains at that moment. But when snow comes after a downpour, or a downpour

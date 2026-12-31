@@ -19,6 +19,7 @@ MOMENTS = {"midnight": 0.0, "small_hours": 1.5, "witching": 3.0, "before_dawn": 
            "dusk": 20.1, "nightfall": 20.7, "night": 22.0, "late_night": 23.2}
 SAME = 2e-4                                      # about one second of the game's day
 STEP_BACK = 1.0 / DAY_SECONDS                    # 0.05 degrees of sun
+A_HAIR = 2e-4                                    # so far a clock may slip back over the border of the night and still count as over it: see Clock._dark_now
 _PHASES = ((400.0, "Day"), (4800.0, "Evening"), (5220.0, "Night"), (6580.0, "Morning"))     # when the game's own states begin
 
 
@@ -130,6 +131,7 @@ class Clock:
     _way: int = field(default=1, repr=False)
     _was_scrubbing: bool = field(default=False, repr=False)
     _owed: float = field(default=0.0, repr=False)                            # seconds that the way back of a loop has not gone yet
+    _dark: bool = field(default=False, repr=False)                           # day or night, as far as its speed goes
 
     def freeze(self, at: float) -> None:
         self.mode, self.frozen_at = "freeze", at % 1.0
@@ -190,10 +192,17 @@ class Clock:
     def _to(self, now: float, target: float, near: Do) -> Order:
         return Order(near, target) if abs(distance(now, target)) < 0.01 else Order(Do.JUMP, target, back=True)
 
+    def _dark_now(self, now: float) -> bool:
+        """While friends get new light the time sinks by a hair with each step (game.py). At dusk that is enough to make it day again: with two speeds the clock
+        then went to and fro over the border for minutes, and each time all light was made anew. So whoever has come over it stays over it."""
+        if (dark := is_night(now)) != self._dark and is_night((now + A_HAIR) % 1.0) != self._dark:
+            self._dark = dark
+        return self._dark
+
     def _run(self, now: float, dt: float, factor: float) -> Order:
         speed = factor
         if self.mode == "speed":
-            speed *= self.night_speed if is_night(now) else self.day_speed
+            speed *= self.night_speed if self._dark_now(now) else self.day_speed
         if abs(speed - 1.0) < 1e-3:
             return Order(Do.RUN, now)
         if speed <= 0.0:
@@ -213,7 +222,9 @@ class Clock:
             return Order(Do.JUMP, start, back=True)
         if place > 0.5 + span / 2:
             place = 0.0                           # a hair before the start
-        self._owed += dt
+        if self._way < 0 and self.soft:
+            return Order(Do.HOLD, now, on_the_way=True)                      # a weather only comes under a sky that goes forward: with a clock that went back meanwhile
+        self._owed += dt                          # the two would be hours apart
         step = self._owed * max(self.loop_speed, 0.01) / self.day_length
         if self._way < 0 and step < min(STEP_BACK, place):
             return Order(Do.HOLD, now, on_the_way=True)

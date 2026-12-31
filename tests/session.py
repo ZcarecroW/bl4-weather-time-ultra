@@ -828,6 +828,8 @@ class Session(standins.Game):
         found = [b for b in window.buttons if (b.action or b.hold) and (b.label == label or b.label.startswith(label + ":"))]
         assert found, f"no button {label!r}: {sorted({b.label for b in window.buttons})}"
         self.point(found[0])
+        if window.question is not None:           # whoever answers has read the question
+            self.run(0.7)
         found[0].widget().checked = True          # pressed and let go between two looks
         Focus.clicked(found[0].widget(), window.overlay.root)
         self.run(0.25)

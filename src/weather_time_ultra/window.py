@@ -53,6 +53,7 @@ PRESS = ("Enter", "Gamepad_FaceButton_Bottom")
 TAB_KEYS = {"Gamepad_LeftShoulder": -1, "Gamepad_RightShoulder": 1}
 CLOSE_KEYS = ("Escape", "Gamepad_FaceButton_Right")
 LET_GO = 0.3                                      # seconds without a move of the slider: the sun was let go
+READ_IT = 0.6                                     # seconds after a question has come in which its buttons do nothing: the second click of a double click was not meant for them
 LOOK_OVER = 0.12                                  # seconds until every button has been asked once
 RESTS_AFTER, CALMLY = 0.3, 4                      # seconds that the mouse has stayed on one button; and so many times less is asked then
 KEYS_EVERY = 0.03                                 # seconds between two looks at the keys
@@ -123,6 +124,8 @@ class Window(Pages):
         self._number = 0
         self._said, self._said_until = "", 0.0
         self._asked = False
+        self._question_at = 0.0                   # when the question has come
+        self.waits_for_a_body = False             # the window was closed while there was none: the game has not got its input back as it should be
 
     @property
     def is_open(self) -> bool:
@@ -172,7 +175,17 @@ class Window(Pages):
         attempt("free the feet", pc.SetIgnoreMoveInput, False)
         if not self.had_cursor:
             pc.bShowMouseCursor = False
-        attempt("free the mouse", release_input, pc, self.had_cursor)
+        attempt("free the mouse", self._release, pc, self.had_cursor)
+
+    def _release(self, pc: Any, menu_below: bool) -> None:
+        self.waits_for_a_body = not release_input(pc, menu_below) and not menu_below
+
+    def body_is_back(self, pc: Any) -> None:
+        """The host has closed the window while he was dead or in a scene. A menu that is open now has its own way of giving the input back."""
+        if pc.Pawn is not None:
+            self.waits_for_a_body = False
+            if not (self.is_open or pc.bShowMouseCursor):
+                self._release(pc, False)
 
     def _forget(self) -> None:
         self.overlay, self.buttons, self._pressed, self._hot, self._live, self.question = None, [], None, None, {}, None
@@ -215,9 +228,14 @@ class Window(Pages):
         if question is None or not question.changes or not s.ask_first.value:
             self.d.wish(question)
         else:
-            self.question = question
+            self.question, self._question_at = question, self._last
             if self._chosen is not None:          # arrow keys and controller begin at "yes"
                 self._chosen = (0.0, 0.0)
+
+    def answer(self, how: str) -> None:
+        """One of the buttons. Nobody has read the question in the first moment."""
+        if self._last - self._question_at >= READ_IT:
+            self.decide(how)
 
     def decide(self, how: str) -> None:
         question, self.question = self.question, None
@@ -242,7 +260,7 @@ class Window(Pages):
         if owner is None or owner._get_address() != pc._get_address():
             self._forget()                        # new map: the widgets went with the old controller
             self._keys = WeakPointer()
-            release_input(pc, bool(pc.bShowMouseCursor))
+            self._release(pc, bool(pc.bShowMouseCursor))
             return
         passed, self._last = min(max(now - self._last, 0.0), LOOK_OVER), now
         if look := now >= self._keys_at:

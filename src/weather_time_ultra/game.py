@@ -143,6 +143,7 @@ class World:
         self._pc = WeakPointer()
         self._actor = WeakPointer()
         self.new_map = False
+        self._fresh = False                       # the same, until a look has come to its end without an error
         self.found = False                        # the last look has found a world with a sky, and a body in it
         self.host = False
         self.guests = 0
@@ -240,7 +241,7 @@ class World:
         self._pc, self._actor, self.found = WeakPointer(pc), WeakPointer(actor), True
         self.photo = bool(attempt("photo mode", self._actors, pc, "KPhotoModePawn", otherwise=()))       # lives as long as the mode is on
         if before is None or before._get_address() != actor._get_address():
-            self.new_map, self.base, self._paused_by_us, self._scene, self._known = True, "", False, False, {}
+            self._fresh, self.base, self._paused_by_us, self._scene, self._known = True, "", False, False, {}
             self._pushes, self._based, self.lent = [], None, {}
             self._stand, self._lit, self._goes = None, None, True
             self.soft, self._runs_until, self._waits, self._lead = False, self._went, 0.0, 0.0
@@ -257,6 +258,7 @@ class World:
         there = state.PlayerArray if self.guests else ()
         self.players = frozenset(player._get_address() for i in range(min(len(there), 16)) if (player := there[i]) is not None)
         self.refresh_zones()
+        self.new_map, self._fresh = self._fresh, False
         return True
 
     @staticmethod
@@ -278,7 +280,7 @@ class World:
         return self._swapped.get("worldtimeofdayactor" if is_actor else zone.name) or zone.own or catalog.DEFAULT_BASE.get(zone.sky, "")
 
     @staticmethod
-    def _contains(zone: _Zone, spot: Any) -> bool:
+    def _contains(zone: _Zone, spot: tuple[float, ...]) -> bool:
         if zone.box is None:
             if (volume := zone.at()) is None:
                 return False
@@ -286,7 +288,7 @@ class World:
             zone.box, zone.priority = tuple((float(getattr(centre, axis)), float(getattr(half, axis))) for axis in "XYZ"), int(volume.Priority)
             if not all(size > 0.0 for _middle, size in zone.box):
                 zone.until = 0.0                  # it is only just coming: the next look asks again
-        return all(abs(float(getattr(spot, axis)) - middle) <= size for axis, (middle, size) in zip("XYZ", zone.box, strict=True))
+        return all(abs(at - middle) <= size for at, (middle, size) in zip(spot, zone.box, strict=True))
 
     def _look_for_swaps(self, actor: Any) -> None:
         """Only outside of the open world: there nobody but the mod does that, and it knows what it has done."""
@@ -302,7 +304,8 @@ class World:
         pc, actor = self._pc(), self._actor()
         if pc is None or actor is None or (body := pc.Pawn) is None:
             return self.sky, self.base
-        address, spot, best = actor._get_address(), body.K2_GetActorLocation(), None
+        address, there, best = actor._get_address(), body.K2_GetActorLocation(), None
+        spot = float(there.X), float(there.Y), float(there.Z)
         for other, zone in self._known.items():
             if other != address and self._contains(zone, spot) and (best is None or zone.priority > best.priority):
                 best = zone
@@ -476,20 +479,41 @@ class World:
         for zone, known in zip(there, looks, strict=True):
             sky = known.sky
             if self._based is not None and sky == catalog.WORLD and (self.base or known.name in self.lent) \
-                    and ((based := self._based.get(address := zone._get_address())) is None or based() is None):           # else no sky of ours ever lay over it
-                self._based[address] = WeakPointer(zone)                     # a new zone may lie where a dropped one was
-                fade, own = self._fade(fade), known.own or catalog.DEFAULT_BASE[sky]
-                zone.TransitionBaseLayer(self.base or own, float(fade))
+                    and ((based := self._based.get(zone._get_address())) is None or based() is None):           # else no sky of ours ever lay over it
+                own = known.own or catalog.DEFAULT_BASE[sky]
+                if not attempt("put another sky over a region", self._put_over, zone, self.base or own, self._fade(fade), otherwise=False):
+                    continue                      # the game has refused: the next look tries it again. Until then no weather, it would go into the list of the other sky
                 if self.base and self.base != own:
                     self.lent[known.name] = own
                 else:
                     given.add(known.name)
-                self._comes(fade, base=True)
-                self._sky_changes(fade)
-                self.push()
             if sky in catalog.SKIES or zone is actor:
                 self._zones.setdefault((sky, self._base_of(known, zone is actor)), WeakPointer(zone))
         self.lent = {name: own for name, own in self.lent.items() if name not in given}
+
+    def _put_over(self, zone: Any, base: str, fade: float) -> bool:
+        zone.TransitionBaseLayer(base, float(fade))
+        assert self._based is not None
+        self._based[zone._get_address()] = WeakPointer(zone)                 # a new zone may lie where a dropped one was
+        self._comes(fade, base=True)
+        self._sky_changes(fade)
+        self.push()
+        return True
+
+    @property
+    def holds_the_clock(self) -> bool:
+        return self._paused_by_us
+
+    @property
+    def keeps_something(self) -> bool:
+        """Something of ours is still in the running map."""
+        return self._actor() is not None and (self._paused_by_us or bool(self.base or self.lent) or self.ground_free and self.ground is not None and self.ground != UNTOUCHED)
+
+    def same_map(self) -> bool:
+        return self._actor() is not None
+
+    def in_a_menu(self) -> bool:
+        return (pc := self._pc()) is not None and bool(pc.bShowMouseCursor)
 
     def give_back_late(self) -> bool:
         """After the mod has been switched off. The game notes the base sky of a zone under the zone's name, for as long as the map is open, and only

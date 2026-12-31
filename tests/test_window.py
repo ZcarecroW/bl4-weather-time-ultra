@@ -476,6 +476,7 @@ class WindowTest(unittest.TestCase):
         self.assertIn(chosen.label, {game.director.name(look) for look in game.part("catalog").LOOKS})
         game.tap("Gamepad_FaceButton_Bottom")
         if window.question is not None:           # "yes" is where the choice begins
+            game.run(0.7)
             game.tap("Gamepad_FaceButton_Bottom")
         game.run(1)
         self.assertIsNone(window.question)
